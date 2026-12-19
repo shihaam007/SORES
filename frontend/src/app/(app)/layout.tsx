@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BookmarkIcon, FolderIcon, LogoutIcon, MenuIcon, PlusIcon, SettingsIcon } from "@/components/icons";
+import { BookmarkIcon, FolderIcon, LogoutIcon, MenuIcon, PlusIcon, SettingsIcon, ShieldIcon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
@@ -46,10 +46,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <Link
             href="/admin"
             onClick={onNavigate}
-            className="mb-2 flex items-center gap-3 rounded-lg bg-primary/5 px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+            aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+            className={`mb-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 ${
+              pathname.startsWith("/admin")
+                ? "bg-highlight/60 font-medium text-primary"
+                : "text-muted hover:bg-soft hover:text-primary"
+            }`}
           >
-            <SettingsIcon className="size-[18px]" />
-            Admin
+            <ShieldIcon className="size-[18px]" />
+            {t.appNav.admin}
           </Link>
         )}
         {NAV.map(({ href, key, Icon }) => {
