@@ -35,3 +35,10 @@ class RegisterSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         # Is-diiwaangelintu had iyo jeer waa "student"; doorarka kale waxaa bixiya admin.
         return User.objects.create_user(**validated_data)
+
+
+class AdminUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["id", "email", "full_name", "role", "locale", "is_active", "date_joined", "last_login"]
+        read_only_fields = fields

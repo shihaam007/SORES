@@ -42,6 +42,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </Link>
 
       <nav className="mt-6 flex-1 space-y-0.5">
+        {user?.role === "super_admin" && (
+          <Link
+            href="/admin"
+            onClick={onNavigate}
+            className="mb-2 flex items-center gap-3 rounded-lg bg-primary/5 px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+          >
+            <SettingsIcon className="size-[18px]" />
+            Admin
+          </Link>
+        )}
         {NAV.map(({ href, key, Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (

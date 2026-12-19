@@ -7,7 +7,7 @@ import type { Locale } from "./i18n";
 interface AuthState {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   register: (data: { email: string; full_name: string; password: string; locale: Locale }) => Promise<void>;
   logout: () => void;
 }
@@ -35,7 +35,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email: email.toLowerCase(), password }),
     });
     tokens.set(t.access, t.refresh);
-    setUser(await api<User>("/me"));
+    const me = await api<User>("/me");
+    setUser(me);
+    return me;
   }, []);
 
   const register = useCallback(

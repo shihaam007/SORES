@@ -40,3 +40,35 @@ class AuthFlowTests(APITestCase):
         self.client.post("/api/v1/auth/register", data, format="json")
         res = self.client.post("/api/v1/auth/register", {**data, "email": "D@example.com"}, format="json")
         self.assertEqual(res.status_code, 400)
+
+
+class AdminApiTests(APITestCase):
+    def _login(self, email, password="Sores-Pass-2026"):
+        res = self.client.post("/api/v1/auth/login", {"email": email, "password": password}, format="json")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {res.data['access']}")
+
+    def test_regular_user_gets_403(self):
+        from .models import User
+
+        User.objects.create_user("s@example.com", "Sores-Pass-2026", full_name="S")
+        self._login("s@example.com")
+        self.assertEqual(self.client.get("/api/v1/admin/stats").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/admin/users").status_code, 403)
+
+    def test_anonymous_gets_401(self):
+        self.assertEqual(self.client.get("/api/v1/admin/stats").status_code, 401)
+
+    def test_super_admin_sees_stats_and_users(self):
+        from .models import User
+
+        User.objects.create_user("s@example.com", "Sores-Pass-2026", full_name="Arday")
+        User.objects.create_superuser("a@example.com", "Sores-Pass-2026", full_name="Admin")
+        self._login("a@example.com")
+        stats = self.client.get("/api/v1/admin/stats")
+        self.assertEqual(stats.status_code, 200)
+        self.assertEqual(stats.data["users_total"], 2)
+        self.assertEqual(stats.data["users_by_role"]["super_admin"], 1)
+        self.assertEqual(len(stats.data["signups_last_30_days"]), 30)
+        users = self.client.get("/api/v1/admin/users?search=arday")
+        self.assertEqual(users.status_code, 200)
+        self.assertEqual(len(users.data["results"] if "results" in users.data else users.data), 1)

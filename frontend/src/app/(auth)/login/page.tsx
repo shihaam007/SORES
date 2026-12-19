@@ -17,7 +17,7 @@ export default function LoginPage() {
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace("/dashboard");
+    if (user) router.replace(user.role === "super_admin" ? "/admin" : "/dashboard");
   }, [user, router]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -26,8 +26,8 @@ export default function LoginPage() {
     setError(null);
     setPending(true);
     try {
-      await login(String(form.get("email")), String(form.get("password")));
-      router.replace("/dashboard");
+      const me = await login(String(form.get("email")), String(form.get("password")));
+      router.replace(me.role === "super_admin" ? "/admin" : "/dashboard");
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 401
