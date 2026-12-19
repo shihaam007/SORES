@@ -1,0 +1,68 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api, tokens, type User } from "./api";
+
+interface AuthState {
+  user: User | null;
+  loading: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  register: (data: { email: string; full_name: string; password: string }) => Promise<void>;
+  logout: () => void;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!tokens.access && !tokens.refresh) {
+      setLoading(false);
+      return;
+    }
+    api<User>("/me")
+      .then(setUser)
+      .catch(() => tokens.clear())
+      .finally(() => setLoading(false));
+  }, []);
+
+  const login = useCallback(async (email: string, password: string) => {
+    const t = await api<{ access: string; refresh: string }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: email.toLowerCase(), password }),
+    });
+    tokens.set(t.access, t.refresh);
+    setUser(await api<User>("/me"));
+  }, []);
+
+  const register = useCallback(
+    async (data: { email: string; full_name: string; password: string }) => {
+      const res = await api<{ user: User; access: string; refresh: string }>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+      tokens.set(res.access, res.refresh);
+      setUser(res.user);
+    },
+    [],
+  );
+
+  const logout = useCallback(() => {
+    tokens.clear();
+    setUser(null);
+  }, []);
+
+  return (
+    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth waa in lagu isticmaalaa gudaha AuthProvider");
+  return ctx;
+}

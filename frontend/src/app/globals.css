@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/* SORES design system — PDF qaybta 13 */
+@theme {
+  --color-navy: #101b3b;
+  --color-navy-light: #1c2a55;
+  --color-iris: #5b5bd6;
+  --color-iris-dark: #4747c2;
+  --color-iris-light: #ececfb;
+  --color-teal: #1f9e8f;
+  --color-teal-light: #e3f4f1;
+  --color-gold: #e8a93a;
+  --color-paper: #f7f6f2;
+  --color-line: #e3e1da;
+  --color-ink: #1f2937;
+  --color-muted: #5a6478;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-xl: 14px;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
