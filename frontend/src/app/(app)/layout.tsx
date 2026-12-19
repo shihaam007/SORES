@@ -3,27 +3,23 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { useAuth } from "@/lib/auth";
+import { useLocale } from "@/lib/locale";
 
 const NAV = [
-  { href: "/dashboard", label: "Raadin (AI)", icon: "⌕" },
-  { href: "/projects", label: "Mashaariic", icon: "▤" },
-  { href: "/forms", label: "Foomam", icon: "☰" },
-  { href: "/library", label: "Maktabad", icon: "❐" },
-  { href: "/groups", label: "Kooxo", icon: "◎" },
-  { href: "/repository", label: "Repository", icon: "⌂" },
-];
-
-const ROLE_LABEL = {
-  student: "Arday / Cilmi-baare",
-  lecturer: "Macallin",
-  inst_admin: "Jaamacad",
-  super_admin: "Super Admin",
-} as const;
+  { href: "/dashboard", key: "search", icon: "⌕" },
+  { href: "/projects", key: "projects", icon: "▤" },
+  { href: "/forms", key: "forms", icon: "☰" },
+  { href: "/library", key: "library", icon: "❐" },
+  { href: "/groups", key: "groups", icon: "◎" },
+  { href: "/repository", key: "repository", icon: "⌂" },
+] as const;
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
+  const { t } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -32,7 +28,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [loading, user, router]);
 
   if (loading || !user) {
-    return <div className="grid min-h-screen place-items-center text-sm text-muted">Waa la soo rarayaa…</div>;
+    return <div className="grid min-h-screen place-items-center text-sm text-muted">{t.common.loading}</div>;
   }
 
   return (
@@ -55,14 +51,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <span aria-hidden className="w-4 text-center">
                   {item.icon}
                 </span>
-                {item.label}
+                {t.nav[item.key]}
               </Link>
             );
           })}
         </nav>
         <div className="border-t border-white/10 px-2 pt-4">
           <p className="truncate text-sm font-medium">{user.full_name}</p>
-          <p className="truncate text-xs text-white/60">{ROLE_LABEL[user.role]}</p>
+          <p className="truncate text-xs text-white/60">{t.roles[user.role]}</p>
           <button
             onClick={() => {
               logout();
@@ -70,11 +66,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             }}
             className="mt-3 text-xs text-white/60 hover:text-white"
           >
-            Ka bax →
+            {t.nav.logout}
           </button>
         </div>
       </aside>
-      <main className="flex-1 overflow-x-hidden">{children}</main>
+      <main className="flex-1 overflow-x-hidden">
+        <header className="flex justify-end border-b border-line px-8 py-3">
+          <LanguageSwitcher />
+        </header>
+        {children}
+      </main>
     </div>
   );
 }

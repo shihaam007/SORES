@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button, ErrorNote, Input } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useLocale } from "@/lib/locale";
 
 export default function LoginPage() {
   const { login, user } = useAuth();
+  const { t } = useLocale();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -26,11 +29,11 @@ export default function LoginPage() {
       router.replace("/dashboard");
     } catch (err) {
       setError(
-        err instanceof Error && err.message.includes("No active account")
-          ? "Email-ka ama password-ka waa khalad."
+        err instanceof ApiError && err.status === 401
+          ? t.login.invalid
           : err instanceof Error
             ? err.message
-            : "Khalad ayaa dhacay.",
+            : t.common.error,
       );
     } finally {
       setPending(false);
@@ -39,27 +42,28 @@ export default function LoginPage() {
 
   return (
     <>
-      <h1 className="font-display text-2xl font-bold text-navy">Ku soo dhawoow</h1>
-      <p className="mt-1 text-sm text-muted">Gal akoonkaaga SORES.</p>
+      <h1 className="font-display text-2xl font-bold text-navy">{t.login.title}</h1>
+      <p className="mt-1 text-sm text-muted">{t.login.subtitle}</p>
       <form onSubmit={onSubmit} className="mt-8 space-y-4">
-        <Input label="Email" id="email" name="email" type="email" autoComplete="email" required />
+        <Input label={t.login.email} id="email" name="email" type="email" autoComplete="email" dir="ltr" required />
         <Input
-          label="Password"
+          label={t.login.password}
           id="password"
           name="password"
           type="password"
           autoComplete="current-password"
+          dir="ltr"
           required
         />
         <ErrorNote message={error} />
         <Button type="submit" disabled={pending} className="w-full">
-          {pending ? "Waa la galayaa…" : "Gal"}
+          {pending ? t.login.pending : t.login.submit}
         </Button>
       </form>
       <p className="mt-6 text-center text-sm text-muted">
-        Akoon ma lihid?{" "}
+        {t.login.noAccount}{" "}
         <Link href="/register" className="font-medium text-iris hover:underline">
-          Is-diiwaangeli
+          {t.login.signUp}
         </Link>
       </p>
     </>

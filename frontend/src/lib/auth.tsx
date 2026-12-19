@@ -2,12 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, tokens, type User } from "./api";
+import type { Locale } from "./i18n";
 
 interface AuthState {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (data: { email: string; full_name: string; password: string }) => Promise<void>;
+  register: (data: { email: string; full_name: string; password: string; locale: Locale }) => Promise<void>;
   logout: () => void;
 }
 
@@ -38,7 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (data: { email: string; full_name: string; password: string }) => {
+    async (data: { email: string; full_name: string; password: string; locale: Locale }) => {
       const res = await api<{ user: User; access: string; refresh: string }>("/auth/register", {
         method: "POST",
         body: JSON.stringify(data),
@@ -63,6 +64,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth waa in lagu isticmaalaa gudaha AuthProvider");
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
 }

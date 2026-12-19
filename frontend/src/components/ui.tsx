@@ -1,4 +1,4 @@
-// Qaybaha UI-ga aasaasiga ah (design system-ka SORES)
+// Basic UI building blocks (SORES design system)
 
 export function Button({
   className = "",

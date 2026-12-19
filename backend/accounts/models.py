@@ -21,7 +21,7 @@ class UserManager(BaseUserManager):
 
     def _create_user(self, email, password, **extra):
         if not email:
-            raise ValueError("Email waa lagama maarmaan.")
+            raise ValueError("Email is required.")
         email = self.normalize_email(email).lower()
         user = self.model(email=email, **extra)
         user.set_password(password)
@@ -42,19 +42,20 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     class Role(models.TextChoices):
-        STUDENT = "student", "Arday / Cilmi-baare"
-        LECTURER = "lecturer", "Macallin / Supervisor"
-        INST_ADMIN = "inst_admin", "Jaamacad (Admin)"
+        STUDENT = "student", "Student / Researcher"
+        LECTURER = "lecturer", "Lecturer / Supervisor"
+        INST_ADMIN = "inst_admin", "University (Admin)"
         SUPER_ADMIN = "super_admin", "Super Admin"
 
     class Locale(models.TextChoices):
-        SO = "so", "Af-Soomaali"
         EN = "en", "English"
+        AR = "ar", "العربية"
+        SO = "so", "Af-Soomaali"
 
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=150)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STUDENT)
-    locale = models.CharField(max_length=5, choices=Locale.choices, default=Locale.SO)
+    locale = models.CharField(max_length=5, choices=Locale.choices, default=Locale.EN)
     # plan_id waxaa lagu darayaa marka billing app-ka la dhiso (Marxaladda 5)
 
     is_active = models.BooleanField(default=True)

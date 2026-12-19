@@ -47,6 +47,8 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # Picks the response language from the Accept-Language header sent by the frontend.
+    "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -104,7 +106,10 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
-LANGUAGE_CODE = "en-us"
+LANGUAGE_CODE = "en"
+# Languages Django has its own translations for. Somali (a UI language too) has none,
+# so Somali requests get Django's messages in English.
+LANGUAGES = [("en", "English"), ("ar", "Arabic")]
 TIME_ZONE = "Africa/Mogadishu"
 USE_I18N = True
 USE_TZ = True
