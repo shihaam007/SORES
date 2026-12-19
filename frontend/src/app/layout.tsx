@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Noto_Sans_Arabic, Poppins } from "next/font/google";
+import { Inter, Newsreader, Noto_Naskh_Arabic, Noto_Sans_Arabic } from "next/font/google";
 import { cookies } from "next/headers";
 import { AuthProvider } from "@/lib/auth";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, MESSAGES, dirOf, isLocale, type Locale } from "@/lib/i18n";
@@ -11,12 +11,13 @@ import "./globals.css";
 export const instant = false;
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const poppins = Poppins({
-  variable: "--font-poppins",
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
 });
 const notoArabic = Noto_Sans_Arabic({ variable: "--font-arabic", subsets: ["arabic"] });
+const notoNaskh = Noto_Naskh_Arabic({ variable: "--font-arabic-serif", subsets: ["arabic"] });
 
 async function getLocale(): Promise<Locale> {
   const value = (await cookies()).get(LOCALE_COOKIE)?.value;
@@ -34,7 +35,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang={locale}
       dir={dirOf(locale)}
-      className={`${inter.variable} ${poppins.variable} ${notoArabic.variable} h-full antialiased`}
+      className={`${inter.variable} ${newsreader.variable} ${notoArabic.variable} ${notoNaskh.variable} h-full antialiased`}
     >
       <body className="min-h-full font-sans">
         <LocaleProvider initialLocale={locale}>

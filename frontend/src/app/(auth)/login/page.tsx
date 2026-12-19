@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -30,7 +31,7 @@ export default function LoginPage() {
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 401
-          ? t.login.invalid
+          ? t.auth.invalid
           : err instanceof Error
             ? err.message
             : t.common.error,
@@ -42,12 +43,18 @@ export default function LoginPage() {
 
   return (
     <>
-      <h1 className="font-display text-2xl font-bold text-navy">{t.login.title}</h1>
-      <p className="mt-1 text-sm text-muted">{t.login.subtitle}</p>
-      <form onSubmit={onSubmit} className="mt-8 space-y-4">
-        <Input label={t.login.email} id="email" name="email" type="email" autoComplete="email" dir="ltr" required />
+      <h1 className="text-center font-serif text-[32px] leading-[1.1]">{t.auth.signInTitle}</h1>
+      <p className="mt-2 text-center text-sm text-muted">{t.auth.signInSubtitle}</p>
+
+      <div className="mt-8">
+        <OAuthButtons />
+      </div>
+      <OrDivider />
+
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Input label={t.auth.email} id="email" name="email" type="email" autoComplete="email" dir="ltr" required />
         <Input
-          label={t.login.password}
+          label={t.auth.password}
           id="password"
           name="password"
           type="password"
@@ -57,15 +64,17 @@ export default function LoginPage() {
         />
         <ErrorNote message={error} />
         <Button type="submit" disabled={pending} className="w-full">
-          {pending ? t.login.pending : t.login.submit}
+          {pending ? t.auth.signInPending : t.auth.signInSubmit}
         </Button>
       </form>
+
       <p className="mt-6 text-center text-sm text-muted">
-        {t.login.noAccount}{" "}
-        <Link href="/register" className="font-medium text-iris hover:underline">
-          {t.login.signUp}
+        {t.auth.noAccount}{" "}
+        <Link href="/register" className="font-medium text-primary underline-offset-2 hover:text-primary-hover hover:underline">
+          {t.auth.signUpLink}
         </Link>
       </p>
+      <LegalNote />
     </>
   );
 }

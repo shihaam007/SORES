@@ -1,18 +1,15 @@
 import Link from "next/link";
 
-export function Logo({ dark = false }: { dark?: boolean }) {
+export function Logo({ href = "/" }: { href?: string }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5">
-      <span
-        className={`grid size-8 place-items-center rounded-lg font-display text-lg font-bold ${
-          dark ? "bg-white text-navy" : "bg-navy text-white"
-        }`}
-      >
+    <Link
+      href={href}
+      className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
+    >
+      <span className="grid size-8 place-items-center rounded-lg bg-primary font-serif text-xl leading-none text-white">
         S
       </span>
-      <span className={`font-display text-lg font-bold ${dark ? "text-white" : "text-navy"}`}>
-        SORES
-      </span>
+      <span className="font-serif text-xl tracking-wide text-primary">SORES</span>
     </Link>
   );
 }

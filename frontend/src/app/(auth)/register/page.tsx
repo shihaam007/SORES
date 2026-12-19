@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { MESSAGES } from "@/lib/i18n";
@@ -35,7 +36,7 @@ export default function RegisterPage() {
     } catch (err) {
       const message = err instanceof Error ? err.message : t.common.error;
       // Django translates its built-in errors; this SORES message only exists in English there.
-      setError(message === MESSAGES.en.register.emailTaken ? t.register.emailTaken : message);
+      setError(message === MESSAGES.en.auth.emailTaken ? t.auth.emailTaken : message);
     } finally {
       setPending(false);
     }
@@ -43,13 +44,19 @@ export default function RegisterPage() {
 
   return (
     <>
-      <h1 className="font-display text-2xl font-bold text-navy">{t.register.title}</h1>
-      <p className="mt-1 text-sm text-muted">{t.register.subtitle}</p>
-      <form onSubmit={onSubmit} className="mt-8 space-y-4">
-        <Input label={t.register.fullName} id="full_name" name="full_name" autoComplete="name" required />
-        <Input label={t.register.email} id="email" name="email" type="email" autoComplete="email" dir="ltr" required />
+      <h1 className="text-center font-serif text-[32px] leading-[1.1]">{t.auth.signUpTitle}</h1>
+      <p className="mt-2 text-center text-sm text-muted">{t.auth.signUpSubtitle}</p>
+
+      <div className="mt-8">
+        <OAuthButtons />
+      </div>
+      <OrDivider />
+
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Input label={t.auth.fullName} id="full_name" name="full_name" autoComplete="name" required />
+        <Input label={t.auth.email} id="email" name="email" type="email" autoComplete="email" dir="ltr" required />
         <Input
-          label={t.register.password}
+          label={t.auth.passwordHint}
           id="password"
           name="password"
           type="password"
@@ -60,15 +67,17 @@ export default function RegisterPage() {
         />
         <ErrorNote message={error} />
         <Button type="submit" disabled={pending} className="w-full">
-          {pending ? t.register.pending : t.register.submit}
+          {pending ? t.auth.signUpPending : t.auth.signUpSubmit}
         </Button>
       </form>
+
       <p className="mt-6 text-center text-sm text-muted">
-        {t.register.haveAccount}{" "}
-        <Link href="/login" className="font-medium text-iris hover:underline">
-          {t.register.login}
+        {t.auth.haveAccount}{" "}
+        <Link href="/login" className="font-medium text-primary underline-offset-2 hover:text-primary-hover hover:underline">
+          {t.auth.signInLink}
         </Link>
       </p>
+      <LegalNote />
     </>
   );
 }

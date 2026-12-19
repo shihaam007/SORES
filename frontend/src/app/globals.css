@@ -1,33 +1,45 @@
 @import "tailwindcss";
 
-/* SORES design system — see section 13 of the plan PDF */
+/* SORES design tokens. Use these names (bg-page, text-primary, border-line…) instead of raw hex values. */
 @theme {
-  --color-navy: #101b3b;
-  --color-navy-light: #1c2a55;
-  --color-iris: #5b5bd6;
-  --color-iris-dark: #4747c2;
-  --color-iris-light: #ececfb;
-  --color-teal: #1f9e8f;
-  --color-teal-light: #e3f4f1;
-  --color-gold: #e8a93a;
-  --color-paper: #f7f6f2;
-  --color-line: #e3e1da;
-  --color-ink: #1f2937;
-  --color-muted: #5a6478;
+  --color-primary: #083d44; /* headings, body text, primary buttons, nav */
+  --color-primary-hover: #026370; /* hover + accent teal */
+  --color-muted: rgb(8 61 68 / 0.75); /* secondary text */
+  --color-tint: rgb(8 61 68 / 0.15); /* subtle teal tint */
+  --color-page: #f8f8f7; /* page background */
+  --color-surface: #fcfcf8; /* cards, sidebar */
+  --color-soft: #f4f3ee; /* soft sections */
+  --color-line: #e8eced; /* borders */
+  --color-line-soft: #ededE6; /* dividers, secondary buttons */
+  --color-highlight: #bde3e5; /* badges, tags, selected states */
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
 
-  --radius-xl: 14px;
+  --shadow-soft: 0 1px 3px rgba(8, 61, 68, 0.08);
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --default-transition-duration: 150ms;
 }
 
-/* Arabic: Inter and Poppins have no Arabic letters, so lead with Noto Sans Arabic. */
+/* Arabic: the Latin fonts have no Arabic letters, so lead with Noto (Naskh for the serif headings). */
 :root[lang="ar"] {
   --font-sans: var(--font-arabic), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-arabic), var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-arabic-serif), var(--font-newsreader), ui-serif, Georgia, serif;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--color-page);
+  color: var(--color-primary);
+  font-size: 16px;
+}
+
+::selection {
+  background: var(--color-highlight);
 }

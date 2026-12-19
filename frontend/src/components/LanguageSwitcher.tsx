@@ -94,7 +94,7 @@ export function LanguageSwitcher() {
             setOpen(true);
           }
         }}
-        className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition-colors hover:bg-iris-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-iris"
+        className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-primary transition-colors duration-150 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
       >
         <Flag locale={locale} />
         <span lang={locale}>{LANGUAGES[locale].name}</span>
@@ -114,7 +114,7 @@ export function LanguageSwitcher() {
           role="list"
           aria-label={t.language.label}
           onKeyDown={onMenuKeyDown}
-          className="absolute end-0 top-full z-50 mt-2 min-w-44 rounded-xl border border-line bg-white p-1 shadow-lg"
+          className="absolute end-0 top-full z-50 mt-2 min-w-44 rounded-xl border border-line bg-white p-1 shadow-[0_8px_24px_rgba(8,61,68,0.12)]"
         >
           {LOCALES.map((l, i) => {
             const current = l === locale;
@@ -128,14 +128,14 @@ export function LanguageSwitcher() {
                   lang={l}
                   aria-current={current ? "true" : undefined}
                   onClick={() => choose(l)}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm outline-none transition-colors hover:bg-iris-light focus-visible:bg-iris-light ${
-                    current ? "font-semibold text-navy" : "text-ink"
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm outline-none transition-colors duration-150 hover:bg-soft focus-visible:bg-soft ${
+                    current ? "bg-highlight/50 font-semibold text-primary" : "text-primary"
                   }`}
                 >
                   <Flag locale={l} />
                   <span className="flex-1">{LANGUAGES[l].name}</span>
                   {current && (
-                    <svg aria-hidden viewBox="0 0 20 20" className="size-4 text-iris" fill="currentColor">
+                    <svg aria-hidden viewBox="0 0 20 20" className="size-4 text-primary-hover" fill="currentColor">
                       <path d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" />
                     </svg>
                   )}

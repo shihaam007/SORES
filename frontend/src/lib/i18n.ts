@@ -16,9 +16,9 @@ export function dirOf(locale: Locale): "ltr" | "rtl" {
 
 const en = {
   meta: {
-    title: "SORES — Somali Researchers",
+    title: "SORES — AI research assistant",
     description:
-      "An AI platform that helps Somali researchers: papers, forms, analysis and a repository.",
+      "SORES helps researchers find papers, summarise them and extract data — with a source for every answer.",
   },
   language: {
     label: "Language",
@@ -28,50 +28,147 @@ const en = {
     error: "Something went wrong.",
     comingSoon: "Coming soon",
     phase: (n: number) => `Phase ${n}`,
+    openMenu: "Open menu",
+    closeMenu: "Close menu",
   },
-  home: {
-    login: "Log in",
-    startFree: "Start free",
-    eyebrow: "Somali Researchers",
-    title: "Simple research, accurate data, shared knowledge.",
-    body: "Find papers with AI, build data-collection forms, get instant analysis, and publish your research in your university's repository. All in one place.",
-    createAccount: "Create an account",
-    loginToAccount: "Log in to your account",
-  },
-  authAside: {
-    flow: "Question → papers → form → data → analysis → publication.",
-    tagline: "All in one place. Simple research, accurate data, shared knowledge.",
-  },
-  login: {
-    title: "Welcome back",
-    subtitle: "Log in to your SORES account.",
-    email: "Email",
-    password: "Password",
-    submit: "Log in",
-    pending: "Logging in…",
-    invalid: "Incorrect email or password.",
-    noAccount: "Don't have an account?",
+  landingNav: {
+    useCases: "Use cases",
+    principles: "Principles",
+    impact: "Impact",
+    contact: "Contact",
+    signIn: "Sign in",
     signUp: "Sign up",
   },
-  register: {
-    title: "Create an account",
-    subtitle: "It's free. Start your research today.",
+  hero: {
+    badgeNew: "New",
+    badgeText: "Extraction tables",
+    titleLine1: "Rigorous research,",
+    titleLine2: "without the busywork.",
+    subtitle:
+      "Ask a question. SORES finds the papers, summarises them and extracts the data — with a source for every answer.",
+    signUp: "Sign up",
+    contact: "Contact",
+    trusted: (n: string) => `Trusted by ${n} researchers`,
+  },
+  useCases: {
+    title: "Built for every field",
+    subtitle: "The kinds of questions researchers bring to SORES.",
+    tablistLabel: "Fields",
+    tabs: {
+      health: {
+        label: "Health",
+        cards: [
+          { title: "Maternal health", question: "What factors reduce maternal mortality in rural Somalia?" },
+          { title: "Disease outbreaks", question: "How effective are oral cholera vaccination campaigns in East Africa?" },
+          { title: "Nutrition", question: "What interventions reduce child malnutrition after droughts?" },
+        ],
+      },
+      education: {
+        label: "Education",
+        cards: [
+          { title: "Access to school", question: "How does drought affect school attendance for Somali children?" },
+          {
+            title: "Teaching quality",
+            question: "What teacher-training approaches improve learning outcomes in low-income countries?",
+          },
+          { title: "Girls' education", question: "Which programmes keep girls in secondary school in the Horn of Africa?" },
+        ],
+      },
+      business: {
+        label: "Business",
+        cards: [
+          { title: "Mobile money", question: "How has mobile money changed small-business growth in East Africa?" },
+          { title: "Remittances", question: "What role do diaspora remittances play in household investment?" },
+          { title: "Livestock trade", question: "What drives livestock export prices in the Horn of Africa?" },
+        ],
+      },
+      public: {
+        label: "Public sector",
+        cards: [
+          { title: "Governance", question: "How do local councils improve public service delivery?" },
+          { title: "Climate resilience", question: "Which early-warning systems reduce drought losses for pastoralists?" },
+          { title: "Urban planning", question: "How does rapid urbanisation affect housing in Mogadishu?" },
+        ],
+      },
+    },
+  },
+  principles: {
+    title: "Three principles",
+    subtitle: "How SORES approaches every question.",
+    items: [
+      {
+        name: "Systematic",
+        body: "Every search follows the same clear steps, so your results can be repeated and reviewed.",
+      },
+      {
+        name: "Transparent",
+        body: "Every answer links to the exact passage it came from. You can always check the source.",
+      },
+      {
+        name: "Unbounded",
+        body: "Search hundreds of papers at once, in any field, in English, Arabic or Somali.",
+      },
+    ],
+  },
+  impact: {
+    title: "Research, accelerated",
+    stats: [
+      { value: "75%", label: "faster literature reviews" },
+      { value: "500+", label: "papers analysed in a single search" },
+      { value: "3", label: "languages: English, Arabic and Somali" },
+    ],
+  },
+  testimonial: {
+    quote:
+      "SORES turned weeks of reading into an afternoon. My students now spend their time on analysis, not on searching.",
+    attribution: "Lecturer, Faculty of Health Sciences",
+  },
+  footer: {
+    tagline: "AI research assistant for Somali researchers.",
+    contactTitle: "Contact",
+    contactBody: "Questions, partnerships or a plan for your university? We'd love to hear from you.",
+    rights: (year: number) => `© ${year} SORES. All rights reserved.`,
+    terms: "Terms",
+    privacy: "Privacy",
+  },
+  auth: {
+    signInTitle: "Sign in to SORES",
+    signInSubtitle: "Welcome back. Pick up where you left off.",
+    signUpTitle: "Create your account",
+    signUpSubtitle: "Free to start. Your research, in one place.",
+    google: "Continue with Google",
+    github: "Continue with GitHub",
+    oauthSoon: (provider: string) => `Sign-in with ${provider} is coming soon. Please use your email for now.`,
+    or: "or",
     fullName: "Full name",
     email: "Email",
-    password: "Password (at least 8 characters)",
-    submit: "Sign up",
-    pending: "Creating account…",
+    password: "Password",
+    passwordHint: "Password (at least 8 characters)",
+    signInSubmit: "Sign in",
+    signInPending: "Signing in…",
+    signUpSubmit: "Create account",
+    signUpPending: "Creating account…",
+    invalid: "Incorrect email or password.",
     emailTaken: "This email is already registered.",
+    noAccount: "New to SORES?",
+    signUpLink: "Create an account",
     haveAccount: "Already have an account?",
-    login: "Log in",
+    signInLink: "Sign in",
+    legal: "By continuing, you agree to the {terms} and {privacy}.",
+    terms: "Terms of Service",
+    privacy: "Privacy Policy",
   },
-  nav: {
-    search: "Search (AI)",
+  legalPages: {
+    termsTitle: "Terms of Service",
+    privacyTitle: "Privacy Policy",
+    body: "This page is being prepared and will be published before launch.",
+    back: "Back to home",
+  },
+  appNav: {
+    newSearch: "New search",
     projects: "Projects",
-    forms: "Forms",
-    library: "Library",
-    groups: "Groups",
-    repository: "Repository",
+    saved: "Saved papers",
+    settings: "Settings",
     logout: "Log out",
   },
   roles: {
@@ -80,38 +177,78 @@ const en = {
     inst_admin: "University",
     super_admin: "Super Admin",
   },
-  dashboard: {
+  search: {
     welcome: (name: string) => `Welcome, ${name}`,
     title: "What are you researching today?",
     inputLabel: "Research question",
     placeholder: "Ask a research question…",
-    searchSoon: "The AI Research Assistant is being built in Phase 3",
-    search: "Search",
+    submit: "Search",
+    examplesLabel: "Try an example",
     examples: [
-      "What impact do droughts have on the education of Somali children?",
+      "How does drought affect school attendance for Somali children?",
       "Mobile money adoption among small businesses in East Africa",
       "Rates of malnutrition among pregnant mothers in Mogadishu",
     ],
-    modulesTitle: "SORES modules",
-    modules: {
-      research: { title: "AI Research Assistant", desc: "Papers, summaries, extraction table" },
-      forms: { title: "Form Builder", desc: "Forms + link + QR code" },
-      analysis: { title: "Auto-Analysis", desc: "Statistics, charts, AI report" },
-      repository: { title: "Repository", desc: "University research" },
+    upload: "Upload PDF",
+    uploadNote: (name: string) => `"${name}" is ready. Chatting with your PDFs arrives in Phase 3.`,
+  },
+  results: {
+    sampleBanner:
+      "Example results. Live AI search arrives in Phase 3 — these sample papers show how your results will look.",
+    question: "Question",
+    answerTitle: "Synthesised answer",
+    sourcesHint: "Select a citation number to see the exact quote from the paper.",
+    citationLabel: (n: number) => `Show source ${n}`,
+    source: "Source",
+    close: "Close",
+    papers: (n: number) => `${n} papers`,
+    columns: {
+      title: "Paper title",
+      authors: "Authors",
+      year: "Year",
+      summary: "Summary",
+      findings: "Key findings",
+      citations: "Citations",
     },
+    addColumn: "Add column",
+    columnName: "Column name",
+    columnPlaceholder: "e.g. Sample size",
+    add: "Add",
+    cancel: "Cancel",
+    pendingExtraction: "Extracted when AI search launches",
+    removeColumn: (name: string) => `Remove column ${name}`,
+    showQuote: "Show source quote",
+    hideQuote: "Hide source quote",
+    exportCsv: "Export CSV",
+    exportPdf: "Export PDF",
+  },
+  projectsPage: {
+    title: "Projects",
+    emptyTitle: "No projects yet",
+    emptyBody:
+      "Projects keep your searches, papers and tables together. Saving projects arrives in Phase 3.",
+    cta: "Start a search",
+  },
+  savedPage: {
+    title: "Saved papers",
+    emptyTitle: "No saved papers yet",
+    emptyBody: "Papers you save from your searches will appear here, ready to export to BibTeX or RIS.",
+    cta: "Start a search",
+  },
+  settingsPage: {
+    title: "Settings",
+    profile: "Profile",
+    name: "Name",
+    email: "Email",
+    role: "Role",
+    language: "Language",
+    languageHint: "Choose the language for SORES. Your choice is saved to your account.",
+    account: "Account",
   },
   pages: {
-    projects: {
-      title: "Projects",
-      desc: "Research Workspace: saved papers, forms, analysis and drafts, for each project.",
-    },
     forms: {
       title: "Forms",
       desc: "Form Builder: drag-and-drop, link + QR code, and the 500-response rule.",
-    },
-    library: {
-      title: "Library",
-      desc: "Papers you've saved, exportable to BibTeX/RIS.",
     },
     groups: {
       title: "Groups",
@@ -128,9 +265,9 @@ export type Messages = typeof en;
 
 const ar: Messages = {
   meta: {
-    title: "SORES — الباحثون الصوماليون",
+    title: "SORES — مساعد البحث بالذكاء الاصطناعي",
     description:
-      "منصة ذكاء اصطناعي تساعد الباحثين الصوماليين: أوراق علمية، ونماذج، وتحليل، ومستودع للأبحاث.",
+      "تساعد SORES الباحثين على العثور على الأوراق العلمية وتلخيصها واستخلاص بياناتها — مع مصدر لكل إجابة.",
   },
   language: {
     label: "اللغة",
@@ -140,50 +277,144 @@ const ar: Messages = {
     error: "حدث خطأ ما.",
     comingSoon: "قريبًا",
     phase: (n: number) => `المرحلة ${n}`,
+    openMenu: "فتح القائمة",
+    closeMenu: "إغلاق القائمة",
   },
-  home: {
-    login: "تسجيل الدخول",
-    startFree: "ابدأ مجانًا",
-    eyebrow: "الباحثون الصوماليون",
-    title: "بحث بسيط، بيانات دقيقة، ومعرفة مشتركة.",
-    body: "ابحث عن الأوراق العلمية باستخدام الذكاء الاصطناعي، وأنشئ نماذج لجمع البيانات، واحصل على تحليل فوري، وانشر بحثك في مستودع جامعتك. كل ذلك في مكان واحد.",
-    createAccount: "إنشاء حساب",
-    loginToAccount: "سجّل الدخول إلى حسابك",
+  landingNav: {
+    useCases: "حالات الاستخدام",
+    principles: "المبادئ",
+    impact: "الأثر",
+    contact: "تواصل معنا",
+    signIn: "تسجيل الدخول",
+    signUp: "إنشاء حساب",
   },
-  authAside: {
-    flow: "سؤال ← أوراق علمية ← نموذج ← بيانات ← تحليل ← نشر.",
-    tagline: "كل شيء في مكان واحد. بحث بسيط، بيانات دقيقة، ومعرفة مشتركة.",
+  hero: {
+    badgeNew: "جديد",
+    badgeText: "جداول الاستخلاص",
+    titleLine1: "بحث علمي دقيق،",
+    titleLine2: "من دون عناء.",
+    subtitle:
+      "اطرح سؤالًا، وستجد SORES الأوراق العلمية وتلخّصها وتستخلص بياناتها — مع مصدر لكل إجابة.",
+    signUp: "إنشاء حساب",
+    contact: "تواصل معنا",
+    trusted: (n: string) => `يثق بها ${n} باحث`,
   },
-  login: {
-    title: "مرحبًا بعودتك",
-    subtitle: "سجّل الدخول إلى حسابك في SORES.",
-    email: "البريد الإلكتروني",
-    password: "كلمة المرور",
-    submit: "تسجيل الدخول",
-    pending: "جارٍ تسجيل الدخول…",
-    invalid: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
-    noAccount: "ليس لديك حساب؟",
-    signUp: "أنشئ حسابًا",
+  useCases: {
+    title: "مصمَّم لكل المجالات",
+    subtitle: "نوع الأسئلة التي يطرحها الباحثون على SORES.",
+    tablistLabel: "المجالات",
+    tabs: {
+      health: {
+        label: "الصحة",
+        cards: [
+          { title: "صحة الأمهات", question: "ما العوامل التي تقلل وفيات الأمهات في المناطق الريفية بالصومال؟" },
+          { title: "تفشي الأمراض", question: "ما مدى فعالية حملات التطعيم الفموي ضد الكوليرا في شرق أفريقيا؟" },
+          { title: "التغذية", question: "ما التدخلات التي تقلل سوء تغذية الأطفال بعد موجات الجفاف؟" },
+        ],
+      },
+      education: {
+        label: "التعليم",
+        cards: [
+          { title: "الوصول إلى المدارس", question: "كيف يؤثر الجفاف على الحضور المدرسي للأطفال الصوماليين؟" },
+          {
+            title: "جودة التعليم",
+            question: "ما أساليب تدريب المعلمين التي تحسّن نتائج التعلم في البلدان منخفضة الدخل؟",
+          },
+          { title: "تعليم الفتيات", question: "ما البرامج التي تُبقي الفتيات في المدارس الثانوية في القرن الأفريقي؟" },
+        ],
+      },
+      business: {
+        label: "الأعمال",
+        cards: [
+          {
+            title: "المال عبر الهاتف المحمول",
+            question: "كيف غيّر المال عبر الهاتف المحمول نمو الشركات الصغيرة في شرق أفريقيا؟",
+          },
+          { title: "التحويلات المالية", question: "ما دور تحويلات المغتربين في استثمارات الأسر؟" },
+          { title: "تجارة المواشي", question: "ما الذي يحدد أسعار تصدير المواشي في القرن الأفريقي؟" },
+        ],
+      },
+      public: {
+        label: "القطاع العام",
+        cards: [
+          { title: "الحوكمة", question: "كيف تحسّن المجالس المحلية تقديم الخدمات العامة؟" },
+          { title: "الصمود المناخي", question: "ما أنظمة الإنذار المبكر التي تقلل خسائر الرعاة من الجفاف؟" },
+          { title: "التخطيط الحضري", question: "كيف يؤثر التحضر السريع على الإسكان في مقديشو؟" },
+        ],
+      },
+    },
   },
-  register: {
-    title: "إنشاء حساب",
-    subtitle: "مجاني. ابدأ بحثك اليوم.",
+  principles: {
+    title: "ثلاثة مبادئ",
+    subtitle: "كيف تتعامل SORES مع كل سؤال.",
+    items: [
+      { name: "منهجي", body: "يتبع كل بحث الخطوات الواضحة نفسها، بحيث يمكن تكرار نتائجك ومراجعتها." },
+      { name: "شفاف", body: "ترتبط كل إجابة بالمقطع الذي جاءت منه تمامًا، فيمكنك دائمًا التحقق من المصدر." },
+      {
+        name: "بلا حدود",
+        body: "ابحث في مئات الأوراق العلمية دفعة واحدة، في أي مجال، بالعربية أو الإنجليزية أو الصومالية.",
+      },
+    ],
+  },
+  impact: {
+    title: "بحث أسرع",
+    stats: [
+      { value: "75%", label: "أسرع في مراجعة الأدبيات" },
+      { value: "500+", label: "ورقة علمية تُحلَّل في بحث واحد" },
+      { value: "3", label: "لغات: العربية والإنجليزية والصومالية" },
+    ],
+  },
+  testimonial: {
+    quote: "حوّلت SORES أسابيع من القراءة إلى ساعات قليلة. أصبح طلابي يقضون وقتهم في التحليل لا في البحث.",
+    attribution: "محاضر، كلية العلوم الصحية",
+  },
+  footer: {
+    tagline: "مساعد بحث بالذكاء الاصطناعي للباحثين الصوماليين.",
+    contactTitle: "تواصل معنا",
+    contactBody: "لديك أسئلة أو فرص شراكة أو خطة لجامعتك؟ يسعدنا أن نسمع منك.",
+    rights: (year: number) => `© ${year} SORES. جميع الحقوق محفوظة.`,
+    terms: "الشروط",
+    privacy: "الخصوصية",
+  },
+  auth: {
+    signInTitle: "سجّل الدخول إلى SORES",
+    signInSubtitle: "مرحبًا بعودتك. تابع من حيث توقفت.",
+    signUpTitle: "أنشئ حسابك",
+    signUpSubtitle: "ابدأ مجانًا. أبحاثك كلها في مكان واحد.",
+    google: "المتابعة باستخدام Google",
+    github: "المتابعة باستخدام GitHub",
+    oauthSoon: (provider: string) =>
+      `سيتوفر تسجيل الدخول عبر ${provider} قريبًا. يُرجى استخدام بريدك الإلكتروني حاليًا.`,
+    or: "أو",
     fullName: "الاسم الكامل",
     email: "البريد الإلكتروني",
-    password: "كلمة المرور (8 أحرف على الأقل)",
-    submit: "إنشاء حساب",
-    pending: "جارٍ إنشاء الحساب…",
+    password: "كلمة المرور",
+    passwordHint: "كلمة المرور (8 أحرف على الأقل)",
+    signInSubmit: "تسجيل الدخول",
+    signInPending: "جارٍ تسجيل الدخول…",
+    signUpSubmit: "إنشاء الحساب",
+    signUpPending: "جارٍ إنشاء الحساب…",
+    invalid: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
     emailTaken: "هذا البريد الإلكتروني مسجّل بالفعل.",
+    noAccount: "جديد على SORES؟",
+    signUpLink: "أنشئ حسابًا",
     haveAccount: "لديك حساب بالفعل؟",
-    login: "تسجيل الدخول",
+    signInLink: "سجّل الدخول",
+    legal: "بالمتابعة، فإنك توافق على {terms} و{privacy}.",
+    terms: "شروط الخدمة",
+    privacy: "سياسة الخصوصية",
   },
-  nav: {
-    search: "البحث الذكي",
+  legalPages: {
+    termsTitle: "شروط الخدمة",
+    privacyTitle: "سياسة الخصوصية",
+    body: "يجري إعداد هذه الصفحة وستُنشر قبل الإطلاق.",
+    back: "العودة إلى الصفحة الرئيسية",
+  },
+  appNav: {
+    newSearch: "بحث جديد",
     projects: "المشاريع",
-    forms: "النماذج",
-    library: "المكتبة",
-    groups: "المجموعات",
-    repository: "المستودع",
+    saved: "الأوراق المحفوظة",
+    settings: "الإعدادات",
     logout: "تسجيل الخروج",
   },
   roles: {
@@ -192,38 +423,77 @@ const ar: Messages = {
     inst_admin: "جامعة",
     super_admin: "مسؤول عام",
   },
-  dashboard: {
+  search: {
     welcome: (name: string) => `مرحبًا، ${name}`,
     title: "ما الذي تبحث فيه اليوم؟",
     inputLabel: "سؤال البحث",
     placeholder: "اطرح سؤالًا بحثيًا…",
-    searchSoon: "يجري بناء مساعد البحث الذكي في المرحلة 3",
-    search: "بحث",
+    submit: "بحث",
+    examplesLabel: "جرّب مثالًا",
     examples: [
-      "ما أثر موجات الجفاف على تعليم الأطفال الصوماليين؟",
+      "كيف يؤثر الجفاف على الحضور المدرسي للأطفال الصوماليين؟",
       "انتشار المال عبر الهاتف المحمول بين الشركات الصغيرة في شرق أفريقيا",
       "معدلات سوء التغذية لدى الأمهات الحوامل في مقديشو",
     ],
-    modulesTitle: "أقسام SORES",
-    modules: {
-      research: { title: "مساعد البحث الذكي", desc: "أوراق علمية، وملخصات، وجدول استخلاص" },
-      forms: { title: "منشئ النماذج", desc: "نماذج + رابط + رمز QR" },
-      analysis: { title: "التحليل التلقائي", desc: "إحصاءات، ورسوم بيانية، وتقرير بالذكاء الاصطناعي" },
-      repository: { title: "المستودع", desc: "أبحاث الجامعات" },
+    upload: "رفع ملف PDF",
+    uploadNote: (name: string) => `الملف "${name}" جاهز. ستتوفر المحادثة مع ملفات PDF في المرحلة 3.`,
+  },
+  results: {
+    sampleBanner:
+      "نتائج توضيحية. سيتوفر البحث الذكي المباشر في المرحلة 3 — توضح هذه الأوراق النموذجية شكل نتائجك.",
+    question: "السؤال",
+    answerTitle: "الإجابة المُجمَّعة",
+    sourcesHint: "اختر رقم الاستشهاد لرؤية الاقتباس الدقيق من الورقة.",
+    citationLabel: (n: number) => `عرض المصدر ${n}`,
+    source: "المصدر",
+    close: "إغلاق",
+    papers: (n: number) => `${n} أوراق علمية`,
+    columns: {
+      title: "عنوان الورقة",
+      authors: "المؤلفون",
+      year: "السنة",
+      summary: "الملخص",
+      findings: "النتائج الرئيسية",
+      citations: "الاستشهادات",
     },
+    addColumn: "إضافة عمود",
+    columnName: "اسم العمود",
+    columnPlaceholder: "مثال: حجم العينة",
+    add: "إضافة",
+    cancel: "إلغاء",
+    pendingExtraction: "يُستخلص عند إطلاق البحث الذكي",
+    removeColumn: (name: string) => `حذف العمود ${name}`,
+    showQuote: "عرض الاقتباس",
+    hideQuote: "إخفاء الاقتباس",
+    exportCsv: "تصدير CSV",
+    exportPdf: "تصدير PDF",
+  },
+  projectsPage: {
+    title: "المشاريع",
+    emptyTitle: "لا توجد مشاريع بعد",
+    emptyBody: "تجمع المشاريع عمليات البحث والأوراق والجداول في مكان واحد. سيتوفر حفظ المشاريع في المرحلة 3.",
+    cta: "ابدأ بحثًا",
+  },
+  savedPage: {
+    title: "الأوراق المحفوظة",
+    emptyTitle: "لا توجد أوراق محفوظة بعد",
+    emptyBody: "ستظهر هنا الأوراق التي تحفظها من عمليات البحث، جاهزة للتصدير بصيغة BibTeX أو RIS.",
+    cta: "ابدأ بحثًا",
+  },
+  settingsPage: {
+    title: "الإعدادات",
+    profile: "الملف الشخصي",
+    name: "الاسم",
+    email: "البريد الإلكتروني",
+    role: "الدور",
+    language: "اللغة",
+    languageHint: "اختر لغة SORES. يُحفظ اختيارك في حسابك.",
+    account: "الحساب",
   },
   pages: {
-    projects: {
-      title: "المشاريع",
-      desc: "مساحة عمل البحث: الأوراق المحفوظة والنماذج والتحليلات والمسودات لكل مشروع.",
-    },
     forms: {
       title: "النماذج",
       desc: "منشئ النماذج: سحب وإفلات، ورابط + رمز QR، وحدّ 500 استجابة.",
-    },
-    library: {
-      title: "المكتبة",
-      desc: "الأوراق العلمية التي حفظتها، مع إمكانية تصديرها بصيغة BibTeX/RIS.",
     },
     groups: {
       title: "المجموعات",
@@ -238,9 +508,9 @@ const ar: Messages = {
 
 const so: Messages = {
   meta: {
-    title: "SORES — Somali Researchers",
+    title: "SORES — Kaaliyaha cilmi-baarista AI",
     description:
-      "Madal AI ah oo caawisa cilmi-baarayaasha Soomaaliyeed: papers, foomam, falanqayn iyo repository.",
+      "SORES waxay cilmi-baarayaasha ka caawisaa helidda papers-ka, soo koobiddooda iyo soo saaridda xogta — jawaab kasta isheeda ayay leedahay.",
   },
   language: {
     label: "Luqadda",
@@ -250,50 +520,169 @@ const so: Messages = {
     error: "Khalad ayaa dhacay.",
     comingSoon: "Dhawaan",
     phase: (n: number) => `Marxaladda ${n}`,
+    openMenu: "Fur menu-ga",
+    closeMenu: "Xir menu-ga",
   },
-  home: {
-    login: "Gal",
-    startFree: "Bilow bilaash",
-    eyebrow: "Somali Researchers",
-    title: "Cilmi-baaris fudud, xog sax ah, aqoon la wadaago.",
-    body: "Raadi papers adigoo AI isticmaalaya, samee foomam xog-ururin, hel falanqayn toos ah, kuna daabac cilmi-baaristaada repository-ga jaamacadda. Dhammaan hal meel.",
-    createAccount: "Samee akoon",
-    loginToAccount: "Gal akoonkaaga",
-  },
-  authAside: {
-    flow: "Su'aal → papers → foom → xog → falanqayn → daabacaad.",
-    tagline: "Dhammaan hal meel. Cilmi-baaris fudud, xog sax ah, aqoon la wadaago.",
-  },
-  login: {
-    title: "Ku soo dhawoow",
-    subtitle: "Gal akoonkaaga SORES.",
-    email: "Email",
-    password: "Password",
-    submit: "Gal",
-    pending: "Waa la galayaa…",
-    invalid: "Email-ka ama password-ka waa khalad.",
-    noAccount: "Akoon ma lihid?",
+  landingNav: {
+    useCases: "Isticmaalka",
+    principles: "Mabaadi'da",
+    impact: "Saameynta",
+    contact: "Xiriir",
+    signIn: "Gal",
     signUp: "Is-diiwaangeli",
   },
-  register: {
-    title: "Samee akoon",
-    subtitle: "Bilaash ah. Ku bilow cilmi-baaristaada maanta.",
+  hero: {
+    badgeNew: "Cusub",
+    badgeText: "Jadwalada soo saarista xogta",
+    titleLine1: "Cilmi-baaris tayo leh,",
+    titleLine2: "shaqo badan la'aan.",
+    subtitle:
+      "Weydii su'aal. SORES ayaa helaysa papers-ka, soo koobaysa, kana soo saaraysa xogta — jawaab kasta isheeda ayay leedahay.",
+    signUp: "Is-diiwaangeli",
+    contact: "Nala soo xiriir",
+    trusted: (n: string) => `${n} cilmi-baare ayaa ku kalsoon`,
+  },
+  useCases: {
+    title: "Loogu talagalay qayb kasta",
+    subtitle: "Noocyada su'aalaha cilmi-baarayaashu u keenaan SORES.",
+    tablistLabel: "Qaybaha",
+    tabs: {
+      health: {
+        label: "Caafimaad",
+        cards: [
+          {
+            title: "Caafimaadka hooyada",
+            question: "Waa maxay arrimaha yareeya dhimashada hooyooyinka ee miyiga Soomaaliya?",
+          },
+          {
+            title: "Faafitaanka cudurrada",
+            question: "Intee in le'eg ayay waxtar leeyihiin ololaha tallaalka afka ee daacuunka ee Bariga Afrika?",
+          },
+          { title: "Nafaqo", question: "Waa maxay waxqabadyada yareeya nafaqo-darrada carruurta abaaraha kadib?" },
+        ],
+      },
+      education: {
+        label: "Waxbarasho",
+        cards: [
+          {
+            title: "Helitaanka iskuulka",
+            question: "Sidee abaartu u saameysaa imaanshaha iskuulka ee carruurta Soomaaliyeed?",
+          },
+          {
+            title: "Tayada waxbarashada",
+            question:
+              "Waa maxay hababka tababarka macallimiinta ee horumariya natiijooyinka waxbarashada ee dalalka dakhligoodu hooseeyo?",
+          },
+          {
+            title: "Waxbarashada gabdhaha",
+            question: "Barnaamijyadee ayaa gabdhaha ku haya dugsiyada sare ee Geeska Afrika?",
+          },
+        ],
+      },
+      business: {
+        label: "Ganacsi",
+        cards: [
+          {
+            title: "Lacagta mobilada",
+            question: "Sidee lacagta mobilada u beddeshay koritaanka ganacsiyada yaryar ee Bariga Afrika?",
+          },
+          { title: "Xawaaladaha", question: "Waa maxay doorka xawaaladaha qurbajoogta ee maalgashiga qoysaska?" },
+          { title: "Ganacsiga xoolaha", question: "Maxaa go'aamiya qiimaha dhoofinta xoolaha ee Geeska Afrika?" },
+        ],
+      },
+      public: {
+        label: "Waaxda dadweynaha",
+        cards: [
+          { title: "Maamul wanaag", question: "Sidee golayaasha deegaanku u horumariyaan bixinta adeegyada dadweynaha?" },
+          {
+            title: "Adkeysiga cimilada",
+            question: "Nidaamyadee digniinta hore ayaa yareeya khasaaraha abaaraha ee xoolo-dhaqatada?",
+          },
+          {
+            title: "Qorsheynta magaalooyinka",
+            question: "Sidee magaalo-galka degdegga ahi u saameeyaa guryaha Muqdisho?",
+          },
+        ],
+      },
+    },
+  },
+  principles: {
+    title: "Saddex mabaadi'",
+    subtitle: "Sida SORES ay u wajahdo su'aal kasta.",
+    items: [
+      {
+        name: "Habaysan",
+        body: "Raadin kastaa waxay raacdaa tallaabooyin isku mid ah oo cad, si natiijooyinkaaga dib loogu celin karo loona dib-u-eegi karo.",
+      },
+      {
+        name: "Daah-furan",
+        body: "Jawaab kastaa waxay ku xiran tahay qoraalka saxda ah ee ay ka timid. Had iyo jeer waad hubin kartaa isha.",
+      },
+      {
+        name: "Xad la'aan",
+        body: "Ka raadi boqollaal papers hal mar, qayb kasta, af Ingiriis, Carabi ama Soomaali.",
+      },
+    ],
+  },
+  impact: {
+    title: "Cilmi-baaris la dardargeliyay",
+    stats: [
+      { value: "75%", label: "dib-u-eegis suugaaneed oo ka dhakhso badan" },
+      { value: "500+", label: "papers lagu falanqeeyo hal raadin" },
+      { value: "3", label: "luqadood: Ingiriis, Carabi iyo Soomaali" },
+    ],
+  },
+  testimonial: {
+    quote:
+      "SORES waxay toddobaadyo akhris ah u beddeshay hal galab. Ardaydayda hadda waqtigooda waxay galiyaan falanqaynta, ma aha raadinta.",
+    attribution: "Macallin, Kulliyadda Cilmiga Caafimaadka",
+  },
+  footer: {
+    tagline: "Kaaliye cilmi-baaris AI ah oo loogu talagalay cilmi-baarayaasha Soomaaliyeed.",
+    contactTitle: "Nala soo xiriir",
+    contactBody: "Su'aalo, iskaashi ama qorshe jaamacaddaada ah? Waan jeclaan lahayn inaan kaa maqalno.",
+    rights: (year: number) => `© ${year} SORES. Xuquuqda oo dhan way dhowran tahay.`,
+    terms: "Shuruudaha",
+    privacy: "Xogta gaarka ah",
+  },
+  auth: {
+    signInTitle: "Gal SORES",
+    signInSubtitle: "Ku soo dhawoow mar kale. Ka sii wad meeshii aad joogtay.",
+    signUpTitle: "Samee akoonkaaga",
+    signUpSubtitle: "Bilaash ku bilow. Cilmi-baaristaada oo dhan hal meel.",
+    google: "Ku sii wad Google",
+    github: "Ku sii wad GitHub",
+    oauthSoon: (provider: string) => `Ku galitaanka ${provider} dhawaan ayuu imanayaa. Hadda fadlan isticmaal email-kaaga.`,
+    or: "ama",
     fullName: "Magaca oo buuxa",
     email: "Email",
-    password: "Password (ugu yaraan 8 xaraf)",
-    submit: "Is-diiwaangeli",
-    pending: "Waa la abuurayaa…",
+    password: "Password",
+    passwordHint: "Password (ugu yaraan 8 xaraf)",
+    signInSubmit: "Gal",
+    signInPending: "Waa la galayaa…",
+    signUpSubmit: "Samee akoon",
+    signUpPending: "Waa la abuurayaa…",
+    invalid: "Email-ka ama password-ka waa khalad.",
     emailTaken: "Email-kan horey ayaa loo diiwaangeliyay.",
+    noAccount: "Ku cusub SORES?",
+    signUpLink: "Samee akoon",
     haveAccount: "Akoon ma leedahay?",
-    login: "Gal",
+    signInLink: "Gal",
+    legal: "Markaad sii wadato, waxaad aqbashay {terms} iyo {privacy}.",
+    terms: "Shuruudaha Adeegga",
+    privacy: "Siyaasadda Xogta Gaarka ah",
   },
-  nav: {
-    search: "Raadin (AI)",
+  legalPages: {
+    termsTitle: "Shuruudaha Adeegga",
+    privacyTitle: "Siyaasadda Xogta Gaarka ah",
+    body: "Boggan waa la diyaarinayaa, waxaana la daabici doonaa ka hor bilowga.",
+    back: "Ku noqo bogga hore",
+  },
+  appNav: {
+    newSearch: "Raadin cusub",
     projects: "Mashaariic",
-    forms: "Foomam",
-    library: "Maktabad",
-    groups: "Kooxo",
-    repository: "Repository",
+    saved: "Papers la kaydiyay",
+    settings: "Dejinta",
     logout: "Ka bax",
   },
   roles: {
@@ -302,38 +691,79 @@ const so: Messages = {
     inst_admin: "Jaamacad",
     super_admin: "Super Admin",
   },
-  dashboard: {
+  search: {
     welcome: (name: string) => `Ku soo dhawoow, ${name}`,
     title: "Maxaad maanta cilmi-baaraysaa?",
     inputLabel: "Su'aal cilmi-baaris",
     placeholder: "Weydii su'aal cilmi-baaris…",
-    searchSoon: "AI Research Assistant waxaa la dhisayaa Marxaladda 3",
-    search: "Raadi",
+    submit: "Raadi",
+    examplesLabel: "Isku day tusaale",
     examples: [
-      "Waa maxay saameynta abaaraha ku leeyihiin waxbarashada carruurta Soomaaliyeed?",
+      "Sidee abaartu u saameysaa imaanshaha iskuulka ee carruurta Soomaaliyeed?",
       "Mobile money adoption among small businesses in East Africa",
       "Heerka nafaqo-darrada hooyooyinka uurka leh ee Muqdisho",
     ],
-    modulesTitle: "Qaybaha SORES",
-    modules: {
-      research: { title: "AI Research Assistant", desc: "Papers, soo koobid, extraction table" },
-      forms: { title: "Form Builder", desc: "Foomam + link + QR code" },
-      analysis: { title: "Auto-Analysis", desc: "Tirakoob, jaantusyo, warbixin AI" },
-      repository: { title: "Repository", desc: "Cilmi-baarisyada jaamacadaha" },
+    upload: "Soo geli PDF",
+    uploadNote: (name: string) => `"${name}" waa diyaar. La sheekaysiga PDF-yadaada wuxuu imanayaa Marxaladda 3.`,
+  },
+  results: {
+    sampleBanner:
+      "Natiijooyin tusaale ah. Raadinta AI ee tooska ah waxay imanaysaa Marxaladda 3 — papers-kan tusaalaha ahi waxay muujinayaan sida natiijooyinkaagu u ekaan doonaan.",
+    question: "Su'aasha",
+    answerTitle: "Jawaabta la isku duubay",
+    sourcesHint: "Dooro lambarka tixraaca si aad u aragto qoraalka saxda ah ee paper-ka.",
+    citationLabel: (n: number) => `Muuji isha ${n}`,
+    source: "Isha",
+    close: "Xir",
+    papers: (n: number) => `${n} papers`,
+    columns: {
+      title: "Cinwaanka paper-ka",
+      authors: "Qorayaasha",
+      year: "Sannadka",
+      summary: "Soo koobid",
+      findings: "Natiijooyinka muhiimka ah",
+      citations: "Tixraacyada",
     },
+    addColumn: "Ku dar tiir",
+    columnName: "Magaca tiirka",
+    columnPlaceholder: "tusaale: Tirada muunadda",
+    add: "Ku dar",
+    cancel: "Jooji",
+    pendingExtraction: "Waa la soo saari doonaa marka raadinta AI la furo",
+    removeColumn: (name: string) => `Ka saar tiirka ${name}`,
+    showQuote: "Muuji qoraalka isha",
+    hideQuote: "Qari qoraalka isha",
+    exportCsv: "U dhoofi CSV",
+    exportPdf: "U dhoofi PDF",
+  },
+  projectsPage: {
+    title: "Mashaariic",
+    emptyTitle: "Weli mashruuc ma jiro",
+    emptyBody:
+      "Mashaariicdu waxay isku meel ku hayaan raadintaada, papers-ka iyo jadwalada. Kaydinta mashaariicda waxay imanaysaa Marxaladda 3.",
+    cta: "Bilow raadin",
+  },
+  savedPage: {
+    title: "Papers la kaydiyay",
+    emptyTitle: "Weli paper la kaydiyay ma jiro",
+    emptyBody:
+      "Papers-ka aad ka kaydiso raadintaada halkan ayay ka muuqan doonaan, iyagoo diyaar u ah in loo dhoofiyo BibTeX ama RIS.",
+    cta: "Bilow raadin",
+  },
+  settingsPage: {
+    title: "Dejinta",
+    profile: "Xogta shakhsiga",
+    name: "Magaca",
+    email: "Email",
+    role: "Doorka",
+    language: "Luqadda",
+    languageHint: "Dooro luqadda SORES. Doorashadaada waxaa lagu kaydiyaa akoonkaaga.",
+    account: "Akoonka",
   },
   pages: {
-    projects: {
-      title: "Mashaariic",
-      desc: "Research Workspace: papers la kaydiyay, foomam, falanqayn iyo qabyo-qoraallo, mashruuc kasta.",
-    },
     forms: {
       title: "Foomam",
       desc: "Form Builder: drag-and-drop, link + QR code, iyo xeerka 500-ka jawaab.",
-    },
-    library: {
-      title: "Maktabad",
-      desc: "Papers-ka aad kaydisay, oo la dhoofin karo BibTeX/RIS.",
     },
     groups: {
       title: "Kooxo",
