@@ -1,4 +1,5 @@
 from django.contrib.auth.password_validation import validate_password
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from .models import User
@@ -17,11 +18,14 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ["email", "full_name", "password", "locale"]
+        # Drop the automatic unique check so validate_email's clearer message is used
+        # (the database constraint still guarantees uniqueness).
+        extra_kwargs = {"email": {"validators": []}}
 
     def validate_email(self, value):
         value = value.lower()
         if User.objects.filter(email=value).exists():
-            raise serializers.ValidationError("Email-kan horey ayaa loo diiwaangeliyay.")
+            raise serializers.ValidationError(_("This email is already registered."))
         return value
 
     def validate(self, attrs):

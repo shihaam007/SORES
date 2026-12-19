@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { Button, ErrorNote, Input } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useLocale } from "@/lib/locale";
 
 export default function LoginPage() {
   const { login, user } = useAuth();
+  const { t } = useLocale();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -26,11 +30,11 @@ export default function LoginPage() {
       router.replace("/dashboard");
     } catch (err) {
       setError(
-        err instanceof Error && err.message.includes("No active account")
-          ? "Email-ka ama password-ka waa khalad."
+        err instanceof ApiError && err.status === 401
+          ? t.auth.invalid
           : err instanceof Error
             ? err.message
-            : "Khalad ayaa dhacay.",
+            : t.common.error,
       );
     } finally {
       setPending(false);
@@ -39,29 +43,38 @@ export default function LoginPage() {
 
   return (
     <>
-      <h1 className="font-display text-2xl font-bold text-navy">Ku soo dhawoow</h1>
-      <p className="mt-1 text-sm text-muted">Gal akoonkaaga SORES.</p>
-      <form onSubmit={onSubmit} className="mt-8 space-y-4">
-        <Input label="Email" id="email" name="email" type="email" autoComplete="email" required />
+      <h1 className="text-center font-serif text-[32px] leading-[1.1]">{t.auth.signInTitle}</h1>
+      <p className="mt-2 text-center text-sm text-muted">{t.auth.signInSubtitle}</p>
+
+      <div className="mt-8">
+        <OAuthButtons />
+      </div>
+      <OrDivider />
+
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Input label={t.auth.email} id="email" name="email" type="email" autoComplete="email" dir="ltr" required />
         <Input
-          label="Password"
+          label={t.auth.password}
           id="password"
           name="password"
           type="password"
           autoComplete="current-password"
+          dir="ltr"
           required
         />
         <ErrorNote message={error} />
         <Button type="submit" disabled={pending} className="w-full">
-          {pending ? "Waa la galayaa…" : "Gal"}
+          {pending ? t.auth.signInPending : t.auth.signInSubmit}
         </Button>
       </form>
+
       <p className="mt-6 text-center text-sm text-muted">
-        Akoon ma lihid?{" "}
-        <Link href="/register" className="font-medium text-iris hover:underline">
-          Is-diiwaangeli
+        {t.auth.noAccount}{" "}
+        <Link href="/register" className="font-medium text-primary underline-offset-2 hover:text-primary-hover hover:underline">
+          {t.auth.signUpLink}
         </Link>
       </p>
+      <LegalNote />
     </>
   );
 }

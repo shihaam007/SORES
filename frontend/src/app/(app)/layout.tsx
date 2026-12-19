@@ -2,79 +2,152 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { BookmarkIcon, FolderIcon, LogoutIcon, MenuIcon, PlusIcon, SettingsIcon } from "@/components/icons";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
+import { buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import { NEW_SEARCH_EVENT } from "@/lib/events";
+import { useLocale } from "@/lib/locale";
 
 const NAV = [
-  { href: "/dashboard", label: "Raadin (AI)", icon: "⌕" },
-  { href: "/projects", label: "Mashaariic", icon: "▤" },
-  { href: "/forms", label: "Foomam", icon: "☰" },
-  { href: "/library", label: "Maktabad", icon: "❐" },
-  { href: "/groups", label: "Kooxo", icon: "◎" },
-  { href: "/repository", label: "Repository", icon: "⌂" },
-];
+  { href: "/projects", key: "projects", Icon: FolderIcon },
+  { href: "/saved", key: "saved", Icon: BookmarkIcon },
+  { href: "/settings", key: "settings", Icon: SettingsIcon },
+] as const;
 
-const ROLE_LABEL = {
-  student: "Arday / Cilmi-baare",
-  lecturer: "Macallin",
-  inst_admin: "Jaamacad",
-  super_admin: "Super Admin",
-} as const;
-
-export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, logout } = useAuth();
+function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+  const { user, logout } = useAuth();
+  const { t } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="px-2">
+        <Logo href="/dashboard" />
+      </div>
+
+      <Link
+        href="/dashboard"
+        onClick={() => {
+          window.dispatchEvent(new Event(NEW_SEARCH_EVENT));
+          onNavigate?.();
+        }}
+        className={buttonClass("primary", "md", "mt-8 w-full justify-start")}
+      >
+        <PlusIcon className="size-4" />
+        {t.appNav.newSearch}
+      </Link>
+
+      <nav className="mt-6 flex-1 space-y-0.5">
+        {NAV.map(({ href, key, Icon }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`);
+          return (
+            <Link
+              key={href}
+              href={href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 ${
+                active ? "bg-highlight/60 font-medium text-primary" : "text-muted hover:bg-soft hover:text-primary"
+              }`}
+            >
+              <Icon className="size-[18px]" />
+              {t.appNav[key]}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {user && (
+        <div className="border-t border-line px-2 pt-4">
+          <p className="truncate text-sm font-medium">{user.full_name}</p>
+          <p className="truncate text-xs text-muted">{t.roles[user.role]}</p>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              router.replace("/login");
+            }}
+            className="mt-3 inline-flex items-center gap-2 rounded-md text-sm text-muted transition-colors hover:text-primary"
+          >
+            <LogoutIcon className="size-4 rtl:-scale-x-100" />
+            {t.appNav.logout}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const { t } = useLocale();
+  const router = useRouter();
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawerOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
   if (loading || !user) {
-    return <div className="grid min-h-screen place-items-center text-sm text-muted">Waa la soo rarayaa…</div>;
+    return <div className="grid min-h-screen place-items-center text-sm text-muted">{t.common.loading}</div>;
   }
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-navy px-4 py-6 text-white">
-        <div className="px-2">
-          <Logo dark />
-        </div>
-        <nav className="mt-8 flex-1 space-y-1">
-          {NAV.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors ${
-                  active ? "bg-iris text-white" : "text-white/70 hover:bg-navy-light hover:text-white"
-                }`}
-              >
-                <span aria-hidden className="w-4 text-center">
-                  {item.icon}
-                </span>
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="border-t border-white/10 px-2 pt-4">
-          <p className="truncate text-sm font-medium">{user.full_name}</p>
-          <p className="truncate text-xs text-white/60">{ROLE_LABEL[user.role]}</p>
-          <button
-            onClick={() => {
-              logout();
-              router.replace("/login");
-            }}
-            className="mt-3 text-xs text-white/60 hover:text-white"
-          >
-            Ka bax →
-          </button>
-        </div>
+    <div className="min-h-screen lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-e border-line bg-surface px-4 py-6 lg:block print:hidden">
+        <SidebarContent />
       </aside>
-      <main className="flex-1 overflow-x-hidden">{children}</main>
+
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden print:hidden">
+          <button
+            type="button"
+            aria-label={t.common.closeMenu}
+            onClick={() => setDrawerOpen(false)}
+            className="absolute inset-0 bg-primary/30"
+          />
+          <aside
+            id="app-drawer"
+            className="absolute inset-y-0 start-0 w-72 max-w-[85vw] border-e border-line bg-surface px-4 py-6 shadow-soft"
+          >
+            <SidebarContent onNavigate={() => setDrawerOpen(false)} />
+          </aside>
+        </div>
+      )}
+
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-page/90 px-4 py-3 backdrop-blur sm:px-8 print:hidden">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-expanded={drawerOpen}
+            aria-controls="app-drawer"
+            aria-label={t.common.openMenu}
+            className="grid size-10 place-items-center rounded-lg border border-line bg-white transition-colors hover:bg-soft lg:hidden"
+          >
+            <MenuIcon />
+          </button>
+          <div className="lg:hidden">
+            <Logo href="/dashboard" />
+          </div>
+          <div className="ms-auto">
+            <LanguageSwitcher />
+          </div>
+        </header>
+        <main>{children}</main>
+      </div>
     </div>
   );
 }
+

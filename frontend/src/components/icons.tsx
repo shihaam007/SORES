@@ -1,0 +1,52 @@
+// Small stroke icons (24×24). Decorative: always aria-hidden.
+
+function Icon({ children, className = "size-5" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      {children}
+    </svg>
+  );
+}
+
+type P = { className?: string };
+
+export const PlusIcon = (p: P) => <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>;
+export const FolderIcon = (p: P) => (
+  <Icon {...p}><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></Icon>
+);
+export const BookmarkIcon = (p: P) => <Icon {...p}><path d="M7 4.5h10v15l-5-3.5-5 3.5z" /></Icon>;
+export const SettingsIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </Icon>
+);
+export const LogoutIcon = (p: P) => (
+  <Icon {...p}><path d="M14 4.5h4a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-4M10 16l-4-4 4-4M6 12h10" /></Icon>
+);
+export const MenuIcon = (p: P) => <Icon {...p}><path d="M4 7h16M4 12h16M4 17h16" /></Icon>;
+export const CloseIcon = (p: P) => <Icon {...p}><path d="M6 6l12 12M18 6 6 18" /></Icon>;
+export const SearchIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4 4" />
+  </Icon>
+);
+export const UploadIcon = (p: P) => <Icon {...p}><path d="M12 15V4.5M7.5 9 12 4.5 16.5 9M5 15v3.5h14V15" /></Icon>;
+export const DownloadIcon = (p: P) => <Icon {...p}><path d="M12 4.5V15M7.5 10.5 12 15l4.5-4.5M5 19h14" /></Icon>;
+export const FileIcon = (p: P) => (
+  <Icon {...p}><path d="M7 3.5h7l4 4v13H7zM14 3.5v4h4" /></Icon>
+);
+export const QuoteIcon = (p: P) => (
+  <Icon {...p}><path d="M9.5 7.5H6.5v4h3v3.5a2 2 0 0 1-2 2M17.5 7.5h-3v4h3v3.5a2 2 0 0 1-2 2" /></Icon>
+);

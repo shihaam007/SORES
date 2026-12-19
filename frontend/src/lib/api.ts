@@ -1,9 +1,17 @@
-// Isku xirka Django REST API (/api/v1). JWT waxaa lagu kaydiyaa localStorage (Marxaladda 0).
+// Client for the Django REST API (/api/v1). JWTs are stored in localStorage (Phase 0).
+
+import type { Locale } from "./i18n";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
 const ACCESS = "sores.access";
 const REFRESH = "sores.refresh";
+
+// Sent as Accept-Language so the backend returns errors in the UI language.
+let requestLocale: Locale = "en";
+export function setRequestLocale(locale: Locale) {
+  requestLocale = locale;
+}
 
 export type Role = "student" | "lecturer" | "inst_admin" | "super_admin";
 
@@ -12,7 +20,7 @@ export interface User {
   email: string;
   full_name: string;
   role: Role;
-  locale: "so" | "en";
+  locale: Locale;
   date_joined: string;
 }
 
@@ -21,7 +29,7 @@ export class ApiError extends Error {
     public status: number,
     public data: unknown,
   ) {
-    super(firstErrorMessage(data) ?? `Khalad ${status}`);
+    super(firstErrorMessage(data) ?? `Request failed (${status})`);
   }
 }
 
@@ -58,7 +66,7 @@ async function refreshAccess(): Promise<boolean> {
   if (!refresh) return false;
   const res = await fetch(`${API_URL}/auth/refresh`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Accept-Language": requestLocale },
     body: JSON.stringify({ refresh }),
   });
   if (!res.ok) {
@@ -73,6 +81,7 @@ async function refreshAccess(): Promise<boolean> {
 export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (!headers.has("Accept-Language")) headers.set("Accept-Language", requestLocale);
   const access = tokens.access;
   if (access) headers.set("Authorization", `Bearer ${access}`);
 

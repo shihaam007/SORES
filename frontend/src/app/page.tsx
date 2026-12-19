@@ -1,39 +1,145 @@
+"use client";
+
 import Link from "next/link";
+import { LandingNav } from "@/components/landing/LandingNav";
+import { UseCaseTabs } from "@/components/landing/UseCaseTabs";
 import { Logo } from "@/components/Logo";
+import { buttonClass } from "@/components/ui";
+import { useLocale } from "@/lib/locale";
+import { CONTACT_EMAIL, RESEARCHER_COUNT } from "@/lib/site";
+
+const NUMERALS = ["I", "II", "III"];
+
+function SectionHeading({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <div className="max-w-2xl">
+      <h2 className="font-serif text-[28px] leading-[1.1] font-normal sm:text-[32px]">{title}</h2>
+      {subtitle && <p className="mt-3 text-muted">{subtitle}</p>}
+    </div>
+  );
+}
 
 export default function Home() {
+  const { t } = useLocale();
+
   return (
     <div className="min-h-screen">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <Logo />
-        <nav className="flex items-center gap-2 text-sm">
-          <Link href="/login" className="rounded-xl px-4 py-2 text-ink hover:bg-iris-light">
-            Gal
-          </Link>
-          <Link href="/register" className="rounded-xl bg-iris px-4 py-2 font-medium text-white hover:bg-iris-dark">
-            Bilow bilaash
-          </Link>
-        </nav>
-      </header>
+      <LandingNav />
 
-      <main className="mx-auto max-w-3xl px-6 pb-24 pt-20 text-center">
-        <p className="text-sm font-medium uppercase tracking-wider text-iris">Somali Researchers</p>
-        <h1 className="mt-4 font-display text-4xl font-bold leading-tight text-navy sm:text-5xl">
-          Cilmi-baaris fudud, xog sax ah, aqoon la wadaago.
-        </h1>
-        <p className="mx-auto mt-5 max-w-xl text-lg text-muted">
-          Raadi papers adigoo AI isticmaalaya, samee foomam xog-ururin, hel falanqayn toos ah, kuna daabac
-          cilmi-baaristaada repository-ga jaamacadda. Dhammaan hal meel.
-        </p>
-        <div className="mt-10 flex justify-center gap-3">
-          <Link href="/register" className="rounded-xl bg-iris px-6 py-3 font-medium text-white hover:bg-iris-dark">
-            Samee akoon
-          </Link>
-          <Link href="/login" className="rounded-xl border border-line bg-white px-6 py-3 font-medium text-navy">
-            Gal akoonkaaga
-          </Link>
-        </div>
+      <main>
+        {/* Hero */}
+        <section className="mx-auto max-w-[1200px] px-4 pt-16 pb-20 text-center sm:px-6 sm:pt-24 sm:pb-28">
+          <p className="inline-flex items-center gap-2 rounded-full border border-line bg-white py-1 ps-1 pe-3 text-sm shadow-soft">
+            <span className="rounded-full bg-highlight px-2 py-0.5 text-xs font-semibold">{t.hero.badgeNew}</span>
+            <span className="text-muted">{t.hero.badgeText}</span>
+          </p>
+          <h1 className="mx-auto mt-6 max-w-4xl font-serif text-[40px] leading-[1.1] font-normal sm:text-[54px]">
+            {t.hero.titleLine1}
+            <br />
+            {t.hero.titleLine2}
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted">{t.hero.subtitle}</p>
+          <div className="mt-9 flex flex-wrap justify-center gap-3">
+            <Link href="/register" className={buttonClass("primary", "lg")}>
+              {t.hero.signUp}
+            </Link>
+            <a href="#contact" className={buttonClass("secondary", "lg")}>
+              {t.hero.contact}
+            </a>
+          </div>
+          <p className="mt-10 text-sm text-muted">{t.hero.trusted(RESEARCHER_COUNT)}</p>
+        </section>
+
+        {/* Use cases by field */}
+        <section id="use-cases" className="scroll-mt-20 border-y border-line-soft bg-soft">
+          <div className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6">
+            <SectionHeading title={t.useCases.title} subtitle={t.useCases.subtitle} />
+            <div className="mt-10">
+              <UseCaseTabs />
+            </div>
+          </div>
+        </section>
+
+        {/* Three principles */}
+        <section id="principles" className="mx-auto max-w-[1200px] scroll-mt-20 px-4 py-20 sm:px-6 sm:py-24">
+          <SectionHeading title={t.principles.title} subtitle={t.principles.subtitle} />
+          <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
+            {t.principles.items.map((item, i) => (
+              <li key={item.name} className="border-t border-primary/20 pt-6">
+                <span aria-hidden className="font-serif text-2xl text-primary-hover italic">
+                  {NUMERALS[i]}
+                </span>
+                <h3 className="mt-3 font-serif text-2xl leading-tight">{item.name}</h3>
+                <p className="mt-3 leading-relaxed text-muted">{item.body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* Stats */}
+        <section id="impact" className="scroll-mt-20 bg-primary text-white">
+          <div className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6">
+            <h2 className="font-serif text-[28px] leading-[1.1] sm:text-[32px]">{t.impact.title}</h2>
+            <dl className="mt-12 grid gap-10 sm:grid-cols-3">
+              {t.impact.stats.map((s) => (
+                <div key={s.label} className="border-t border-white/20 pt-6">
+                  <dt className="sr-only">{s.label}</dt>
+                  <dd className="font-serif text-6xl leading-none" dir="ltr">
+                    {s.value}
+                  </dd>
+                  <dd className="mt-3 text-white/80">{s.label}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* Testimonial (placeholder: replace with a real quote and permission) */}
+        <section className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6 sm:py-28">
+          <figure className="mx-auto max-w-3xl text-center">
+            <blockquote className="font-serif text-[26px] leading-snug sm:text-[32px] sm:leading-[1.25]">
+              “{t.testimonial.quote}”
+            </blockquote>
+            <figcaption className="mt-6 text-sm text-muted">— {t.testimonial.attribution}</figcaption>
+          </figure>
+        </section>
       </main>
+
+      {/* Footer */}
+      <footer id="contact" className="scroll-mt-20 border-t border-line bg-surface">
+        <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-2">
+          <div>
+            <Logo />
+            <p className="mt-4 max-w-sm text-sm text-muted">{t.footer.tagline}</p>
+          </div>
+          <div>
+            <h2 className="font-serif text-2xl">{t.footer.contactTitle}</h2>
+            <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">{t.footer.contactBody}</p>
+            {CONTACT_EMAIL ? (
+              <a href={`mailto:${CONTACT_EMAIL}`} className={buttonClass("secondary", "md", "mt-4")} dir="ltr">
+                {CONTACT_EMAIL}
+              </a>
+            ) : (
+              <Link href="/register" className={buttonClass("primary", "md", "mt-4")}>
+                {t.hero.signUp}
+              </Link>
+            )}
+          </div>
+        </div>
+        <div className="border-t border-line-soft">
+          <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-muted sm:px-6">
+            <p>{t.footer.rights(new Date().getFullYear())}</p>
+            <nav className="flex gap-5">
+              <Link href="/terms" className="hover:text-primary">
+                {t.footer.terms}
+              </Link>
+              <Link href="/privacy" className="hover:text-primary">
+                {t.footer.privacy}
+              </Link>
+            </nav>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
