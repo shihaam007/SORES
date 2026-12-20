@@ -19,14 +19,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!tokens.access && !tokens.refresh) {
-      setLoading(false);
-      return;
-    }
-    api<User>("/me")
-      .then(setUser)
-      .catch(() => tokens.clear())
-      .finally(() => setLoading(false));
+    // No saved session: nothing to fetch. setLoading always runs async (react-hooks/set-state-in-effect).
+    const session = tokens.access || tokens.refresh ? api<User>("/me").then(setUser) : Promise.resolve();
+    session.catch(() => tokens.clear()).finally(() => setLoading(false));
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {

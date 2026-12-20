@@ -17,6 +17,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from accounts.audit import log_action
+from accounts.models import User
 from accounts.pagination import AdminPagination
 from accounts.rbac import HasPerm, IsInstitutionAdminWithInstitution, P
 
@@ -85,7 +86,9 @@ class BroadcastViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
             read_count=Count("notifications", filter=Q(notifications__read_at__isnull=False))
         )
         if self.institution_id is not None:
-            qs = qs.filter(institution_id=self.institution_id)
+            # Jaamacaddu waxay aragtaa (kana noqon kartaa) kuwa ay iyadu dirtay oo keliya,
+            # ma aha ogeysiisyada Super Admin-ku u diray xubnaheeda.
+            qs = qs.filter(institution_id=self.institution_id).exclude(sent_by__role=User.Role.SUPER_ADMIN)
         return qs
 
     @extend_schema(request=BroadcastCreateSerializer, responses=BroadcastSerializer)
