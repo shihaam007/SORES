@@ -44,7 +44,7 @@ export default function RegisterPage() {
 
   return (
     <>
-      <h1 className="text-center font-serif text-[32px] leading-[1.1]">{t.auth.signUpTitle}</h1>
+      <h1 className="text-center font-display text-[32px] leading-[1.1]">{t.auth.signUpTitle}</h1>
       <p className="mt-2 text-center text-sm text-muted">{t.auth.signUpSubtitle}</p>
 
       <div className="mt-8">

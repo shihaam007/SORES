@@ -18,7 +18,7 @@ export function LegalPlaceholder({ kind }: { kind: "terms" | "privacy" }) {
         <LanguageSwitcher />
       </header>
       <main className="mx-auto max-w-2xl px-4 py-20 sm:px-6">
-        <h1 className="font-serif text-[40px] leading-[1.1] sm:text-[54px]">{title}</h1>
+        <h1 className="font-display text-[40px] leading-[1.1] sm:text-[54px]">{title}</h1>
         <p className="mt-6 text-lg text-muted">{t.legalPages.body}</p>
         <Link href="/" className={buttonClass("secondary", "md", "mt-10")}>
           {t.legalPages.back}

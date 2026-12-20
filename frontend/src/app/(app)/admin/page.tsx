@@ -74,7 +74,7 @@ export default function AdminOverviewPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-serif text-[32px] leading-tight">{a.title}</h1>
+      <h1 className="font-display text-[32px] leading-tight">{a.title}</h1>
       <p className="mt-1 text-sm text-muted">{user?.full_name}</p>
       <div className="mt-4">
         <ErrorNote message={error} />
@@ -82,9 +82,9 @@ export default function AdminOverviewPage() {
 
       <section className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3">
         {cards.map((c) => (
-          <Card key={c.label} className="p-5">
+          <Card key={c.label} className="border-t-[3px] border-t-accent p-5">
             <p className="text-sm text-muted">{c.label}</p>
-            <p className="mt-2 font-serif text-3xl">{c.value}</p>
+            <p className="mt-2 font-display text-3xl font-extrabold">{c.value}</p>
           </Card>
         ))}
       </section>
@@ -96,7 +96,7 @@ export default function AdminOverviewPage() {
             <div
               key={d.date}
               title={`${d.date}: ${d.count}`}
-              className="flex-1 rounded-t bg-primary/70"
+              className="flex-1 rounded-t bg-accent transition-colors hover:bg-accent-strong"
               style={{ height: `${Math.max(d.count ? 8 : 2, (d.count / max) * 100)}%` }}
             />
           ))}
@@ -105,7 +105,7 @@ export default function AdminOverviewPage() {
 
       <section className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="font-serif text-2xl">{a.users}</h2>
+          <h2 className="font-display text-2xl">{a.users}</h2>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-64">
               <Input
@@ -121,7 +121,7 @@ export default function AdminOverviewPage() {
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as Role | "")}
-                className="rounded-lg border border-line bg-white px-3 py-2.5 text-[15px]"
+                className="rounded-lg border border-line bg-white px-3 py-2.5 text-[15px] outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
               >
                 <option value="">{a.allRoles}</option>
                 {ROLES.map((r) => (
@@ -154,7 +154,11 @@ export default function AdminOverviewPage() {
                   </td>
                   <td className="px-4 py-3">{t.roles[u.role]}</td>
                   <td className="px-4 py-3">
-                    <span className={u.is_active ? "text-green-700" : "text-red-700"}>
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        u.is_active ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
+                      }`}
+                    >
                       {u.is_active ? a.active : a.disabled}
                     </span>
                   </td>

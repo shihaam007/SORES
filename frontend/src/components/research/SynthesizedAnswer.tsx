@@ -13,7 +13,7 @@ export function SynthesizedAnswer({ parts, papers }: { parts: AnswerPart[]; pape
 
   return (
     <section aria-labelledby="answer-title" className="rounded-xl border border-line bg-white p-6 shadow-soft sm:p-8">
-      <h2 id="answer-title" className="font-serif text-2xl leading-tight">
+      <h2 id="answer-title" className="font-display text-2xl leading-tight">
         {t.results.answerTitle}
       </h2>
       <p className="mt-1 text-sm text-muted print:hidden">{t.results.sourcesHint}</p>

@@ -105,7 +105,7 @@ export default function DashboardPage() {
       {!hasResults ? (
         <div className="mx-auto max-w-3xl pt-6 sm:pt-12">
           <p className="text-sm text-muted">{t.search.welcome(firstName)}</p>
-          <h1 className="mt-2 font-serif text-[36px] leading-[1.1] sm:text-[54px]">{t.search.title}</h1>
+          <h1 className="mt-2 font-display text-[36px] leading-[1.1] sm:text-[54px]">{t.search.title}</h1>
           <div className="mt-8">{searchForm}</div>
 
           <div className="mt-6">
@@ -155,7 +155,7 @@ export default function DashboardPage() {
 
           <div>
             <p className="text-xs font-semibold tracking-wider text-muted uppercase">{t.results.question}</p>
-            <h1 dir="auto" className="mt-2 font-serif text-[28px] leading-[1.15] sm:text-[36px]">
+            <h1 dir="auto" className="mt-2 font-display text-[28px] leading-[1.15] sm:text-[36px]">
               {submitted}
             </h1>
           </div>
@@ -164,7 +164,7 @@ export default function DashboardPage() {
 
           <section aria-labelledby="papers-title" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="papers-title" className="font-serif text-2xl">
+              <h2 id="papers-title" className="font-display text-2xl">
                 {t.results.papers(SAMPLE_PAPERS.length)}
               </h2>
               <div className="flex flex-wrap items-center gap-2 print:hidden">

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Newsreader, Noto_Naskh_Arabic, Noto_Sans_Arabic } from "next/font/google";
+import { Inter, Newsreader, Plus_Jakarta_Sans, Noto_Naskh_Arabic, Noto_Sans_Arabic } from "next/font/google";
 import { cookies } from "next/headers";
 import { AuthProvider } from "@/lib/auth";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, MESSAGES, dirOf, isLocale, type Locale } from "@/lib/i18n";
@@ -11,6 +11,7 @@ import "./globals.css";
 export const instant = false;
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], weight: ["500", "600", "700", "800"] });
 const newsreader = Newsreader({
   variable: "--font-newsreader",
   subsets: ["latin"],
@@ -35,7 +36,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang={locale}
       dir={dirOf(locale)}
-      className={`${inter.variable} ${newsreader.variable} ${notoArabic.variable} ${notoNaskh.variable} h-full antialiased`}
+      className={`${inter.variable} ${jakarta.variable} ${newsreader.variable} ${notoArabic.variable} ${notoNaskh.variable} h-full antialiased`}
     >
       <body className="min-h-full font-sans">
         <LocaleProvider initialLocale={locale}>
