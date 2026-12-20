@@ -22,10 +22,10 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-serif text-[32px] leading-[1.1]">{s.title}</h1>
+      <h1 className="font-display text-[32px] leading-[1.1]">{s.title}</h1>
 
       <Card className="mt-8 p-6">
-        <h2 className="font-serif text-xl">{s.profile}</h2>
+        <h2 className="font-display text-xl">{s.profile}</h2>
         <dl className="mt-4 divide-y divide-line">
           {rows.map((r) => (
             <div key={r.label} className="grid gap-1 py-3 sm:grid-cols-3">
@@ -39,7 +39,7 @@ export default function SettingsPage() {
       </Card>
 
       <Card className="mt-6 p-6">
-        <h2 className="font-serif text-xl">{s.language}</h2>
+        <h2 className="font-display text-xl">{s.language}</h2>
         <p className="mt-1 text-sm text-muted">{s.languageHint}</p>
         <div className="mt-4">
           <LanguageSwitcher />
@@ -47,7 +47,7 @@ export default function SettingsPage() {
       </Card>
 
       <Card className="mt-6 p-6">
-        <h2 className="font-serif text-xl">{s.account}</h2>
+        <h2 className="font-display text-xl">{s.account}</h2>
         <Button
           variant="secondary"
           className="mt-4"

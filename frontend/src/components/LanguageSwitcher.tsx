@@ -114,7 +114,7 @@ export function LanguageSwitcher() {
           role="list"
           aria-label={t.language.label}
           onKeyDown={onMenuKeyDown}
-          className="absolute end-0 top-full z-50 mt-2 min-w-44 rounded-xl border border-line bg-white p-1 shadow-[0_8px_24px_rgba(8,61,68,0.12)]"
+          className="absolute end-0 top-full z-50 mt-2 min-w-44 rounded-xl border border-line bg-white p-1 shadow-lift"
         >
           {LOCALES.map((l, i) => {
             const current = l === locale;

@@ -8,12 +8,12 @@ import { buttonClass } from "@/components/ui";
 import { useLocale } from "@/lib/locale";
 import { CONTACT_EMAIL, RESEARCHER_COUNT } from "@/lib/site";
 
-const NUMERALS = ["I", "II", "III"];
+const NUMERALS = ["01", "02", "03"];
 
 function SectionHeading({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <div className="max-w-2xl">
-      <h2 className="font-serif text-[28px] leading-[1.1] font-normal sm:text-[32px]">{title}</h2>
+      <h2 className="font-display text-[28px] leading-[1.1] sm:text-[36px]">{title}</h2>
       {subtitle && <p className="mt-3 text-muted">{subtitle}</p>}
     </div>
   );
@@ -33,10 +33,10 @@ export default function Home() {
             <span className="rounded-full bg-highlight px-2 py-0.5 text-xs font-semibold">{t.hero.badgeNew}</span>
             <span className="text-muted">{t.hero.badgeText}</span>
           </p>
-          <h1 className="mx-auto mt-6 max-w-4xl font-serif text-[40px] leading-[1.1] font-normal sm:text-[54px]">
+          <h1 className="mx-auto mt-6 max-w-4xl font-display text-[40px] leading-[1.05] font-extrabold tracking-[-0.03em] sm:text-[60px]">
             {t.hero.titleLine1}
             <br />
-            {t.hero.titleLine2}
+            <span className="text-accent-strong">{t.hero.titleLine2}</span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted">{t.hero.subtitle}</p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
@@ -65,11 +65,11 @@ export default function Home() {
           <SectionHeading title={t.principles.title} subtitle={t.principles.subtitle} />
           <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
             {t.principles.items.map((item, i) => (
-              <li key={item.name} className="border-t border-primary/20 pt-6">
-                <span aria-hidden className="font-serif text-2xl text-primary-hover italic">
+              <li key={item.name} className="border-t-2 border-primary pt-6">
+                <span aria-hidden className="font-display text-5xl leading-none font-extrabold text-accent-strong">
                   {NUMERALS[i]}
                 </span>
-                <h3 className="mt-3 font-serif text-2xl leading-tight">{item.name}</h3>
+                <h3 className="mt-3 font-display text-2xl leading-tight">{item.name}</h3>
                 <p className="mt-3 leading-relaxed text-muted">{item.body}</p>
               </li>
             ))}
@@ -77,17 +77,17 @@ export default function Home() {
         </section>
 
         {/* Stats */}
-        <section id="impact" className="scroll-mt-20 bg-primary text-white">
+        <section id="impact" className="scroll-mt-20 bg-ink text-white">
           <div className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6">
-            <h2 className="font-serif text-[28px] leading-[1.1] sm:text-[32px]">{t.impact.title}</h2>
+            <h2 className="font-display text-[28px] leading-[1.1] sm:text-[36px]">{t.impact.title}</h2>
             <dl className="mt-12 grid gap-10 sm:grid-cols-3">
               {t.impact.stats.map((s) => (
-                <div key={s.label} className="border-t border-white/20 pt-6">
+                <div key={s.label} className="border-t border-white/15 pt-6">
                   <dt className="sr-only">{s.label}</dt>
-                  <dd className="font-serif text-6xl leading-none" dir="ltr">
+                  <dd className="font-display text-6xl leading-none font-extrabold text-accent" dir="ltr">
                     {s.value}
                   </dd>
-                  <dd className="mt-3 text-white/80">{s.label}</dd>
+                  <dd className="mt-3 text-white/75">{s.label}</dd>
                 </div>
               ))}
             </dl>
@@ -97,7 +97,7 @@ export default function Home() {
         {/* Testimonial (placeholder: replace with a real quote and permission) */}
         <section className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6 sm:py-28">
           <figure className="mx-auto max-w-3xl text-center">
-            <blockquote className="font-serif text-[26px] leading-snug sm:text-[32px] sm:leading-[1.25]">
+            <blockquote className="font-display text-[26px] leading-snug font-semibold sm:text-[32px] sm:leading-[1.25]">
               “{t.testimonial.quote}”
             </blockquote>
             <figcaption className="mt-6 text-sm text-muted">— {t.testimonial.attribution}</figcaption>
@@ -113,7 +113,7 @@ export default function Home() {
             <p className="mt-4 max-w-sm text-sm text-muted">{t.footer.tagline}</p>
           </div>
           <div>
-            <h2 className="font-serif text-2xl">{t.footer.contactTitle}</h2>
+            <h2 className="font-display text-2xl">{t.footer.contactTitle}</h2>
             <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">{t.footer.contactBody}</p>
             {CONTACT_EMAIL ? (
               <a href={`mailto:${CONTACT_EMAIL}`} className={buttonClass("secondary", "md", "mt-4")} dir="ltr">

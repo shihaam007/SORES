@@ -1,31 +1,62 @@
 @import "tailwindcss";
 
-/* SORES design tokens. Use these names (bg-page, text-primary, border-line…) instead of raw hex values. */
+/*
+ * SORES design tokens — "Insight to Impact" palette.
+ *   Orange   #FF6B1A  (Pantone 715 C family)  → calls to action, active states, brand mark
+ *   Charcoal #212721  (Pantone Black 3 C)     → text, dark surfaces
+ *   Cream    #F3F1EC  (Pantone 7527 C family) → page background
+ * Use these names (bg-page, text-primary, bg-accent, border-line…) instead of raw hex values.
+ */
 @theme {
-  --color-primary: #083d44; /* headings, body text, primary buttons, nav */
-  --color-primary-hover: #026370; /* hover + accent teal */
-  --color-muted: rgb(8 61 68 / 0.75); /* secondary text */
-  --color-tint: rgb(8 61 68 / 0.15); /* subtle teal tint */
-  --color-page: #f8f8f7; /* page background */
-  --color-surface: #fcfcf8; /* cards, sidebar */
-  --color-soft: #f4f3ee; /* soft sections */
-  --color-line: #e8eced; /* borders */
-  --color-line-soft: #ededE6; /* dividers, secondary buttons */
-  --color-highlight: #bde3e5; /* badges, tags, selected states */
+  /* Ink: text and dark surfaces */
+  --color-primary: #212721; /* headings, body text */
+  --color-primary-hover: #c2410c; /* links, focus rings, accent text on light backgrounds (AA on cream) */
+  --color-muted: rgb(33 39 33 / 0.72); /* secondary text */
+  --color-ink: #1b1f1b; /* dark surfaces: sidebar, impact band */
+  --color-ink-soft: #2a2f2a; /* raised elements on dark surfaces */
+
+  /* Brand orange */
+  --color-accent: #ff6b1a; /* primary buttons, active items, brand mark */
+  --color-accent-hover: #ff8540; /* hover on orange fills */
+  --color-accent-strong: #dd4f05; /* large orange headings/numbers on light backgrounds (3.5:1) */
+  --color-on-accent: #1b1f1b; /* text on orange (5.9:1); white on orange fails AA */
+  --color-tint: rgb(255 107 26 / 0.12); /* subtle orange tint */
+  --color-highlight: #ffe2cf; /* badges, tags, selected states */
+
+  /* Warm neutrals */
+  --color-page: #f3f1ec; /* page background */
+  --color-surface: #fbfaf7; /* cards, panels */
+  --color-soft: #ebe7df; /* soft sections, hovers */
+  --color-line: #dcd7cc; /* borders */
+  --color-line-soft: #e6e2d9; /* dividers, secondary buttons */
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
+  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif; /* quoted research text only */
 
-  --shadow-soft: 0 1px 3px rgba(8, 61, 68, 0.08);
+  --shadow-soft: 0 1px 3px rgb(33 39 33 / 0.08);
+  --shadow-lift: 0 8px 24px rgb(33 39 33 / 0.12);
   --radius-lg: 8px;
   --radius-xl: 12px;
   --default-transition-duration: 150ms;
 }
 
-/* Arabic: the Latin fonts have no Arabic letters, so lead with Noto (Naskh for the serif headings). */
+/* Arabic: the Latin fonts have no Arabic letters, so lead with Noto. */
 :root[lang="ar"] {
   --font-sans: var(--font-arabic), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-arabic), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-arabic-serif), var(--font-newsreader), ui-serif, Georgia, serif;
+}
+
+/* Display headings are bold and tight, like the brand book. A font-* weight utility still overrides this. */
+@layer components {
+  .font-display {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  :root[lang="ar"] .font-display {
+    letter-spacing: 0;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
