@@ -1,7 +1,7 @@
 // Typed client for research projects + publication reviews. Matches backend/research/views.py.
 
 import type { Paginated } from "./admin-api";
-import { api } from "./api";
+import { api, downloadFile } from "./api";
 
 export type ReqStatus =
   | "pending_supervisor"
@@ -47,7 +47,30 @@ export interface Project {
   } | null;
   created_at: string;
   updated_at: string;
+  language: ResearchLanguage;
+  co_authors: string[];
+  repository: { id: string; name: string } | null;
+  notes: string;
+  attachment: { name: string } | null;
 }
+
+export type ResearchLanguage = "en" | "so" | "ar";
+export const RESEARCH_LANGUAGES: ResearchLanguage[] = ["en", "so", "ar"];
+
+/** Limits shared with the backend (research/serializers.py). */
+export const LIMITS = {
+  title: 300,
+  abstract: 5000,
+  abstractMinToSubmit: 50,
+  field: 120,
+  keywords: 15,
+  keyword: 50,
+  coAuthors: 10,
+  coAuthor: 150,
+  notes: 2000,
+  fileBytes: 10 * 1024 * 1024,
+};
+export const ATTACHMENT_EXTENSIONS = [".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt"];
 
 export interface Review {
   id: string;
@@ -71,6 +94,10 @@ export interface ProjectInput {
   field: string;
   keywords: string[];
   supervisor: string | null;
+  language?: ResearchLanguage;
+  co_authors?: string[];
+  repository?: string | null;
+  notes?: string;
 }
 
 export type ProjectScope = "mine" | "supervising" | "institution" | "published" | "all";
@@ -97,6 +124,14 @@ export const researchApi = {
   submit: (id: string, note: string) => send<Project>("POST", `/research/projects/${id}/submit`, { note }),
   withdraw: (id: string) => send<Project>("POST", `/research/projects/${id}/withdraw`, {}),
   unpublish: (id: string, comment: string) => send<Project>("POST", `/research/projects/${id}/unpublish`, { comment }),
+  uploadAttachment: (id: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return api<Project>(`/research/projects/${id}/attachment`, { method: "POST", body });
+  },
+  removeAttachment: (id: string) => send<Project>("DELETE", `/research/projects/${id}/attachment`),
+  downloadAttachment: (p: Project) =>
+    downloadFile(`/research/projects/${p.id}/attachment`, p.attachment?.name ?? "attachment"),
 
   reviews: (p: Params) => api<Paginated<Review>>(`/research/reviews?${qs(p)}`),
   act: (id: string, action: ReviewAction, comment: string) =>

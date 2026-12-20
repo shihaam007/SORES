@@ -25,6 +25,10 @@ export interface User {
   /** Ogolaanshaha backend-ka (UI qarin oo keliya; backend-ka ayaa go'aamiya). */
   permissions?: string[];
   institution?: { id: string; name: string; role: "admin" | "lecturer" | "student" } | null;
+  phone?: string;
+  organization?: string;
+  research_interests?: string;
+  bio?: string;
 }
 
 export class ApiError extends Error {
@@ -81,9 +85,13 @@ async function refreshAccess(): Promise<boolean> {
   return true;
 }
 
-export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+/** Authenticated fetch with one token refresh on 401. Returns the raw Response. */
+async function authFetch(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  // FormData (file uploads) sets its own multipart Content-Type with the boundary.
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
   if (!headers.has("Accept-Language")) headers.set("Accept-Language", requestLocale);
   const access = tokens.access;
   if (access) headers.set("Authorization", `Bearer ${access}`);
@@ -91,10 +99,43 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
 
   if (res.status === 401 && retry && tokens.refresh && (await refreshAccess())) {
-    return api<T>(path, init, false);
+    return authFetch(path, init, false);
   }
+  return res;
+}
 
+export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+  const res = await authFetch(path, init, retry);
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data);
   return data as T;
+}
+
+/** Download a protected file (e.g. a research attachment) and save it under `filename`. */
+export async function downloadFile(path: string, filename: string) {
+  const res = await authFetch(path);
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Field errors from a DRF 400 response: { field: "first message" }. */
+export function fieldErrors(err: unknown): Record<string, string> {
+  if (!(err instanceof ApiError) || !err.data || typeof err.data !== "object") return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(err.data as Record<string, unknown>)) {
+    if (typeof v === "string") out[k] = v;
+    else if (Array.isArray(v) && typeof v[0] === "string") out[k] = v[0];
+    else if (v && typeof v === "object") {
+      const first = Object.values(v as Record<string, unknown>).flat()[0];
+      if (typeof first === "string") out[k] = first;
+    }
+  }
+  return out;
 }

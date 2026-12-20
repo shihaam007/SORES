@@ -3,6 +3,8 @@ from rest_framework import serializers
 from accounts.models import User
 from accounts.rbac import P, active_membership, can, managed_institution_id
 
+from repositories.models import Repository
+
 from .models import PublicationRequest, ResearchProject
 
 
@@ -21,12 +23,17 @@ class ProjectSerializer(serializers.ModelSerializer):
     supervisor = serializers.SerializerMethodField()
     institution = serializers.SerializerMethodField()
     latest_request = serializers.SerializerMethodField()
+    co_authors = serializers.SerializerMethodField()
+    repository = serializers.SerializerMethodField()
+    notes = serializers.SerializerMethodField()
+    attachment = serializers.SerializerMethodField()
 
     class Meta:
         model = ResearchProject
         fields = [
             "id", "title", "abstract", "field", "keywords", "owner", "supervisor", "institution",
             "visibility", "published_at", "latest_request", "created_at", "updated_at",
+            "language", "co_authors", "repository", "notes", "attachment",
         ]
 
     def _sees_contacts(self, obj):
@@ -57,6 +64,24 @@ class ProjectSerializer(serializers.ModelSerializer):
         i = obj.institution
         return {"id": str(i.id), "name": i.name} if i else None
 
+    def get_co_authors(self, obj) -> list[str]:
+        return list(obj.co_authors or [])
+
+    def _is_owner(self, obj):
+        request = self.context.get("request")
+        return bool(request and getattr(request.user, "pk", None) == obj.owner_id)
+
+    def get_repository(self, obj) -> dict | None:
+        # A repository is private to its owner, so only the owner sees which one is linked.
+        r = obj.repository
+        return {"id": str(r.id), "name": r.name} if r and self._is_owner(obj) else None
+
+    def get_notes(self, obj) -> str:
+        return obj.notes if self._sees_contacts(obj) else ""
+
+    def get_attachment(self, obj) -> dict | None:
+        return {"name": obj.attachment_name or obj.attachment.name.rsplit("/", 1)[-1]} if obj.attachment else None
+
     def get_latest_request(self, obj) -> dict | None:
         reqs = list(obj.publication_requests.all())  # prefetch, la kala saaray -created_at
         return RequestBriefSerializer(reqs[0]).data if reqs else None
@@ -72,10 +97,37 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
     keywords = serializers.ListField(
         child=serializers.CharField(max_length=50), required=False, max_length=15, default=list
     )
+    co_authors = serializers.ListField(
+        child=serializers.CharField(max_length=150, allow_blank=True), required=False, max_length=10, default=list
+    )
+    repository = serializers.PrimaryKeyRelatedField(
+        queryset=Repository.objects.all(), required=False, allow_null=True
+    )
 
     class Meta:
         model = ResearchProject
-        fields = ["title", "abstract", "field", "keywords", "supervisor"]
+        fields = ["title", "abstract", "field", "keywords", "supervisor", "language", "co_authors", "repository", "notes"]
+
+    @staticmethod
+    def _clean_list(values):
+        seen, out = set(), []
+        for v in values:
+            v = " ".join(v.split())
+            if v and v.lower() not in seen:
+                seen.add(v.lower())
+                out.append(v)
+        return out
+
+    def validate_keywords(self, value):
+        return self._clean_list(value)
+
+    def validate_co_authors(self, value):
+        return self._clean_list(value)
+
+    def validate_repository(self, repository):
+        if repository is not None and repository.owner_id != self.context["request"].user.pk:
+            raise serializers.ValidationError("Choose one of your own repositories.")
+        return repository
 
     def validate_title(self, value):
         value = value.strip()
@@ -145,3 +197,19 @@ class PublicationRequestSerializer(serializers.ModelSerializer):
     def get_institution(self, obj) -> dict | None:
         i = obj.institution
         return {"id": str(i.id), "name": i.name} if i else None
+
+
+ATTACHMENT_EXTENSIONS = (".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt")
+ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+
+
+class AttachmentSerializer(serializers.Serializer):
+    file = serializers.FileField(max_length=255, allow_empty_file=False)
+
+    def validate_file(self, f):
+        name = f.name.lower()
+        if not name.endswith(ATTACHMENT_EXTENSIONS):
+            raise serializers.ValidationError("Upload a PDF, Word, ODT, RTF or text file.")
+        if f.size > ATTACHMENT_MAX_BYTES:
+            raise serializers.ValidationError("The file is larger than 10 MB.")
+        return f

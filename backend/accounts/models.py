@@ -57,6 +57,11 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     full_name = models.CharField(max_length=150)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STUDENT)
     locale = models.CharField(max_length=5, choices=Locale.choices, default=Locale.EN)
+    # Profile details (all optional). db_default keeps older code that doesn't know these columns working.
+    phone = models.CharField(max_length=30, blank=True, default="", db_default="")
+    organization = models.CharField(max_length=200, blank=True, default="", db_default="")  # university / institution
+    research_interests = models.CharField(max_length=500, blank=True, default="", db_default="")
+    bio = models.TextField(max_length=1000, blank=True, default="", db_default="")
     # plan_id waxaa lagu darayaa marka billing app-ka la dhiso (Marxaladda 5)
 
     class Status(models.TextChoices):

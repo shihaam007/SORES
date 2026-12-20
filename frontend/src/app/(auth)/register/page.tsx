@@ -30,6 +30,7 @@ export default function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [accountType, setAccountType] = useState<"student" | "researcher">("student");
 
   useEffect(() => {
     if (user && !success) router.replace("/dashboard");
@@ -60,6 +61,7 @@ export default function RegisterPage() {
         email: values.email.trim(),
         password: values.password,
         locale,
+        account_type: accountType,
       });
       setTimeout(() => router.replace("/dashboard"), 900);
     } catch (err) {
@@ -95,6 +97,31 @@ export default function RegisterPage() {
           />
           <FieldError id="full_name-error" message={fieldErrors.full_name} />
         </div>
+        <fieldset>
+          <legend className="mb-1.5 block text-sm font-medium text-primary">{t.auth.accountType}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(["student", "researcher"] as const).map((type) => (
+              <label
+                key={type}
+                className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2.5 text-center text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
+                  accountType === type
+                    ? "border-accent bg-highlight/60 text-primary"
+                    : "border-line bg-white text-muted hover:border-primary/30 hover:text-primary"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="account_type"
+                  value={type}
+                  checked={accountType === type}
+                  onChange={() => setAccountType(type)}
+                  className="sr-only"
+                />
+                {t.roles[type]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div>
           <Input
             label={t.auth.email}

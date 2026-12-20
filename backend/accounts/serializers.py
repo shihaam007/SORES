@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
@@ -13,7 +15,10 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution"]
+        fields = [
+            "id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution",
+            "phone", "organization", "research_interests", "bio",
+        ]
         read_only_fields = ["id", "email", "role", "date_joined"]
 
     def get_permissions(self, obj) -> list[str]:
@@ -24,6 +29,65 @@ class UserSerializer(serializers.ModelSerializer):
         if m is None:
             return None
         return {"id": str(m.institution_id), "name": m.institution.name, "role": m.role}
+
+
+PHONE_RE = re.compile(r"^\+?[0-9][0-9\s\-()]{5,28}$")
+SELF_SERVICE_ROLES = (User.Role.STUDENT, User.Role.RESEARCHER)
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    """
+    PATCH /me. Users may switch only between the self-service roles (student <-> researcher,
+    which have the same permissions); other roles are given by admins. Changing the email
+    (the login) requires the current password.
+    """
+
+    role = serializers.ChoiceField(choices=SELF_SERVICE_ROLES, required=False)
+    current_password = serializers.CharField(write_only=True, required=False, allow_blank=True, trim_whitespace=False)
+
+    class Meta:
+        model = User
+        fields = [
+            "full_name", "email", "role", "locale", "phone", "organization", "research_interests", "bio",
+            "current_password",
+        ]
+        extra_kwargs = {"email": {"validators": []}}
+
+    def validate_full_name(self, value):
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise serializers.ValidationError(_("Enter your full name."))
+        return value
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email=value).exclude(pk=self.instance.pk).exists():
+            raise serializers.ValidationError(_("This email is already registered."))
+        return value
+
+    def validate_phone(self, value):
+        value = value.strip()
+        if value and not PHONE_RE.match(value):
+            raise serializers.ValidationError(_("Enter a valid phone number."))
+        return value
+
+    def validate_role(self, value):
+        if value != self.instance.role and self.instance.role not in SELF_SERVICE_ROLES:
+            raise serializers.ValidationError(_("Your role is managed by an administrator."))
+        return value
+
+    def validate(self, attrs):
+        for field in ("organization", "research_interests", "bio"):
+            if field in attrs:
+                attrs[field] = attrs[field].strip()
+        new_email = attrs.get("email")
+        if new_email is not None and new_email != self.instance.email:
+            if not self.instance.check_password(attrs.get("current_password") or ""):
+                raise serializers.ValidationError(
+                    {"current_password": _("Enter your current password to change your email.")}
+                )
+        attrs.pop("current_password", None)
+        return attrs
 
 
 class RegisterSerializer(serializers.ModelSerializer):

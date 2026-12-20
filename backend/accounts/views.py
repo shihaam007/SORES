@@ -13,10 +13,10 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from core.registry import get_setting
 
 from . import security
-from .audit import log_action
+from .audit import diff, log_action
 from .models import User, UserSession
 from .rbac import HasPerm, P
-from .serializers import RegisterSerializer, SessionSerializer, UserSerializer
+from .serializers import ProfileUpdateSerializer, RegisterSerializer, SessionSerializer, UserSerializer
 
 
 class LoginSerializer(serializers.Serializer):
@@ -116,9 +116,23 @@ class MeView(generics.RetrieveUpdateAPIView):
     """GET/PATCH /api/v1/me — profile-ka isticmaalaha (oo ay ku jiraan ogolaanshihiisa iyo jaamacaddiisa)."""
 
     serializer_class = UserSerializer
+    http_method_names = ["get", "patch", "head", "options"]
+    PROFILE_FIELDS = ("full_name", "email", "role", "locale", "phone", "organization", "research_interests", "bio")
 
     def get_object(self):
         return self.request.user
+
+    @extend_schema(request=ProfileUpdateSerializer, responses=UserSerializer)
+    def patch(self, request, *args, **kwargs):
+        user = self.get_object()
+        before = {f: getattr(user, f) for f in self.PROFILE_FIELDS}
+        ser = ProfileUpdateSerializer(user, data=request.data, partial=True, context=self.get_serializer_context())
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        changes = diff(before, {f: getattr(user, f) for f in self.PROFILE_FIELDS})
+        if changes:
+            log_action(user, "user.profile_updated", user, request=request, changes=changes)
+        return Response(UserSerializer(user, context=self.get_serializer_context()).data)
 
 
 class MySessionViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):

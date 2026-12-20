@@ -75,7 +75,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         ...rsNav,
       ],
     },
-    { id: "account", label: null, items: [{ href: "/settings", label: t.appNav.profile, Icon: UserIcon }] },
+    { id: "account", label: null, items: [{ href: "/account", label: t.appNav.profile, Icon: UserIcon }] },
   ];
 
   return (

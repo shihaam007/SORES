@@ -27,6 +27,21 @@ class ResearchProject(TimeStampedModel):
     visibility = models.CharField(max_length=10, choices=Visibility.choices, default=Visibility.PRIVATE, db_index=True)
     published_at = models.DateTimeField(null=True, blank=True)
 
+    # Submission details. Nullable / db_default so code that doesn't know these columns keeps working.
+    class Language(models.TextChoices):
+        EN = "en", "English"
+        SO = "so", "Somali"
+        AR = "ar", "Arabic"
+
+    language = models.CharField(max_length=2, choices=Language.choices, default=Language.EN, db_default="en")
+    co_authors = models.JSONField(null=True, blank=True, default=list)  # list of names
+    repository = models.ForeignKey(
+        "repositories.Repository", null=True, blank=True, on_delete=models.SET_NULL, related_name="research_projects"
+    )
+    notes = models.TextField(max_length=2000, blank=True, default="", db_default="")  # for the reviewers
+    attachment = models.FileField(upload_to="research/%Y/%m/", max_length=255, blank=True, default="", db_default="")
+    attachment_name = models.CharField(max_length=255, blank=True, default="", db_default="")  # original file name
+
     class Meta:
         db_table = "research_projects"
         ordering = ["-created_at"]

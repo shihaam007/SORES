@@ -1,14 +1,28 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, tokens, type User } from "./api";
+import { api, tokens, type Role, type User } from "./api";
 import type { Locale } from "./i18n";
+
+export interface RegisterData {
+  email: string;
+  full_name: string;
+  password: string;
+  locale: Locale;
+  account_type?: Extract<Role, "student" | "researcher">;
+}
+
+export type ProfileUpdate = Partial<
+  Pick<User, "full_name" | "email" | "locale" | "phone" | "organization" | "research_interests" | "bio">
+> & { role?: Role; current_password?: string };
 
 interface AuthState {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (data: { email: string; full_name: string; password: string; locale: Locale }) => Promise<void>;
+  register: (data: RegisterData) => Promise<void>;
+  /** PATCH /me and keep the signed-in user in sync everywhere. */
+  updateProfile: (data: ProfileUpdate) => Promise<User>;
   logout: () => void;
 }
 
@@ -19,14 +33,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!tokens.access && !tokens.refresh) {
-      setLoading(false);
-      return;
-    }
-    api<User>("/me")
-      .then(setUser)
-      .catch(() => tokens.clear())
-      .finally(() => setLoading(false));
+    // Not signed in: nothing to fetch, but still resolve asynchronously like the signed-in path.
+    const load = tokens.access || tokens.refresh ? api<User>("/me").then(setUser) : Promise.resolve();
+    load.catch(() => tokens.clear()).finally(() => setLoading(false));
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -41,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (data: { email: string; full_name: string; password: string; locale: Locale }) => {
+    async (data: RegisterData) => {
       const res = await api<{ user: User; access: string; refresh: string }>("/auth/register", {
         method: "POST",
         body: JSON.stringify(data),
@@ -52,6 +61,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const updateProfile = useCallback(async (data: ProfileUpdate) => {
+    const me = await api<User>("/me", { method: "PATCH", body: JSON.stringify(data) });
+    setUser(me);
+    return me;
+  }, []);
+
   const logout = useCallback(() => {
     // Xir session-ka backend-ka (token-yadu mar dambe ma shaqeeyaan); khaladku ma joojiyo logout-ka.
     if (tokens.access) api("/auth/logout", { method: "POST" }, false).catch(() => {});
@@ -60,7 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, updateProfile, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -9,13 +9,15 @@ research/reviews             codsiyada daabacaadda (scope-ka RBAC), endorse / re
 
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
+from django.http import FileResponse
 from django.utils import timezone
 from django_filters import rest_framework as df
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from accounts.audit import diff, log_action
@@ -27,6 +29,7 @@ from notifications.services import notify
 from . import policy
 from .models import OPEN_STATUSES, PublicationRequest, ResearchProject
 from .serializers import (
+    AttachmentSerializer,
     CommentSerializer,
     ProjectSerializer,
     ProjectWriteSerializer,
@@ -59,7 +62,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             return ResearchProject.objects.none()
         user = self.request.user
         qs = (
-            ResearchProject.objects.select_related("owner", "supervisor", "institution")
+            ResearchProject.objects.select_related("owner", "supervisor", "institution", "repository")
             .prefetch_related(Prefetch("publication_requests", queryset=PublicationRequest.objects.order_by("-created_at")))
             .filter(policy.visible_projects_q(user))
         )
@@ -113,7 +116,9 @@ class ProjectViewSet(viewsets.ModelViewSet):
         project = self._owned()
         if project.visibility == ResearchProject.Visibility.PUBLISHED:
             raise ValidationError({"detail": "Unpublish the research before editing it."})
-        fields = ["title", "abstract", "field", "keywords", "supervisor_id"]
+        fields = [
+            "title", "abstract", "field", "keywords", "supervisor_id", "language", "co_authors", "repository_id", "notes",
+        ]
         before = {f: getattr(project, f) for f in fields}
         ser = self.get_serializer(project, data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
@@ -126,7 +131,10 @@ class ProjectViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         project = self._owned()
         log_action(request.user, "research.deleted", project, request=request, title=project.title)
+        attachment = project.attachment
         project.delete()
+        if attachment:
+            attachment.delete(save=False)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     # ---- daabacaad ----
@@ -160,12 +168,13 @@ class ProjectViewSet(viewsets.ModelViewSet):
             raise ValidationError({"abstract": "Add an abstract before requesting publication."})
         body = SubmitSerializer(data=request.data)
         body.is_valid(raise_exception=True)
+        note = body.validated_data["note"].strip() or project.notes
         first = S.PENDING_SUPERVISOR if project.supervisor_id else S.PENDING_APPROVAL
         try:
             with transaction.atomic():
                 req = PublicationRequest.objects.create(
                     project=project, requested_by=request.user, institution=project.institution,
-                    status=first, note=body.validated_data["note"],
+                    status=first, note=note,
                 )
         except IntegrityError:
             raise ValidationError({"detail": "A publication request is already open."}) from None
@@ -178,6 +187,45 @@ class ProjectViewSet(viewsets.ModelViewSet):
             notify(list(policy.approvers_for(req)), "Research waiting for approval", project.title,
                    kind=Notification.Kind.RESEARCH, link=REVIEWS_LINK)
         return self._out(project, status.HTTP_201_CREATED)
+
+    @extend_schema(request={"multipart/form-data": AttachmentSerializer}, responses=ProjectSerializer)
+    @action(detail=True, methods=["get", "post", "delete"], parser_classes=[MultiPartParser, FormParser])
+    def attachment(self, request, pk=None):
+        """
+        GET    download the file (anyone who can see the research)
+        POST   upload / replace it (owner, while the research is editable)   multipart field: file
+        DELETE remove it (owner, while the research is editable)
+        """
+        if request.method == "GET":
+            project = self.get_object()
+            if not project.attachment:
+                raise NotFound("This research has no attached file.")
+            try:
+                handle = project.attachment.open("rb")
+            except FileNotFoundError:
+                raise NotFound("The attached file is missing.") from None
+            return FileResponse(handle, as_attachment=True, filename=project.attachment_name or None)
+
+        project = self._owned()
+        if project.visibility == ResearchProject.Visibility.PUBLISHED:
+            raise ValidationError({"detail": "Unpublish the research before editing it."})
+        old = project.attachment.name if project.attachment else ""
+        if request.method == "DELETE":
+            project.attachment, project.attachment_name = "", ""
+            project.save(update_fields=["attachment", "attachment_name", "updated_at"])
+            action_name = "research.attachment_removed"
+        else:
+            body = AttachmentSerializer(data=request.data)
+            body.is_valid(raise_exception=True)
+            upload = body.validated_data["file"]
+            project.attachment_name = upload.name.replace("\\", "/").rsplit("/", 1)[-1][:255]
+            project.attachment.save(upload.name, upload, save=False)
+            project.save(update_fields=["attachment", "attachment_name", "updated_at"])
+            action_name = "research.attachment_uploaded"
+        if old and old != project.attachment.name:
+            project.attachment.storage.delete(old)
+        log_action(request.user, action_name, project, request=request, title=project.title, file=project.attachment_name)
+        return self._out(project)
 
     @extend_schema(request=None, responses=ProjectSerializer)
     @action(detail=True, methods=["post"])

@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Badge, Dialog, Field, Notice, Pager, Select, TextArea, errorText } from "@/components/admin/AdminKit";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge, Dialog, Field, Notice, Pager, TextArea, errorText } from "@/components/admin/AdminKit";
+import { DownloadIcon, FileIcon, PlusIcon } from "@/components/icons";
+import { PageHeader } from "@/components/PageHeader";
+import { ResearchForm } from "@/components/research/ResearchForm";
 import { REQ_TONE } from "@/components/research/ReviewBoard";
 import { Button, Card, ErrorNote } from "@/components/ui";
 import { PAGE_SIZE } from "@/lib/admin-api";
 import { ORG_TEXT } from "@/lib/admin-org-text";
 import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
-import { OPEN_STATUSES, researchApi, type Person, type Project } from "@/lib/research-api";
+import { OPEN_STATUSES, researchApi, type Project } from "@/lib/research-api";
 import { RS_TEXT } from "@/lib/rs-text";
 import { openParam } from "@/lib/support-api";
 
@@ -30,6 +33,8 @@ export default function MyResearchPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ kind: Kind | "new"; project?: Project } | null>(null);
   const [version, setVersion] = useState(0);
+  // Projects created from the form in this visit (so a second save doesn't count them twice).
+  const knownIds = useRef(new Set<string>());
 
   const load = useCallback(() => {
     setLoading(true);
@@ -61,15 +66,38 @@ export default function MyResearchPage() {
     setVersion((v) => v + 1);
   };
 
+  // The submission form updates the list straight away (no reload needed).
+  const saved = (project: Project, message: string, close: boolean) => {
+    setNotice(message);
+    if (close) setDialog(null);
+    if (view !== "mine") {
+      setView("mine");
+      setPage(1);
+      return;
+    }
+    // Updaters stay pure (React may run them twice in development).
+    if (rows.some((p) => p.id === project.id)) {
+      setRows((prev) => prev.map((p) => (p.id === project.id ? project : p)));
+    } else if (!knownIds.current.has(project.id)) {
+      knownIds.current.add(project.id);
+      setCount((c) => c + 1);
+      if (page === 1) setRows((prev) => [project, ...prev.filter((p) => p.id !== project.id)].slice(0, PAGE_SIZE));
+    }
+  };
+
   return (
-    <div className="mx-auto max-w-[1000px] px-4 py-10 sm:px-8 sm:py-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-[32px] leading-tight">{r.title}</h1>
-          <p className="mt-2 text-muted">{r.subtitle}</p>
-        </div>
-        <Button onClick={() => setDialog({ kind: "new" })}>{r.add}</Button>
-      </div>
+    <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
+      <PageHeader
+        eyebrow={RS_TEXT[locale].nav.research}
+        title={r.title}
+        subtitle={r.subtitle}
+        actions={
+          <Button onClick={() => setDialog({ kind: "new" })}>
+            <PlusIcon className="size-4" />
+            {r.add}
+          </Button>
+        }
+      />
 
       <div className="mt-8 flex flex-wrap items-end gap-3">
         <div role="tablist" className="flex gap-2">
@@ -123,9 +151,9 @@ export default function MyResearchPage() {
       </div>
       <Pager page={page} count={count} pageSize={PAGE_SIZE} onPage={setPage} labels={c} />
 
-      {dialog?.kind === "new" && <ProjectDialog onClose={() => setDialog(null)} onDone={done} />}
+      {dialog?.kind === "new" && <ResearchForm onClose={() => setDialog(null)} onSaved={saved} />}
       {dialog?.kind === "edit" && dialog.project && (
-        <ProjectDialog project={dialog.project} onClose={() => setDialog(null)} onDone={done} />
+        <ResearchForm project={dialog.project} onClose={() => setDialog(null)} onSaved={saved} />
       )}
       {dialog?.kind === "details" && dialog.project && (
         <DetailsDialog project={dialog.project} onClose={() => setDialog(null)} />
@@ -174,7 +202,7 @@ function ProjectCard({ project: p, mine, onAction }: { project: Project; mine: b
         <div className="min-w-0">
           <h2 className="font-display text-lg leading-snug">{p.title}</h2>
           <p className="mt-1 text-sm text-muted">
-            {[mine ? null : r.by(p.owner.full_name), p.field, p.institution?.name ?? r.independent]
+            {[mine ? null : r.by(p.owner.full_name), p.field, r.form.languages[p.language] ?? null, p.institution?.name ?? r.independent]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -187,6 +215,32 @@ function ProjectCard({ project: p, mine, onAction }: { project: Project; mine: b
 
       {p.abstract && <p className="mt-3 line-clamp-3 text-sm">{p.abstract}</p>}
       {p.supervisor && <p className="mt-2 text-xs text-muted">{r.supervisedBy(p.supervisor.full_name)}</p>}
+      {(p.co_authors.length > 0 || p.keywords.length > 0) && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+          {p.co_authors.length > 0 && (
+            <span className="me-1 text-muted">
+              {r.form.coAuthors}: {p.co_authors.join(", ")}
+            </span>
+          )}
+          {p.keywords.slice(0, 6).map((k) => (
+            <span key={k} className="rounded-full bg-highlight/60 px-2.5 py-0.5 text-primary">
+              {k}
+            </span>
+          ))}
+        </div>
+      )}
+      {p.attachment && (
+        <button
+          type="button"
+          onClick={() => researchApi.downloadAttachment(p).catch(() => {})}
+          className="mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:border-accent/50 hover:bg-highlight/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          aria-label={`${r.form.download}: ${p.attachment.name}`}
+        >
+          <FileIcon className="size-4 shrink-0 text-primary-hover" />
+          <span className="truncate" dir="auto">{p.attachment.name}</span>
+          <DownloadIcon className="size-4 shrink-0 text-muted" />
+        </button>
+      )}
 
       {mine && feedback && (
         <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
@@ -211,92 +265,6 @@ function ProjectCard({ project: p, mine, onAction }: { project: Project; mine: b
         </span>
       </div>
     </Card>
-  );
-}
-
-function ProjectDialog({ project, onClose, onDone }: { project?: Project; onClose: () => void; onDone: (m: string) => void }) {
-  const { locale } = useLocale();
-  const r = RS_TEXT[locale].research;
-  const c = ORG_TEXT[locale].common;
-  const [form, setForm] = useState({
-    title: project?.title ?? "",
-    abstract: project?.abstract ?? "",
-    field: project?.field ?? "",
-    keywords: (project?.keywords ?? []).join(", "),
-    supervisor: project?.supervisor?.id ?? "",
-  });
-  const [lecturers, setLecturers] = useState<Person[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    researchApi.supervisors().then(setLecturers).catch(() => setLecturers([]));
-  }, []);
-
-  // Keep a current supervisor visible even if they are no longer in the list.
-  const options =
-    project?.supervisor && lecturers && !lecturers.some((l) => l.id === project.supervisor?.id)
-      ? [project.supervisor, ...lecturers]
-      : (lecturers ?? []);
-
-  async function submit() {
-    const body = {
-      title: form.title.trim(),
-      abstract: form.abstract.trim(),
-      field: form.field.trim(),
-      keywords: form.keywords
-        .split(",")
-        .map((k) => k.trim())
-        .filter(Boolean)
-        .slice(0, 15),
-      supervisor: form.supervisor || null,
-    };
-    setError(null);
-    setPending(true);
-    try {
-      if (project) await researchApi.update(project.id, body);
-      else await researchApi.create(body);
-      onDone(project ? r.done.updated : r.done.created);
-    } catch (e) {
-      setError(errorText(e, c.loadError));
-      setPending(false);
-    }
-  }
-
-  return (
-    <Dialog
-      title={project ? r.dialog.editTitle(project.title) : r.dialog.newTitle}
-      wide
-      error={error}
-      pending={pending}
-      confirmLabel={c.save}
-      cancelLabel={c.cancel}
-      pendingLabel={c.saving}
-      confirmDisabled={form.title.trim().length < 3}
-      onSubmit={submit}
-      onClose={onClose}
-    >
-      <Field label={r.fields.title} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required maxLength={300} autoFocus />
-      <TextArea label={r.fields.abstract} rows={6} maxLength={5000} value={form.abstract} onChange={(e) => setForm({ ...form, abstract: e.target.value })} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={r.fields.field} hint={r.fields.fieldHint} value={form.field} maxLength={120} onChange={(e) => setForm({ ...form, field: e.target.value })} />
-        <Field label={r.fields.keywords} hint={r.fields.keywordsHint} value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} />
-      </div>
-      <Select
-        label={r.fields.supervisor}
-        hint={lecturers && options.length === 0 ? r.fields.noLecturers : r.fields.supervisorHint}
-        value={form.supervisor}
-        disabled={lecturers === null || options.length === 0}
-        onChange={(e) => setForm({ ...form, supervisor: e.target.value })}
-      >
-        <option value="">{r.fields.noSupervisor}</option>
-        {options.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.full_name}
-          </option>
-        ))}
-      </Select>
-    </Dialog>
   );
 }
 
