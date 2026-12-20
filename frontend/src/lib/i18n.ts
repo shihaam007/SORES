@@ -196,7 +196,8 @@ const en = {
     noUsers: "No users found.",
   },
   roles: {
-    student: "Student / Researcher",
+    student: "Student",
+    researcher: "Independent researcher",
     lecturer: "Lecturer",
     inst_admin: "University",
     super_admin: "Super Admin",
@@ -466,7 +467,8 @@ const ar: Messages = {
     noUsers: "لم يتم العثور على مستخدمين.",
   },
   roles: {
-    student: "طالب / باحث",
+    student: "طالب",
+    researcher: "باحث مستقل",
     lecturer: "محاضر",
     inst_admin: "جامعة",
     super_admin: "مسؤول عام",
@@ -758,7 +760,8 @@ const so: Messages = {
     noUsers: "Isticmaale lama helin.",
   },
   roles: {
-    student: "Arday / Cilmi-baare",
+    student: "Arday",
+    researcher: "Cilmi-baare madax-bannaan",
     lecturer: "Macallin",
     inst_admin: "Jaamacad",
     super_admin: "Super Admin",

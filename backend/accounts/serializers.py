@@ -2,22 +2,41 @@ from django.contrib.auth.password_validation import validate_password
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from .models import AuditLog, User
+from .models import AuditLog, LoginAttempt, User, UserSession
+from .rbac import active_membership, permissions_for
 
 
 class UserSerializer(serializers.ModelSerializer):
+    # Frontend-ku wuxuu u isticmaalaa UI qarin oo keliya; backend-ka ayaa go'aamiya.
+    permissions = serializers.SerializerMethodField()
+    institution = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ["id", "email", "full_name", "role", "locale", "date_joined"]
+        fields = ["id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution"]
         read_only_fields = ["id", "email", "role", "date_joined"]
+
+    def get_permissions(self, obj) -> list[str]:
+        return sorted(permissions_for(obj))
+
+    def get_institution(self, obj) -> dict | None:
+        m = active_membership(obj)
+        if m is None:
+            return None
+        return {"id": str(m.institution_id), "name": m.institution.name, "role": m.role}
 
 
 class RegisterSerializer(serializers.ModelSerializer):
+    """Is-diiwaangelinta dadweynaha: arday ama cilmi-baare madax-bannaan oo keliya."""
+
     password = serializers.CharField(write_only=True, min_length=8)
+    account_type = serializers.ChoiceField(
+        choices=[User.Role.STUDENT, User.Role.RESEARCHER], default=User.Role.STUDENT, write_only=True
+    )
 
     class Meta:
         model = User
-        fields = ["email", "full_name", "password", "locale"]
+        fields = ["email", "full_name", "password", "locale", "account_type"]
         # Drop the automatic unique check so validate_email's clearer message is used
         # (the database constraint still guarantees uniqueness).
         extra_kwargs = {"email": {"validators": []}}
@@ -33,8 +52,9 @@ class RegisterSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        # Is-diiwaangelintu had iyo jeer waa "student"; doorarka kale waxaa bixiya admin.
-        return User.objects.create_user(**validated_data)
+        # `role` laftiisa lama aqbalo; lecturer / inst_admin / super_admin waxaa bixiya admin oo keliya.
+        role = validated_data.pop("account_type", User.Role.STUDENT)
+        return User.objects.create_user(**validated_data, role=role)
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
@@ -77,3 +97,48 @@ class AuditLogSerializer(serializers.ModelSerializer):
     def get_actor(self, obj):
         a = obj.actor
         return {"id": str(a.id), "full_name": a.full_name, "email": a.email} if a else None
+
+
+def _who(u):
+    return {"id": str(u.id), "full_name": u.full_name, "email": u.email} if u else None
+
+
+class SessionSerializer(serializers.ModelSerializer):
+    current = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserSession
+        fields = ["id", "ip_address", "user_agent", "created_at", "last_seen_at", "expires_at", "current"]
+
+    def get_current(self, obj) -> bool:
+        return obj.pk == self.context.get("current_sid")
+
+
+class AdminSessionSerializer(serializers.ModelSerializer):
+    user = serializers.SerializerMethodField()
+    revoked_by = serializers.SerializerMethodField()
+    is_active = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = UserSession
+        fields = [
+            "id", "user", "ip_address", "user_agent", "created_at", "last_seen_at", "expires_at",
+            "is_active", "revoked_at", "revoked_by", "revoke_reason",
+        ]
+
+    def get_user(self, obj) -> dict | None:
+        return {**_who(obj.user), "role": obj.user.role}
+
+    def get_revoked_by(self, obj) -> dict | None:
+        return _who(obj.revoked_by)
+
+
+class LoginAttemptSerializer(serializers.ModelSerializer):
+    user = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LoginAttempt
+        fields = ["id", "email", "user", "ip_address", "user_agent", "result", "created_at"]
+
+    def get_user(self, obj) -> dict | None:
+        return _who(obj.user)

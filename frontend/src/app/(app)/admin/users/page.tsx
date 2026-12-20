@@ -10,7 +10,7 @@ import type { Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
 
-const ROLES: Role[] = ["student", "lecturer", "inst_admin", "super_admin"];
+const ROLES: Role[] = ["student", "researcher", "lecturer", "inst_admin", "super_admin"];
 const STATUSES: UserStatus[] = ["active", "deactivated", "suspended", "deleted"];
 
 const EMPTY: UserQuery = {

@@ -53,6 +53,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    // Xir session-ka backend-ka (token-yadu mar dambe ma shaqeeyaan); khaladku ma joojiyo logout-ka.
+    if (tokens.access) api("/auth/logout", { method: "POST" }, false).catch(() => {});
     tokens.clear();
     setUser(null);
   }, []);

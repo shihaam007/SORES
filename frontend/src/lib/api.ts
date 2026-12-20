@@ -13,7 +13,7 @@ export function setRequestLocale(locale: Locale) {
   requestLocale = locale;
 }
 
-export type Role = "student" | "lecturer" | "inst_admin" | "super_admin";
+export type Role = "student" | "researcher" | "lecturer" | "inst_admin" | "super_admin";
 
 export interface User {
   id: string;
@@ -22,6 +22,9 @@ export interface User {
   role: Role;
   locale: Locale;
   date_joined: string;
+  /** Ogolaanshaha backend-ka (UI qarin oo keliya; backend-ka ayaa go'aamiya). */
+  permissions?: string[];
+  institution?: { id: string; name: string; role: "admin" | "lecturer" | "student" } | null;
 }
 
 export class ApiError extends Error {

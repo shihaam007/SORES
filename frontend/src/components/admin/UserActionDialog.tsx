@@ -9,7 +9,7 @@ import { useLocale } from "@/lib/locale";
 
 export type UserAction = "activate" | "restore" | "deactivate" | "suspend" | "role" | "delete";
 
-const ROLES: Role[] = ["student", "lecturer", "inst_admin", "super_admin"];
+const ROLES: Role[] = ["student", "researcher", "lecturer", "inst_admin", "super_admin"];
 const NEEDS_REASON: UserAction[] = ["suspend", "delete"];
 const OPTIONAL_REASON: UserAction[] = ["activate", "restore", "deactivate", "role"];
 

@@ -8,7 +8,7 @@ from django.utils import timezone
 from django_filters import rest_framework as df
 from rest_framework import filters, generics, mixins, permissions, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
@@ -19,6 +19,7 @@ from accounts.permissions import IsSuperAdmin
 from accounts.serializers import OptionalReasonSerializer, ReasonSerializer
 from billing import services
 from billing.models import Subscription
+from core.registry import get_setting
 
 from .models import Institution, Membership
 from .serializers import (
@@ -33,6 +34,22 @@ from .serializers import (
 )
 
 
+def institution_queryset():
+    """Jaamacadaha oo leh tirada xubnaha iyo subscription-ka (admin iyo institution admin labaduba)."""
+    active = Q(memberships__status="active")
+    return (
+        Institution.objects.select_related("decided_by")
+        .annotate(
+            students_count=Count("memberships", filter=active & Q(memberships__role="student"), distinct=True),
+            lecturers_count=Count("memberships", filter=active & Q(memberships__role="lecturer"), distinct=True),
+            admins_count=Count("memberships", filter=active & Q(memberships__role="admin"), distinct=True),
+        )
+        .prefetch_related(
+            Prefetch("subscriptions", queryset=Subscription.objects.select_related("plan").order_by("-created_at"))
+        )
+    )
+
+
 class PublicInstitutionRegisterView(generics.CreateAPIView):
     """POST public/institutions/register — jaamacad codsi u dir (pending ilaa Super Admin go'aamiyo)."""
 
@@ -43,6 +60,8 @@ class PublicInstitutionRegisterView(generics.CreateAPIView):
     throttle_scope = "institution_register"
 
     def create(self, request, *args, **kwargs):
+        if not get_setting("allow_institution_requests"):
+            raise PermissionDenied("University requests are closed at the moment.")
         ser = self.get_serializer(data=request.data)
         ser.is_valid(raise_exception=True)
         inst = ser.save(slug=Institution.unique_slug(ser.validated_data["name"]), status=Institution.Status.PENDING)
@@ -85,18 +104,7 @@ class AdminInstitutionViewSet(
     ordering = ["-created_at"]
 
     def get_queryset(self):
-        active = Q(memberships__status="active")
-        return (
-            Institution.objects.select_related("decided_by")
-            .annotate(
-                students_count=Count("memberships", filter=active & Q(memberships__role="student"), distinct=True),
-                lecturers_count=Count("memberships", filter=active & Q(memberships__role="lecturer"), distinct=True),
-                admins_count=Count("memberships", filter=active & Q(memberships__role="admin"), distinct=True),
-            )
-            .prefetch_related(
-                Prefetch("subscriptions", queryset=Subscription.objects.select_related("plan").order_by("-created_at"))
-            )
-        )
+        return institution_queryset()
 
     def get_serializer_class(self):
         return {"create": InstitutionCreateSerializer, "partial_update": InstitutionUpdateSerializer}.get(

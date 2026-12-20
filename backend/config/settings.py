@@ -43,6 +43,10 @@ INSTALLED_APPS = [
     "accounts",
     "institutions",
     "billing",
+    "core",
+    "notifications",
+    "research",
+    "support",
 ]
 
 MIDDLEWARE = [
@@ -123,11 +127,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # REST framework + JWT
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ),
+    # JWT + hubinta session-ka (revoked = 401) + maintenance mode — eeg accounts/security.py
+    "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.security.SoresJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour"},
+    "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day"},
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -135,7 +138,7 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
-    "ROTATE_REFRESH_TOKENS": True,
+    "ROTATE_REFRESH_TOKENS": True,  # auth/refresh (accounts.views.RefreshView) ayaa sameeya
     "UPDATE_LAST_LOGIN": True,
 }
 
@@ -163,3 +166,5 @@ import sys  # noqa: E402
 if "test" in sys.argv:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "test.sqlite3"}}
+    # Cache la'aan: dejinta (System Settings) test kasta toos ayay DB-ga uga akhrinaysaa (ma jiro wax ka hadha).
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}}

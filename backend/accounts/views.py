@@ -1,37 +1,157 @@
-from rest_framework import generics, permissions, status
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import exceptions, generics, mixins, permissions, serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from core.registry import get_setting
+
+from . import security
 from .audit import log_action
-from .serializers import RegisterSerializer, UserSerializer
+from .models import User, UserSession
+from .rbac import HasPerm, P
+from .serializers import RegisterSerializer, SessionSerializer, UserSerializer
 
 
-def tokens_for(user):
-    refresh = RefreshToken.for_user(user)
-    return {"refresh": str(refresh), "access": str(refresh.access_token)}
+class LoginSerializer(serializers.Serializer):
+    email = serializers.CharField(max_length=254)
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
 
 
-class RegisterView(generics.CreateAPIView):
-    """POST /api/v1/auth/register — abuur akoon cusub, soo celi JWT."""
+class TokenPairSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+
+
+class NoAuthMixin:
+    """Endpoints login la'aan ah: token lama akhriyo, laakiin khaladka auth wuxuu ahaanayaa 401 (ma aha 403)."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes: list = []
+
+    def get_authenticate_header(self, request):
+        return 'Bearer realm="api"'
+
+
+class RegisterView(NoAuthMixin, generics.CreateAPIView):
+    """POST /api/v1/auth/register — abuur akoon cusub (student ama researcher), soo celi JWT."""
 
     serializer_class = RegisterSerializer
-    permission_classes = [permissions.AllowAny]
 
     def create(self, request, *args, **kwargs):
+        security.ensure_not_in_maintenance()
+        if not get_setting("allow_registration"):
+            raise exceptions.PermissionDenied("New registrations are closed at the moment.")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
+        with transaction.atomic():
+            user = serializer.save()
+            tokens, _ = security.issue_tokens(user, request)
         log_action(user, "user.registered", user, request=request, email=user.email, role=user.role)
-        return Response(
-            {"user": UserSerializer(user).data, **tokens_for(user)},
-            status=status.HTTP_201_CREATED,
+        return Response({"user": UserSerializer(user).data, **tokens}, status=status.HTTP_201_CREATED)
+
+
+class LoginView(NoAuthMixin, APIView):
+    """POST /api/v1/auth/login {email, password} -> {access, refresh}. Waa la diiwaangeliyaa, xannibaadna leh."""
+
+    @extend_schema(request=LoginSerializer, responses=TokenPairSerializer)
+    def post(self, request):
+        body = LoginSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        tokens = security.login(request, body.validated_data["email"], body.validated_data["password"])
+        return Response(tokens)
+
+
+class RefreshSerializer(serializers.Serializer):
+    refresh = serializers.CharField()
+
+
+class RefreshView(NoAuthMixin, APIView):
+    """POST /api/v1/auth/refresh {refresh} -> {access, refresh}. Session xiran ama user aan firfircoonayn = 401."""
+
+    @extend_schema(request=RefreshSerializer, responses=TokenPairSerializer)
+    def post(self, request):
+        body = RefreshSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            refresh = RefreshToken(body.validated_data["refresh"])
+        except TokenError as e:
+            raise exceptions.AuthenticationFailed(str(e), code="token_not_valid") from None
+        user = User.objects.filter(pk=refresh.get(settings.SIMPLE_JWT.get("USER_ID_CLAIM", "user_id"))).first()
+        if user is None or not user.is_active:
+            raise exceptions.AuthenticationFailed(security.GENERIC_LOGIN_ERROR)
+        session = security.check_session(refresh, user)
+        security.ensure_not_in_maintenance(user)
+
+        # Rotation: refresh cusub (isla sid), access cusub.
+        refresh.set_jti()
+        refresh.set_exp()
+        refresh.set_iat()
+        now = timezone.now()
+        UserSession.objects.filter(pk=session.pk).update(
+            last_seen_at=now, expires_at=now + settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"]
         )
+        return Response({"access": str(refresh.access_token), "refresh": str(refresh)})
+
+
+class LogoutView(APIView):
+    """POST /api/v1/auth/logout — xir session-kan (token-yadiisu mar dambe ma shaqeeyaan)."""
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request):
+        session = security.session_from_token(request.auth)
+        if session:
+            session.revoke(by=request.user, reason="logout")
+            log_action(request.user, "security.logout", session, request=request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MeView(generics.RetrieveUpdateAPIView):
-    """GET/PATCH /api/v1/me — profile-ka isticmaalaha."""
+    """GET/PATCH /api/v1/me — profile-ka isticmaalaha (oo ay ku jiraan ogolaanshihiisa iyo jaamacaddiisa)."""
 
     serializer_class = UserSerializer
 
     def get_object(self):
         return self.request.user
+
+
+class MySessionViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """
+    GET    me/sessions                 sessions-kayga firfircoon (`current` = kan aan hadda isticmaalayo)
+    DELETE me/sessions/{id}            xir session (qalab kale)
+    POST   me/sessions/revoke-others   xir dhammaan kuwa kale
+    """
+
+    permission_classes = [HasPerm.of(P.SESSIONS_OWN)]
+    serializer_class = SessionSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):  # schema-ga OpenAPI
+            return UserSession.objects.none()
+        # Kaliya sessions-ka qofka laftiisa — qof kale kuma soo gali karo (404).
+        return UserSession.active().filter(user=self.request.user)
+
+    def get_serializer_context(self):
+        current = security.session_from_token(self.request.auth)
+        return {**super().get_serializer_context(), "current_sid": current.pk if current else None}
+
+    def perform_destroy(self, session):
+        session.revoke(by=self.request.user, reason="revoked by user")
+        log_action(self.request.user, "security.session_revoked", session, request=self.request, by="self")
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=["post"], url_path="revoke-others")
+    def revoke_others(self, request):
+        current = security.session_from_token(request.auth)
+        n = self.get_queryset().exclude(pk=getattr(current, "pk", None)).update(
+            revoked_at=timezone.now(), revoked_by=request.user, revoke_reason="revoked by user"
+        )
+        log_action(request.user, "security.sessions_revoked", request.user, request=request, count=n, by="self")
+        return Response({"revoked": n})

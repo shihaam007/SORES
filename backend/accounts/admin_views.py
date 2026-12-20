@@ -17,7 +17,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.views import APIView
 
 from .audit import log_action
-from .models import AuditLog, User
+from .models import AuditLog, User, UserSession
 from .pagination import AdminPagination
 from .permissions import IsSuperAdmin
 from .serializers import (
@@ -28,7 +28,7 @@ from .serializers import (
     RoleChangeSerializer,
 )
 
-RESEARCHER_ROLES = (User.Role.STUDENT, User.Role.LECTURER)
+RESEARCHER_ROLES = (User.Role.STUDENT, User.Role.RESEARCHER, User.Role.LECTURER)
 
 
 def count_optional(app_label, model_name, **filters_):
@@ -73,17 +73,24 @@ class AdminOverviewView(APIView):
         live_users = User.objects.exclude(status=User.Status.DELETED)
         pending_institutions = count_optional("institutions", "Institution", status="pending")
         pending_quota = count_optional("forms", "QuotaRequest", status="pending")  # Marxaladda 1
+        pending_research = count_optional("research", "PublicationRequest", status__in=["pending_supervisor", "pending_approval"])
+        open_tickets = count_optional("support", "SupportTicket", status__in=["open", "in_progress"])
         recent = AuditLog.objects.select_related("actor")[:10]
         return Response(
             {
                 "totals": {
                     "researchers": live_users.filter(role__in=RESEARCHER_ROLES).count(),
                     "universities": count_optional("institutions", "Institution", status="approved"),
-                    "research_projects": count_optional("workspace", "Project"),
+                    "research_projects": count_optional("research", "ResearchProject"),
                     "forms": count_optional("forms", "Form"),
-                    "pending_approvals": pending_institutions + pending_quota,
+                    "pending_approvals": pending_institutions + pending_quota + pending_research,
+                    "open_support_tickets": open_tickets,
                 },
-                "pending_approvals": {"institutions": pending_institutions, "quota_requests": pending_quota},
+                "pending_approvals": {
+                    "institutions": pending_institutions,
+                    "quota_requests": pending_quota,
+                    "research_publications": pending_research,
+                },
                 "users_by_role": users_by_role(),
                 "signups_last_30_days": signups_last_30_days(),
                 "recent_activities": AuditLogSerializer(recent, many=True).data,
@@ -197,6 +204,9 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
         previous = target.status
         with transaction.atomic():
             target.set_status(new_status, by=request.user, reason=reason)
+            if new_status != User.Status.ACTIVE:
+                # Ka saar qalab kasta hadda (token-yadiisu isla markiiba way dhacaan).
+                UserSession.revoke_all_for(target, by=request.user, reason=f"account {new_status}")
             log_action(
                 request.user, log_name, target, request=request,
                 email=target.email, reason=reason, **{"from": previous, "to": new_status},
@@ -245,6 +255,17 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
                 email=target.email, reason=reason, **{"from": previous, "to": new_role},
             )
         return self._respond(target)
+
+    @extend_schema(request=OptionalReasonSerializer, responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["post"], url_path="revoke-sessions")
+    def revoke_sessions(self, request, pk=None):
+        target = self._target()
+        data = OptionalReasonSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        n = UserSession.revoke_all_for(target, by=request.user, reason=data.validated_data["reason"] or "revoked by admin")
+        log_action(request.user, "security.sessions_revoked", target, request=request,
+                   email=target.email, count=n, by="admin", reason=data.validated_data["reason"])
+        return Response({"revoked": n})
 
     def destroy(self, request, *args, **kwargs):
         return self._change_status(
