@@ -2,7 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from .models import User
+from .models import AuditLog, User
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -38,7 +38,42 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
+    status_changed_by = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ["id", "email", "full_name", "role", "locale", "is_active", "date_joined", "last_login"]
+        fields = [
+            "id", "email", "full_name", "role", "locale",
+            "is_active", "status", "status_reason", "status_changed_at", "status_changed_by",
+            "date_joined", "last_login",
+        ]
         read_only_fields = fields
+
+    def get_status_changed_by(self, obj):
+        by = obj.status_changed_by
+        return {"id": str(by.id), "full_name": by.full_name, "email": by.email} if by else None
+
+
+class ReasonSerializer(serializers.Serializer):
+    reason = serializers.CharField(min_length=3, max_length=500, trim_whitespace=True)
+
+
+class OptionalReasonSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
+
+
+class RoleChangeSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(choices=User.Role.choices)
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    actor = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AuditLog
+        fields = ["id", "actor", "action", "target_type", "target_id", "meta", "created_at"]
+
+    def get_actor(self, obj):
+        a = obj.actor
+        return {"id": str(a.id), "full_name": a.full_name, "email": a.email} if a else None

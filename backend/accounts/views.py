@@ -2,6 +2,7 @@ from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .audit import log_action
 from .serializers import RegisterSerializer, UserSerializer
 
 
@@ -20,6 +21,7 @@ class RegisterView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        log_action(user, "user.registered", user, email=user.email, role=user.role)
         return Response(
             {"user": UserSerializer(user).data, **tokens_for(user)},
             status=status.HTTP_201_CREATED,
