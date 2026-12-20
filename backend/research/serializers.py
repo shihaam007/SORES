@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from accounts.models import User
-from accounts.rbac import active_membership
+from accounts.rbac import P, active_membership, can, managed_institution_id
 
 from .models import PublicationRequest, ResearchProject
 
@@ -29,11 +29,29 @@ class ProjectSerializer(serializers.ModelSerializer):
             "visibility", "published_at", "latest_request", "created_at", "updated_at",
         ]
 
+    def _sees_contacts(self, obj):
+        """Email-yada: qoraaga, kormeeraha iyo ansixiyeyaasha oo keliya (ma aha qof kasta oo akhriya mid la daabacay)."""
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            return False
+        if user.pk in (obj.owner_id, obj.supervisor_id) or can(user, P.RESEARCH_APPROVE_ANY):
+            return True
+        if "_managed_institution" not in self.context:  # hal query liiska oo dhan
+            self.context["_managed_institution"] = managed_institution_id(user)
+        return bool(obj.institution_id) and self.context["_managed_institution"] == obj.institution_id
+
+    def _person(self, obj, person):
+        data = _who(person)
+        if data and not self._sees_contacts(obj):
+            data["email"] = ""
+        return data
+
     def get_owner(self, obj) -> dict | None:
-        return _who(obj.owner)
+        return self._person(obj, obj.owner)
 
     def get_supervisor(self, obj) -> dict | None:
-        return _who(obj.supervisor)
+        return self._person(obj, obj.supervisor)
 
     def get_institution(self, obj) -> dict | None:
         i = obj.institution

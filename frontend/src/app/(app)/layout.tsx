@@ -3,13 +3,26 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BookmarkIcon, FolderIcon, LogoutIcon, MenuIcon, PlusIcon, SettingsIcon, ShieldIcon } from "@/components/icons";
+import {
+  BookIcon,
+  BookmarkIcon,
+  ChatIcon,
+  CheckListIcon,
+  FolderIcon,
+  LogoutIcon,
+  MenuIcon,
+  PlusIcon,
+  SettingsIcon,
+  ShieldIcon,
+} from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
+import { canReview } from "@/lib/research-api";
+import { RS_TEXT } from "@/lib/rs-text";
 
 const NAV = [
   { href: "/projects", key: "projects", Icon: FolderIcon },
@@ -17,11 +30,25 @@ const NAV = [
   { href: "/settings", key: "settings", Icon: SettingsIcon },
 ] as const;
 
+// Research + support links (labels from RS_TEXT). "Reviews" only for supervisors / university admins.
+const RS_NAV = [
+  { href: "/research", key: "research", Icon: BookIcon },
+  { href: "/reviews", key: "reviews", Icon: CheckListIcon },
+  { href: "/support", key: "support", Icon: ChatIcon },
+] as const;
+
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
+  const rsNav = RS_NAV.filter(
+    (item) => item.key !== "reviews" || (canReview(user?.permissions) && user?.role !== "super_admin"),
+  ).map((item) => ({ ...item, label: RS_TEXT[locale].nav[item.key] }));
+  const links = [
+    ...NAV.map((item) => ({ ...item, label: t.appNav[item.key] as string })),
+    ...rsNav,
+  ];
 
   return (
     <div className="flex h-full flex-col">
@@ -57,7 +84,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             {t.appNav.admin}
           </Link>
         )}
-        {NAV.map(({ href, key, Icon }) => {
+        {links.map(({ href, label, Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <Link
@@ -70,7 +97,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               }`}
             >
               <Icon className="size-[18px]" />
-              {t.appNav[key]}
+              {label}
             </Link>
           );
         })}

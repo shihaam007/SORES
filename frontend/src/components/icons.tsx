@@ -53,3 +53,12 @@ export const FileIcon = (p: P) => (
 export const QuoteIcon = (p: P) => (
   <Icon {...p}><path d="M9.5 7.5H6.5v4h3v3.5a2 2 0 0 1-2 2M17.5 7.5h-3v4h3v3.5a2 2 0 0 1-2 2" /></Icon>
 );
+export const BookIcon = (p: P) => (
+  <Icon {...p}><path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H18v14H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H18M9 8h5" /></Icon>
+);
+export const CheckListIcon = (p: P) => (
+  <Icon {...p}><path d="m4.5 7 1.5 1.5L9 5.5M4.5 15l1.5 1.5L9 13.5M12 7h7.5M12 15h7.5" /></Icon>
+);
+export const ChatIcon = (p: P) => (
+  <Icon {...p}><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7.5L7 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z" /></Icon>
+);

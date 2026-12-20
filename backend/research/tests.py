@@ -101,9 +101,12 @@ class PublicationFlowTests(ResearchBase):
         self.assertTrue(Notification.objects.filter(recipient=self.a["student"], title__contains="published").exists())
         self.assertTrue(AuditLog.objects.filter(action="research.publication_approved", actor=self.a["admin"]).exists())
 
-        # La daabacay: qof kasta wuu arki karaa, laakiin ma beddeli karo.
+        # La daabacay: qof kasta wuu arki karaa (email-ka qoraaga la'aan), laakiin ma beddeli karo.
         self.as_(self.b["student"])
-        self.assertEqual(self.get(f"research/projects/{pid}").status_code, 200)
+        public = self.get(f"research/projects/{pid}")
+        self.assertEqual(public.status_code, 200)
+        self.assertEqual(public.data["owner"]["email"], "")
+        self.assertEqual(public.data["owner"]["full_name"], self.a["student"].full_name)
         self.assertEqual(self.patch(f"research/projects/{pid}", {"title": "Nope"}).status_code, 403)
 
     def test_other_university_admin_cannot_approve(self):
@@ -145,6 +148,12 @@ class PublicationFlowTests(ResearchBase):
         self.assertEqual(res.data["status"], "changes_requested")
         self.as_(self.a["student"])
         self.assertEqual(self.post(f"research/projects/{pid}/submit").status_code, 201)
+
+    def test_supervisor_choices_are_own_university_lecturers(self):
+        self.as_(self.a["student"])
+        self.assertEqual([x["email"] for x in self.get("research/projects/supervisors").data], [self.a["lecturer"].email])
+        self.as_(self.researcher)
+        self.assertEqual(self.get("research/projects/supervisors").data, [])
 
     def test_overview_counts_research(self):
         self.submit(self.a["student"])

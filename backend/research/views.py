@@ -11,6 +11,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 from django_filters import rest_framework as df
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
@@ -35,10 +36,12 @@ from .serializers import (
 )
 
 S = PublicationRequest.Status
+REVIEWS_LINK = "/reviews"
 
 
 def _project_link(project):
-    return f"/projects/{project.pk}"
+    # Bogga frontend-ka "My research" (faahfaahinta waxaa lagu furaa ?open=<id>).
+    return f"/research?open={project.pk}"
 
 
 class ProjectViewSet(viewsets.ModelViewSet):
@@ -84,7 +87,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return ProjectWriteSerializer if self.action in ("create", "partial_update") else ProjectSerializer
 
     def _out(self, project, code=status.HTTP_200_OK):
-        return Response(ProjectSerializer(self.get_queryset().get(pk=project.pk)).data, status=code)
+        project = self.get_queryset().get(pk=project.pk)
+        return Response(ProjectSerializer(project, context=self.get_serializer_context()).data, status=code)
 
     def _owned(self, *, editable=True):
         """Mashruuc uu qofku leeyahay. Arki karo laakiin aan lahayn -> 403; aan arki karin -> 404."""
@@ -126,6 +130,26 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     # ---- daabacaad ----
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=["get"])
+    def supervisors(self, request):
+        """Macallimiinta jaamacadda qofka (si uu kormeere u doorto). Jaamacad la'aan -> liis madhan."""
+        from institutions.models import Membership
+
+        mine = active_membership(request.user)
+        if mine is None:
+            return Response([])
+        rows = (
+            Membership.objects.filter(
+                institution_id=mine.institution_id, role=Membership.Role.LECTURER, status=Membership.Status.ACTIVE,
+                user__status="active", user__role="lecturer",
+            )
+            .exclude(user=request.user)
+            .select_related("user")
+            .order_by("user__full_name")
+        )
+        return Response([{"id": str(m.user.id), "full_name": m.user.full_name, "email": m.user.email} for m in rows])
+
     @extend_schema(request=SubmitSerializer, responses=ProjectSerializer)
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):
@@ -149,10 +173,10 @@ class ProjectViewSet(viewsets.ModelViewSet):
                    project=str(project.pk), title=project.title, status=first)
         if first == S.PENDING_SUPERVISOR:
             notify(project.supervisor, "Research waiting for your review", project.title,
-                   kind=Notification.Kind.RESEARCH, link="/reviews")
+                   kind=Notification.Kind.RESEARCH, link=REVIEWS_LINK)
         else:
             notify(list(policy.approvers_for(req)), "Research waiting for approval", project.title,
-                   kind=Notification.Kind.RESEARCH, link="/reviews")
+                   kind=Notification.Kind.RESEARCH, link=REVIEWS_LINK)
         return self._out(project, status.HTTP_201_CREATED)
 
     @extend_schema(request=None, responses=ProjectSerializer)
@@ -266,7 +290,7 @@ class ReviewViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
         notify(req.project.owner, "Your supervisor endorsed your research", req.project.title,
                kind=Notification.Kind.RESEARCH, link=_project_link(req.project))
         notify(list(policy.approvers_for(req)), "Research waiting for approval", req.project.title,
-               kind=Notification.Kind.RESEARCH, link="/reviews")
+               kind=Notification.Kind.RESEARCH, link=REVIEWS_LINK)
         return self._out(req)
 
     @extend_schema(request=RequiredCommentSerializer, responses=PublicationRequestSerializer)

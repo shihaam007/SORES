@@ -44,7 +44,7 @@ def _next_number():
 
 
 def _link(ticket, staff=False):
-    return f"/admin/support/{ticket.pk}" if staff else f"/support/{ticket.pk}"
+    return f"/admin/support?open={ticket.pk}" if staff else f"/support?open={ticket.pk}"
 
 
 def _touch(ticket, **fields):
