@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  BellIcon,
   BookIcon,
   BookmarkIcon,
   ChatIcon,
@@ -16,15 +17,19 @@ import {
   RepoIcon,
   ShieldIcon,
   SparkIcon,
+  UniversityIcon,
   UserIcon,
 } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
+import { canManageUniversity } from "@/lib/reports-api";
 import { canReview } from "@/lib/research-api";
+import { RN_TEXT } from "@/lib/rn-text";
 import { RS_TEXT } from "@/lib/rs-text";
 
 type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode };
@@ -75,7 +80,17 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         ...rsNav,
       ],
     },
-    { id: "account", label: null, items: [{ href: "/account", label: t.appNav.profile, Icon: UserIcon }] },
+    {
+      id: "account",
+      label: null,
+      items: [
+        ...(canManageUniversity(user)
+          ? [{ href: "/university", label: RN_TEXT[locale].nav.university, Icon: UniversityIcon }]
+          : []),
+        { href: "/notifications", label: RN_TEXT[locale].nav.notifications, Icon: BellIcon },
+        { href: "/account", label: t.appNav.profile, Icon: UserIcon },
+      ],
+    },
   ];
 
   return (
@@ -226,7 +241,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="lg:hidden">
             <Logo href="/dashboard" />
           </div>
-          <div className="ms-auto">
+          <div className="ms-auto flex items-center gap-2">
+            <NotificationBell />
             <LanguageSwitcher />
           </div>
         </header>
