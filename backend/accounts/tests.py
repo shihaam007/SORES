@@ -242,3 +242,42 @@ class AdminUserActionTests(AdminBase):
         import uuid
 
         self.assertEqual(self.client.get(f"/api/v1/admin/users/{uuid.uuid4()}").status_code, 404)
+
+
+class ActivityLogTests(AdminBase):
+    def test_records_who_did_what_and_when_with_filters(self):
+        target = self.make("t@example.com", full_name="Target")
+        url = f"/api/v1/admin/users/{target.id}"
+        self.client.patch(f"{url}/role", {"role": "lecturer", "reason": "promotion"}, format="json", REMOTE_ADDR="10.1.2.3")
+        self.client.delete(url, {"reason": "duplicate account"}, format="json")
+
+        res = self.client.get("/api/v1/admin/activities")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("count", res.data)
+        deleted = self.client.get("/api/v1/admin/activities?action=user.deleted").data["results"][0]
+        self.assertEqual(deleted["actor"]["email"], "admin@example.com")  # yaa
+        self.assertEqual(deleted["target_id"], str(target.id))           # kee
+        self.assertEqual(deleted["meta"]["reason"], "duplicate account")
+        self.assertIsNotNone(deleted["created_at"])                       # goorma
+        role = self.client.get("/api/v1/admin/activities?action=user.role_changed").data["results"][0]
+        self.assertEqual((role["meta"]["from"], role["meta"]["to"], role["ip_address"]), ("student", "lecturer", "10.1.2.3"))
+
+        get = lambda qs: self.client.get(f"/api/v1/admin/activities{qs}").data["count"]
+        self.assertEqual(get("?action_prefix=user."), 2)
+        self.assertEqual(get(f"?actor={self.admin.id}"), 2)
+        self.assertEqual(get(f"?target_id={target.id}"), 2)
+        self.assertEqual(get("?search=admin@example"), 2)
+        self.assertEqual(get("?created_after=2999-01-01"), 0)
+        self.assertEqual(get("?created_before=2999-01-01"), 2)
+
+    def test_bad_forwarded_ip_is_ignored(self):
+        t = self.make("t2@example.com")
+        res = self.client.post(f"/api/v1/admin/users/{t.id}/deactivate", {}, format="json", HTTP_X_FORWARDED_FOR="not-an-ip")
+        self.assertEqual(res.status_code, 200)
+        from .models import AuditLog
+
+        self.assertEqual(AuditLog.objects.get(action="user.deactivated").ip_address, "127.0.0.1")
+
+    def test_regular_user_403(self):
+        self.login_as(self.make("s@example.com"))
+        self.assertEqual(self.client.get("/api/v1/admin/activities").status_code, 403)

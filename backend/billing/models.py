@@ -1,0 +1,125 @@
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from accounts.models import TimeStampedModel
+
+# Xadadka la ogol yahay ee `Plan.limits` (null = aan xad lahayn).
+LIMIT_KEYS = (
+    "max_forms",
+    "max_responses_per_form",
+    "ai_searches_per_month",
+    "pdf_chats",
+    "storage_gb",
+    "seats",
+)
+
+
+class Plan(TimeStampedModel):
+    class Audience(models.TextChoices):
+        INDIVIDUAL = "individual", "Individual"
+        INSTITUTION = "institution", "Institution"
+
+    class Interval(models.TextChoices):
+        MONTH = "month", "Monthly"
+        YEAR = "year", "Yearly"
+
+    name = models.CharField(max_length=80)
+    slug = models.SlugField(unique=True)
+    description = models.TextField(blank=True, default="")
+    audience = models.CharField(max_length=12, choices=Audience.choices, default=Audience.INDIVIDUAL)
+    price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)  # null = qiime gaar ah (custom)
+    currency = models.CharField(max_length=3, default="USD")
+    interval = models.CharField(max_length=5, choices=Interval.choices, default=Interval.MONTH)
+    limits = models.JSONField(default=dict, blank=True)  # eeg LIMIT_KEYS
+    features = models.JSONField(default=dict, blank=True)  # feature flags: {"ai_report": true}
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "plans"
+        ordering = ["audience", "price", "name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_free(self):
+        return self.price is not None and self.price == 0
+
+
+class Subscription(TimeStampedModel):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        SUSPENDED = "suspended", "Suspended"
+        EXPIRED = "expired", "Expired"
+        CANCELLED = "cancelled", "Cancelled"
+
+    plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name="subscriptions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="subscriptions"
+    )
+    institution = models.ForeignKey(
+        "institutions.Institution", null=True, blank=True, on_delete=models.CASCADE, related_name="subscriptions"
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE, db_index=True)
+    started_at = models.DateTimeField()
+    current_period_start = models.DateTimeField()
+    current_period_end = models.DateTimeField(null=True, blank=True)  # null = aan dhammaan (free)
+    status_reason = models.TextField(blank=True, default="")
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "subscriptions"
+        ordering = ["-created_at"]
+        constraints = [
+            # Hal milkiile (user XOR institution)
+            models.CheckConstraint(
+                condition=Q(user__isnull=False, institution__isnull=True) | Q(user__isnull=True, institution__isnull=False),
+                name="subscription_single_owner",
+            ),
+            # Hal subscription oo "hadda jira" (aan la joojin) milkiile kasta
+            models.UniqueConstraint(
+                fields=["user"], condition=~Q(status="cancelled") & Q(user__isnull=False), name="uniq_current_sub_user"
+            ),
+            models.UniqueConstraint(
+                fields=["institution"],
+                condition=~Q(status="cancelled") & Q(institution__isnull=False),
+                name="uniq_current_sub_institution",
+            ),
+        ]
+
+    @property
+    def owner(self):
+        return self.institution or self.user
+
+
+class Payment(TimeStampedModel):
+    class Provider(models.TextChoices):
+        WAAFI_EVC = "waafi_evc", "EVC Plus (Waafi)"
+        ZAAD = "zaad", "Zaad"
+        SAHAL = "sahal", "Sahal"
+        STRIPE = "stripe", "Card (Stripe)"
+        CASH = "cash", "Cash / bank transfer"
+        MANUAL = "manual", "Manual"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PAID = "paid", "Paid"
+        FAILED = "failed", "Failed"
+        REFUNDED = "refunded", "Refunded"
+
+    subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE, related_name="payments")
+    provider = models.CharField(max_length=12, choices=Provider.choices, default=Provider.MANUAL)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=3, default="USD")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reference = models.CharField(max_length=120, blank=True, default="")
+    note = models.TextField(blank=True, default="")
+    paid_at = models.DateTimeField(null=True, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        db_table = "payments"
+        ordering = ["-created_at"]

@@ -8,15 +8,17 @@ from django.db.models import Count
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django_filters import rest_framework as df
-from rest_framework import filters, status, viewsets
+from rest_framework import filters, generics, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework.views import APIView
 
 from .audit import log_action
 from .models import AuditLog, User
+from .pagination import AdminPagination
 from .permissions import IsSuperAdmin
 from .serializers import (
     AdminUserSerializer,
@@ -66,6 +68,7 @@ class AdminOverviewView(APIView):
 
     permission_classes = [IsSuperAdmin]
 
+    @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         live_users = User.objects.exclude(status=User.Status.DELETED)
         pending_institutions = count_optional("institutions", "Institution", status="pending")
@@ -93,6 +96,7 @@ class AdminStatsView(APIView):
 
     permission_classes = [IsSuperAdmin]
 
+    @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         by_role = users_by_role()
         return Response(
@@ -105,26 +109,32 @@ class AdminStatsView(APIView):
         )
 
 
-class AdminActivityListView(APIView):
-    """GET admin/activities?action=&limit= — diiwaanka falalka oo dhan."""
+class ActivityFilter(df.FilterSet):
+    action = df.CharFilter(field_name="action", lookup_expr="exact")
+    action_prefix = df.CharFilter(field_name="action", lookup_expr="startswith")  # tusaale user. | institution. | plan.
+    actor = df.UUIDFilter(field_name="actor_id")
+    target_type = df.CharFilter(field_name="target_type", lookup_expr="exact")
+    target_id = df.CharFilter(field_name="target_id", lookup_expr="exact")
+    created_after = df.DateFilter(field_name="created_at", lookup_expr="date__gte")
+    created_before = df.DateFilter(field_name="created_at", lookup_expr="date__lte")
+
+    class Meta:
+        model = AuditLog
+        fields = ["action", "action_prefix", "actor", "target_type", "target_id", "created_after", "created_before"]
+
+
+class AdminActivityListView(generics.ListAPIView):
+    """GET admin/activities — activity logs: yaa, maxaa, goorma (filter + pagination)."""
 
     permission_classes = [IsSuperAdmin]
-
-    def get(self, request):
-        qs = AuditLog.objects.select_related("actor")
-        if act := request.query_params.get("action"):
-            qs = qs.filter(action=act)
-        try:
-            limit = min(max(int(request.query_params.get("limit", 50)), 1), 200)
-        except ValueError:
-            limit = 50
-        return Response(AuditLogSerializer(qs[:limit], many=True).data)
-
-
-class UserPagination(PageNumberPagination):
-    page_size = 20
-    page_size_query_param = "page_size"
-    max_page_size = 100
+    serializer_class = AuditLogSerializer
+    pagination_class = AdminPagination
+    queryset = AuditLog.objects.select_related("actor")
+    filter_backends = [df.DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_class = ActivityFilter
+    search_fields = ["actor__full_name", "actor__email", "action", "target_id"]
+    ordering_fields = ["created_at"]
+    ordering = ["-created_at"]
 
 
 class AdminUserFilter(df.FilterSet):
@@ -152,7 +162,7 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
 
     permission_classes = [IsSuperAdmin]
     serializer_class = AdminUserSerializer
-    pagination_class = UserPagination
+    pagination_class = AdminPagination
     filter_backends = [df.DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = AdminUserFilter
     search_fields = ["email", "full_name"]
@@ -188,7 +198,7 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
         with transaction.atomic():
             target.set_status(new_status, by=request.user, reason=reason)
             log_action(
-                request.user, log_name, target,
+                request.user, log_name, target, request=request,
                 email=target.email, reason=reason, **{"from": previous, "to": new_status},
             )
         return self._respond(target)
@@ -231,7 +241,7 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
             target.is_staff = target.is_superuser = is_super
             target.save(update_fields=["role", "is_staff", "is_superuser", "updated_at"])
             log_action(
-                request.user, "user.role_changed", target,
+                request.user, "user.role_changed", target, request=request,
                 email=target.email, reason=reason, **{"from": previous, "to": new_role},
             )
         return self._respond(target)
