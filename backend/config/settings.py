@@ -156,8 +156,10 @@ MAILERS = {
 }
 
 
-# Tests: hasher degdeg ah (kaliya marka `manage.py test` la socodsiiyo).
+# Tests: hasher degdeg ah iyo SQLite (kaliya marka `manage.py test` la socodsiiyo).
+# Tests-ku marnaba ha taabteen database-ka Neon ee la wadaago (waxay abuuri lahaayeen test_neondb).
 import sys  # noqa: E402
 
 if "test" in sys.argv:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "test.sqlite3"}}

@@ -14,3 +14,4 @@ frontend/next-env.d.ts
 .env
 .env.local
 !.env.example
+backend/test.sqlite3
