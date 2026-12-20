@@ -1,0 +1,87 @@
+// Types + helpers for the admin API (/api/v1/admin/*). Matches backend/accounts/admin_views.py.
+
+import { api, type Role } from "./api";
+
+export type UserStatus = "active" | "deactivated" | "suspended" | "deleted";
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  locale: string;
+  is_active: boolean;
+  status: UserStatus;
+  status_reason: string;
+  status_changed_at: string | null;
+  status_changed_by: { id: string; full_name: string; email: string } | null;
+  date_joined: string;
+  last_login: string | null;
+}
+
+export interface Paginated<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+export interface Activity {
+  id: string;
+  actor: { id: string; full_name: string; email: string } | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  meta: { email?: string; reason?: string; from?: string; to?: string } & Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Overview {
+  totals: {
+    researchers: number;
+    universities: number;
+    research_projects: number;
+    forms: number;
+    pending_approvals: number;
+  };
+  pending_approvals: { institutions: number; quota_requests: number };
+  users_by_role: Record<Role, number>;
+  signups_last_30_days: { date: string; count: number }[];
+  recent_activities: Activity[];
+}
+
+export const PAGE_SIZE = 20;
+
+export interface UserQuery {
+  search: string;
+  role: string;
+  status: string;
+  joinedAfter: string;
+  joinedBefore: string;
+  ordering: string;
+  page: number;
+}
+
+export function fetchOverview() {
+  return api<Overview>("/admin/overview");
+}
+
+export function fetchUsers(q: UserQuery) {
+  const p = new URLSearchParams({ page: String(q.page), page_size: String(PAGE_SIZE), ordering: q.ordering });
+  if (q.search.trim()) p.set("search", q.search.trim());
+  if (q.role) p.set("role", q.role);
+  if (q.status) p.set("status", q.status);
+  if (q.joinedAfter) p.set("joined_after", q.joinedAfter);
+  if (q.joinedBefore) p.set("joined_before", q.joinedBefore);
+  return api<Paginated<AdminUser>>(`/admin/users?${p}`);
+}
+
+const json = (body: unknown) => JSON.stringify(body);
+
+export const userActions = {
+  activate: (id: string, reason = "") => api<AdminUser>(`/admin/users/${id}/activate`, { method: "POST", body: json({ reason }) }),
+  deactivate: (id: string, reason = "") => api<AdminUser>(`/admin/users/${id}/deactivate`, { method: "POST", body: json({ reason }) }),
+  suspend: (id: string, reason: string) => api<AdminUser>(`/admin/users/${id}/suspend`, { method: "POST", body: json({ reason }) }),
+  changeRole: (id: string, role: Role, reason = "") => api<AdminUser>(`/admin/users/${id}/role`, { method: "PATCH", body: json({ role, reason }) }),
+  remove: (id: string, reason: string) => api<AdminUser>(`/admin/users/${id}`, { method: "DELETE", body: json({ reason }) }),
+};

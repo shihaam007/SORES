@@ -1,0 +1,267 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AdminTabs } from "@/components/admin/AdminTabs";
+import { UserActionDialog, type UserAction } from "@/components/admin/UserActionDialog";
+import { Button, Card, ErrorNote, Input } from "@/components/ui";
+import { PAGE_SIZE, fetchUsers, type AdminUser, type UserQuery, type UserStatus } from "@/lib/admin-api";
+import { ADMIN_TEXT } from "@/lib/admin-text";
+import type { Role } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useLocale } from "@/lib/locale";
+
+const ROLES: Role[] = ["student", "lecturer", "inst_admin", "super_admin"];
+const STATUSES: UserStatus[] = ["active", "deactivated", "suspended", "deleted"];
+
+const EMPTY: UserQuery = {
+  search: "",
+  role: "",
+  status: "",
+  joinedAfter: "",
+  joinedBefore: "",
+  ordering: "-created_at",
+  page: 1,
+};
+
+const BADGE: Record<UserStatus, string> = {
+  active: "bg-green-100 text-green-800",
+  deactivated: "bg-gray-200 text-gray-700",
+  suspended: "bg-amber-100 text-amber-900",
+  deleted: "bg-red-100 text-red-800",
+};
+
+function actionsFor(status: UserStatus): UserAction[] {
+  switch (status) {
+    case "active":
+      return ["deactivate", "suspend", "role", "delete"];
+    case "deactivated":
+      return ["activate", "suspend", "role", "delete"];
+    case "suspended":
+      return ["activate", "deactivate", "role", "delete"];
+    case "deleted":
+      return ["restore"];
+  }
+}
+
+const selectClass =
+  "w-full rounded-lg border border-line bg-white px-3 py-2.5 text-[15px] outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight";
+
+export default function AdminUsersPage() {
+  const { user: me } = useAuth();
+  const { locale, t } = useLocale();
+  const a = ADMIN_TEXT[locale];
+  const u = a.users;
+
+  const [query, setQuery] = useState<UserQuery>(EMPTY);
+  const [rows, setRows] = useState<AdminUser[]>([]);
+  const [count, setCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ user: AdminUser; action: UserAction } | null>(null);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    fetchUsers(query)
+      .then((d) => {
+        setRows(d.results);
+        setCount(d.count);
+        setError(null);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : u.loadError))
+      .finally(() => setLoading(false));
+  }, [query, u.loadError]);
+
+  useEffect(() => {
+    const id = setTimeout(load, query.search ? 250 : 0); // debounce typing only
+    return () => clearTimeout(id);
+  }, [load, query.search]);
+
+  const set = (patch: Partial<UserQuery>) => setQuery((q) => ({ ...q, ...patch, page: patch.page ?? 1 }));
+  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  const filtered = JSON.stringify({ ...query, page: 1 }) !== JSON.stringify(EMPTY);
+  const fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const actionLabel: Record<UserAction, string> = {
+    activate: a.actionsMenu.activate,
+    restore: a.actionsMenu.restore,
+    deactivate: a.actionsMenu.deactivate,
+    suspend: a.actionsMenu.suspend,
+    role: a.actionsMenu.changeRole,
+    delete: a.actionsMenu.delete,
+  };
+
+  return (
+    <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
+      <h1 className="font-display text-[32px] leading-tight">{u.title}</h1>
+      <div className="mt-6">
+        <AdminTabs />
+      </div>
+
+      <Card className="p-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Input
+            label={u.search}
+            id="user-search"
+            value={query.search}
+            onChange={(e) => set({ search: e.target.value })}
+            placeholder={u.searchPlaceholder}
+          />
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-primary">{u.role}</span>
+            <select value={query.role} onChange={(e) => set({ role: e.target.value })} className={selectClass}>
+              <option value="">{u.allRoles}</option>
+              {ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {t.roles[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-primary">{u.status}</span>
+            <select value={query.status} onChange={(e) => set({ status: e.target.value })} className={selectClass}>
+              <option value="">{u.allStatuses}</option>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {a.status[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-primary">{u.sort}</span>
+            <select value={query.ordering} onChange={(e) => set({ ordering: e.target.value })} className={selectClass}>
+              <option value="-created_at">{u.sortNewest}</option>
+              <option value="created_at">{u.sortOldest}</option>
+              <option value="full_name">{u.sortName}</option>
+              <option value="-last_login">{u.sortLogin}</option>
+            </select>
+          </label>
+          <Input
+            label={u.joinedAfter}
+            id="joined-after"
+            type="date"
+            value={query.joinedAfter}
+            onChange={(e) => set({ joinedAfter: e.target.value })}
+          />
+          <Input
+            label={u.joinedBefore}
+            id="joined-before"
+            type="date"
+            value={query.joinedBefore}
+            onChange={(e) => set({ joinedBefore: e.target.value })}
+          />
+          {filtered && (
+            <div className="flex items-end">
+              <Button variant="ghost" onClick={() => setQuery(EMPTY)}>
+                {u.clear}
+              </Button>
+            </div>
+          )}
+        </div>
+      </Card>
+
+      <div className="mt-4 space-y-3" aria-live="polite">
+        <ErrorNote message={error} />
+        {notice && (
+          <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3.5 py-2.5 text-sm text-green-800">
+            {notice}
+          </p>
+        )}
+      </div>
+
+      <p className="mt-6 text-sm text-muted">{u.count(count)}</p>
+      <Card className={`mt-2 overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
+        <table className="w-full text-sm">
+          <thead className="border-b border-line text-muted">
+            <tr>
+              {[u.name, u.email, u.role, u.status, u.joined, u.lastLogin, u.actions].map((h) => (
+                <th key={h} className="px-4 py-3 text-start font-medium">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const isMe = row.id === me?.id;
+              return (
+                <tr key={row.id} className="border-b border-line-soft align-top last:border-0">
+                  <td className="px-4 py-3 font-medium">
+                    {row.full_name}
+                    {isMe && <span className="ms-2 rounded bg-highlight/60 px-1.5 py-0.5 text-xs font-normal">{u.you}</span>}
+                  </td>
+                  <td className="px-4 py-3" dir="ltr">
+                    {row.email}
+                  </td>
+                  <td className="px-4 py-3">{t.roles[row.role]}</td>
+                  <td className="px-4 py-3">
+                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${BADGE[row.status]}`}>
+                      {a.status[row.status]}
+                    </span>
+                    {row.status_reason && row.status !== "active" && (
+                      <p className="mt-1 max-w-[16rem] text-xs text-muted">{row.status_reason}</p>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted">{fmt.format(new Date(row.date_joined))}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted">
+                    {row.last_login ? fmt.format(new Date(row.last_login)) : u.never}
+                  </td>
+                  <td className="px-4 py-3">
+                    {!isMe && (
+                      <select
+                        aria-label={`${u.actions}: ${row.full_name}`}
+                        value=""
+                        onChange={(e) => e.target.value && setDialog({ user: row, action: e.target.value as UserAction })}
+                        className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
+                      >
+                        <option value="">{u.chooseAction}</option>
+                        {actionsFor(row.status).map((act) => (
+                          <option key={act} value={act}>
+                            {actionLabel[act]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {!loading && rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-muted">
+                  {u.noUsers}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Card>
+
+      {pages > 1 && (
+        <div className="mt-4 flex items-center justify-between">
+          <Button variant="outline" disabled={query.page <= 1} onClick={() => set({ page: query.page - 1 })}>
+            {u.prev}
+          </Button>
+          <span className="text-sm text-muted">{u.page(query.page, pages)}</span>
+          <Button variant="outline" disabled={query.page >= pages} onClick={() => set({ page: query.page + 1 })}>
+            {u.next}
+          </Button>
+        </div>
+      )}
+
+      {dialog && (
+        <UserActionDialog
+          user={dialog.user}
+          action={dialog.action}
+          onClose={() => setDialog(null)}
+          onDone={(_updated, message) => {
+            setDialog(null);
+            setNotice(message);
+            load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
