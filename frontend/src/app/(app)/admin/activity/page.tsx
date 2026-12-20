@@ -159,7 +159,7 @@ export default function AdminActivityPage() {
           <thead className="border-b border-line text-muted">
             <tr>
               {[l.when, l.who, l.what, l.target, l.ip, l.details].map((h) => (
-                <th key={h} className="px-4 py-3 text-start font-medium">
+                <th key={h} className="whitespace-nowrap px-4 py-3 text-start font-medium">
                   {h}
                 </th>
               ))}
@@ -223,6 +223,7 @@ export default function AdminActivityPage() {
                       {hasMeta && (
                         <Button
                           variant="ghost"
+                          className="whitespace-nowrap"
                           aria-expanded={expanded}
                           aria-controls={`meta-${row.id}`}
                           onClick={() => setOpen(expanded ? null : row.id)}
