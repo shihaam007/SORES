@@ -3,15 +3,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ADMIN_TEXT } from "@/lib/admin-text";
+import { ORG_TEXT } from "@/lib/admin-org-text";
 import { useLocale } from "@/lib/locale";
 
 export function AdminTabs() {
   const pathname = usePathname();
   const { locale } = useLocale();
   const a = ADMIN_TEXT[locale].tabs;
+  const org = ORG_TEXT[locale].tabs;
   const tabs = [
     { href: "/admin", label: a.overview },
     { href: "/admin/users", label: a.users },
+    { href: "/admin/institutions", label: org.institutions },
+    { href: "/admin/subscriptions", label: org.billing },
   ];
   return (
     <nav className="mb-8 flex gap-1 border-b border-line" aria-label="Admin">
