@@ -1,0 +1,65 @@
+from accounts.testing import RBACBase
+
+from .models import Notification
+from .services import notify
+
+
+class BroadcastTests(RBACBase):
+    def test_super_admin_broadcasts_to_role_and_everyone(self):
+        self.as_(self.root)
+        res = self.post("admin/notifications/broadcasts", {"title": "Hi", "body": "Lecturers", "audience": "role", "role": "lecturer"})
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data["recipients_count"], 2)
+        res = self.post("admin/notifications/broadcasts", {"title": "All", "body": "Everyone", "audience": "all"})
+        self.assertEqual(res.data["recipients_count"], 8)
+
+    def test_institution_admin_only_reaches_own_university(self):
+        a, b = self.uni["a"], self.uni["b"]
+        self.as_(a["admin"])
+        url = "institution/notifications/broadcasts"
+        self.assertEqual(self.post(url, {"title": "x", "body": "y", "audience": "all"}).status_code, 400)
+        self.assertEqual(self.post(url, {"title": "x", "body": "y", "audience": "institution",
+                                         "institution": str(b["inst"].pk)}).status_code, 400)
+        self.assertEqual(self.post(url, {"title": "x", "body": "y", "audience": "users",
+                                         "user_ids": [str(b["student"].pk)]}).status_code, 400)
+        res = self.post(url, {"title": "Exam", "body": "Tomorrow", "audience": "institution", "role": "student"})
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data["recipients_count"], 1)
+        self.assertFalse(Notification.objects.filter(recipient=b["student"]).exists())
+        # Super Admin endpoint-ka: 403.
+        self.assertEqual(self.post("admin/notifications/broadcasts", {"title": "x", "body": "y", "audience": "all"}).status_code, 403)
+        # Liiska: kaliya kuwa jaamacaddiisa.
+        self.as_(self.root)
+        self.post("admin/notifications/broadcasts", {"title": "B", "body": "b", "audience": "institution", "institution": str(b["inst"].pk)})
+        self.as_(a["admin"])
+        self.assertEqual([x["title"] for x in self.get(url).data["results"]], ["Exam"])
+
+    def test_external_links_are_rejected(self):
+        self.as_(self.root)
+        for link in ("https://evil.example", "//evil.example", "javascript:alert(1)"):
+            res = self.post("admin/notifications/broadcasts", {"title": "x", "body": "y", "audience": "all", "link": link})
+            self.assertEqual(res.status_code, 400, link)
+
+    def test_retract_removes_from_inboxes(self):
+        self.as_(self.root)
+        b = self.post("admin/notifications/broadcasts", {"title": "Oops", "body": "y", "audience": "all"}).data
+        self.post(f"admin/notifications/broadcasts/{b['id']}/retract")
+        self.assertEqual(Notification.objects.count(), 0)
+        self.assertEqual(self.post(f"admin/notifications/broadcasts/{b['id']}/retract").status_code, 400)
+
+
+class InboxTests(RBACBase):
+    def test_inbox_is_private(self):
+        s, other = self.uni["a"]["student"], self.uni["b"]["student"]
+        notify(s, "Mine")
+        notify(other, "Theirs")
+        theirs = Notification.objects.get(recipient=other)
+        self.as_(s)
+        self.assertEqual([n["title"] for n in self.get("notifications").data["results"]], ["Mine"])
+        self.assertEqual(self.get("notifications/unread-count").data["unread"], 1)
+        self.assertEqual(self.post(f"notifications/{theirs.pk}/read").status_code, 404)
+        self.assertEqual(self.delete(f"notifications/{theirs.pk}").status_code, 404)
+        self.post("notifications/read-all")
+        self.assertEqual(self.get("notifications", unread="true").data["count"], 0)
+        theirs.refresh_from_db()
+        self.assertIsNone(theirs.read_at)

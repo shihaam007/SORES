@@ -1,4 +1,4 @@
-"""Role-based permissions (RBAC) — eeg PDF-ka qaybta 02, Matrix-ka ogolaanshaha."""
+"""Role-based permissions (RBAC) — eeg PDF-ka qaybta 02. Matrix-ka buuxa: accounts/rbac.py."""
 
 from rest_framework.permissions import BasePermission
 
@@ -10,7 +10,7 @@ class HasRole(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(user and user.is_authenticated and user.role in self.allowed_roles)
+        return bool(user and user.is_authenticated and user.is_active and user.role in self.allowed_roles)
 
 
 class IsLecturerOrAbove(HasRole):

@@ -1,181 +1,121 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Card, ErrorNote, Input } from "@/components/ui";
-import { api, type Role } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { AdminTabs } from "@/components/admin/AdminTabs";
+import { Card, ErrorNote } from "@/components/ui";
+import { fetchOverview, type Activity, type Overview } from "@/lib/admin-api";
+import { ADMIN_TEXT, type AdminText } from "@/lib/admin-text";
+import type { Role } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
 
-interface Stats {
-  users_total: number;
-  users_active: number;
-  users_by_role: Record<Role, number>;
-  signups_last_30_days: { date: string; count: number }[];
+function describe(act: Activity, a: AdminText, roleLabel: (r: Role) => string): string {
+  const actor = act.actor?.full_name ?? a.overview.system;
+  const target = act.meta.email ?? "—";
+  const f = a.activity;
+  switch (act.action) {
+    case "user.registered":
+      return f["user.registered"](actor);
+    case "user.activated":
+      return f["user.activated"](actor, target);
+    case "user.deactivated":
+      return f["user.deactivated"](actor, target);
+    case "user.suspended":
+      return f["user.suspended"](actor, target);
+    case "user.deleted":
+      return f["user.deleted"](actor, target);
+    case "user.role_changed":
+      return f["user.role_changed"](actor, target, roleLabel(act.meta.to as Role));
+    default:
+      return f.fallback(actor, act.action);
+  }
 }
-
-interface AdminUser {
-  id: string;
-  email: string;
-  full_name: string;
-  role: Role;
-  is_active: boolean;
-  date_joined: string;
-  last_login: string | null;
-}
-
-interface Page<T> {
-  results: T[];
-  count?: number;
-}
-
-const ROLES: Role[] = ["student", "lecturer", "inst_admin", "super_admin"];
 
 export default function AdminOverviewPage() {
-  const { user } = useAuth();
-  const { t } = useLocale();
-  const a = t.admin;
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [search, setSearch] = useState("");
-  const [role, setRole] = useState<Role | "">("");
+  const { locale, t } = useLocale();
+  const a = ADMIN_TEXT[locale];
+  const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<Stats>("/admin/stats")
-      .then(setStats)
+    fetchOverview()
+      .then(setData)
       .catch((e) => setError(e instanceof Error ? e.message : t.common.error));
   }, [t.common.error]);
 
-  const loadUsers = useCallback(() => {
-    const params = new URLSearchParams();
-    if (search.trim()) params.set("search", search.trim());
-    if (role) params.set("role", role);
-    api<Page<AdminUser> | AdminUser[]>(`/admin/users?${params}`)
-      .then((d) => setUsers(Array.isArray(d) ? d : d.results))
-      .catch((e) => setError(e instanceof Error ? e.message : t.common.error));
-  }, [search, role, t.common.error]);
-
-  useEffect(() => {
-    const id = setTimeout(loadUsers, 250); // debounce typing
-    return () => clearTimeout(id);
-  }, [loadUsers]);
-
-  const max = Math.max(1, ...(stats?.signups_last_30_days.map((d) => d.count) ?? [1]));
-  const cards = stats
+  const o = a.overview;
+  const totals = data?.totals;
+  const cards = totals
     ? [
-        { label: a.totalUsers, value: stats.users_total },
-        { label: a.activeUsers, value: stats.users_active },
-        { label: a.students, value: stats.users_by_role.student },
-        { label: a.lecturers, value: stats.users_by_role.lecturer },
-        { label: a.institutions, value: stats.users_by_role.inst_admin },
-        { label: a.superAdmins, value: stats.users_by_role.super_admin },
+        { label: o.researchers, value: totals.researchers },
+        { label: o.universities, value: totals.universities },
+        { label: o.projects, value: totals.research_projects },
+        { label: o.forms, value: totals.forms },
+        {
+          label: o.pending,
+          value: totals.pending_approvals,
+          note: o.pendingDetail(data.pending_approvals.institutions, data.pending_approvals.quota_requests),
+          highlight: totals.pending_approvals > 0,
+        },
       ]
     : [];
+  const max = Math.max(1, ...(data?.signups_last_30_days.map((d) => d.count) ?? [1]));
+  const fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-display text-[32px] leading-tight">{a.title}</h1>
-      <p className="mt-1 text-sm text-muted">{user?.full_name}</p>
-      <div className="mt-4">
-        <ErrorNote message={error} />
+      <h1 className="font-display text-[32px] leading-tight">{o.title}</h1>
+      <div className="mt-6">
+        <AdminTabs />
       </div>
+      <ErrorNote message={error} />
 
-      <section className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3">
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         {cards.map((c) => (
-          <Card key={c.label} className="border-t-[3px] border-t-accent p-5">
+          <Card key={c.label} className={`border-t-[3px] p-5 ${c.highlight ? "border-t-red-600" : "border-t-accent"}`}>
             <p className="text-sm text-muted">{c.label}</p>
             <p className="mt-2 font-display text-3xl font-extrabold">{c.value}</p>
+            {c.note && <p className="mt-1 text-xs text-muted">{c.note}</p>}
           </Card>
         ))}
       </section>
 
-      <Card className="mt-6 p-5">
-        <h2 className="text-sm font-medium">{a.signups}</h2>
-        <div className="mt-4 flex h-32 items-end gap-1" role="img" aria-label={a.signupsChart}>
-          {stats?.signups_last_30_days.map((d) => (
-            <div
-              key={d.date}
-              title={`${d.date}: ${d.count}`}
-              className="flex-1 rounded-t bg-accent transition-colors hover:bg-accent-strong"
-              style={{ height: `${Math.max(d.count ? 8 : 2, (d.count / max) * 100)}%` }}
-            />
-          ))}
-        </div>
-      </Card>
-
-      <section className="mt-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="font-display text-2xl">{a.users}</h2>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="w-64">
-              <Input
-                label={a.search}
-                id="user-search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={a.searchPlaceholder}
+      <div className="mt-6 grid gap-6 lg:grid-cols-5">
+        <Card className="p-5 lg:col-span-2">
+          <h2 className="text-sm font-medium">{o.signups}</h2>
+          <div className="mt-4 flex h-36 items-end gap-1" role="img" aria-label={o.signupsChart}>
+            {data?.signups_last_30_days.map((d) => (
+              <div
+                key={d.date}
+                title={`${d.date}: ${d.count}`}
+                className="flex-1 rounded-t bg-accent transition-colors hover:bg-accent-strong"
+                style={{ height: `${Math.max(d.count ? 8 : 2, (d.count / max) * 100)}%` }}
               />
-            </div>
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-medium text-primary">{a.role}</span>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as Role | "")}
-                className="rounded-lg border border-line bg-white px-3 py-2.5 text-[15px] outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
-              >
-                <option value="">{a.allRoles}</option>
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {t.roles[r]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            ))}
           </div>
-        </div>
-
-        <Card className="mt-4 overflow-x-auto">
-          <table className="w-full text-start text-sm">
-            <thead className="border-b border-line text-muted">
-              <tr>
-                <th className="px-4 py-3 text-start font-medium">{a.name}</th>
-                <th className="px-4 py-3 text-start font-medium">{a.email}</th>
-                <th className="px-4 py-3 text-start font-medium">{a.role}</th>
-                <th className="px-4 py-3 text-start font-medium">{a.status}</th>
-                <th className="px-4 py-3 text-start font-medium">{a.joined}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-b border-line-soft last:border-0">
-                  <td className="px-4 py-3 font-medium">{u.full_name}</td>
-                  <td className="px-4 py-3" dir="ltr">
-                    {u.email}
-                  </td>
-                  <td className="px-4 py-3">{t.roles[u.role]}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        u.is_active ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
-                      }`}
-                    >
-                      {u.is_active ? a.active : a.disabled}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-muted">{u.date_joined.slice(0, 10)}</td>
-                </tr>
-              ))}
-              {users.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted">
-                    {a.noUsers}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+          <Link href="/admin/users" className="mt-5 inline-block text-sm font-medium text-primary underline-offset-2 hover:underline">
+            {o.viewUsers}
+          </Link>
         </Card>
-      </section>
+
+        <Card className="p-5 lg:col-span-3">
+          <h2 className="text-sm font-medium">{o.recent}</h2>
+          {data && data.recent_activities.length === 0 && <p className="mt-4 text-sm text-muted">{o.noActivity}</p>}
+          <ul className="mt-3 divide-y divide-line-soft">
+            {data?.recent_activities.map((act) => (
+              <li key={act.id} className="py-3">
+                <p className="text-sm">{describe(act, a, (r) => t.roles[r])}</p>
+                {act.meta.reason && (
+                  <p className="mt-0.5 text-xs text-muted">
+                    {a.activity.reason}: {act.meta.reason}
+                  </p>
+                )}
+                <p className="mt-0.5 text-xs text-muted">{fmt.format(new Date(act.created_at))}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
     </div>
   );
 }

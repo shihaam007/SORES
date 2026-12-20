@@ -1,0 +1,86 @@
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from accounts.models import TimeStampedModel
+
+
+class ResearchProject(TimeStampedModel):
+    """Mashruuc cilmi-baaris. Gaar ahaan (private) ilaa codsi daabacaad la ansixiyo."""
+
+    class Visibility(models.TextChoices):
+        PRIVATE = "private", "Private"
+        PUBLISHED = "published", "Published"
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="research_projects")
+    # Jaamacadda qofka markii la abuuray (server-ka ayaa dejiya, user-ku ma dooran karo).
+    institution = models.ForeignKey(
+        "institutions.Institution", null=True, blank=True, on_delete=models.SET_NULL, related_name="research_projects"
+    )
+    supervisor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="supervised_projects"
+    )
+    title = models.CharField(max_length=300)
+    abstract = models.TextField(max_length=5000, blank=True, default="")
+    field = models.CharField(max_length=120, blank=True, default="")  # tusaale Public Health
+    keywords = models.JSONField(default=list, blank=True)
+    visibility = models.CharField(max_length=10, choices=Visibility.choices, default=Visibility.PRIVATE, db_index=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "research_projects"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+OPEN_STATUSES = ("pending_supervisor", "pending_approval")
+
+
+class PublicationRequest(TimeStampedModel):
+    """
+    Codsi daabacaad:
+      pending_supervisor --(kormeeruhu taageero)--> pending_approval --(approve)--> approved
+              |                                          |--(reject)--> rejected
+              +--(request-changes)--> changes_requested <-+
+      milkiiluhu wuu ka noqon karaa (withdrawn) inta uu furan yahay.
+    """
+
+    class Status(models.TextChoices):
+        PENDING_SUPERVISOR = "pending_supervisor", "Waiting for supervisor"
+        PENDING_APPROVAL = "pending_approval", "Waiting for approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        CHANGES_REQUESTED = "changes_requested", "Changes requested"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    project = models.ForeignKey(ResearchProject, on_delete=models.CASCADE, related_name="publication_requests")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    # Nuqul jaamacadda markii la codsaday: cidda ansixin karta (scope) way go'an tahay.
+    institution = models.ForeignKey(
+        "institutions.Institution", null=True, blank=True, on_delete=models.SET_NULL, related_name="publication_requests"
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, db_index=True)
+    note = models.TextField(max_length=2000, blank=True, default="")
+
+    supervisor_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    supervisor_at = models.DateTimeField(null=True, blank=True)
+    supervisor_comment = models.TextField(max_length=2000, blank=True, default="")
+
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_comment = models.TextField(max_length=2000, blank=True, default="")
+
+    class Meta:
+        db_table = "publication_requests"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project"], condition=Q(status__in=OPEN_STATUSES), name="uniq_open_publication_request"
+            )
+        ]
+
+    @property
+    def is_open(self):
+        return self.status in OPEN_STATUSES

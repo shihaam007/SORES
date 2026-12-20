@@ -53,6 +53,15 @@ export const FileIcon = (p: P) => (
 export const QuoteIcon = (p: P) => (
   <Icon {...p}><path d="M9.5 7.5H6.5v4h3v3.5a2 2 0 0 1-2 2M17.5 7.5h-3v4h3v3.5a2 2 0 0 1-2 2" /></Icon>
 );
+export const BookIcon = (p: P) => (
+  <Icon {...p}><path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H18v14H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H18M9 8h5" /></Icon>
+);
+export const CheckListIcon = (p: P) => (
+  <Icon {...p}><path d="m4.5 7 1.5 1.5L9 5.5M4.5 15l1.5 1.5L9 13.5M12 7h7.5M12 15h7.5" /></Icon>
+);
+export const ChatIcon = (p: P) => (
+  <Icon {...p}><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7.5L7 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z" /></Icon>
+);
 export const HomeIcon = (p: P) => (
   <Icon {...p}><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-5h-6v5H5.5A1.5 1.5 0 0 1 4 19z" /></Icon>
 );
@@ -61,9 +70,6 @@ export const RepoIcon = (p: P) => (
     <ellipse cx="12" cy="6" rx="7" ry="2.5" />
     <path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" />
   </Icon>
-);
-export const ChatIcon = (p: P) => (
-  <Icon {...p}><path d="M5.5 5h13A1.5 1.5 0 0 1 20 6.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17h0A1.5 1.5 0 0 1 4 15.5v-9A1.5 1.5 0 0 1 5.5 5z" /></Icon>
 );
 export const UserIcon = (p: P) => (
   <Icon {...p}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /></Icon>

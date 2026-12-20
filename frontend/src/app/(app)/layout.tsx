@@ -4,8 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  BookIcon,
   BookmarkIcon,
   ChatIcon,
+  CheckListIcon,
   FolderIcon,
   HomeIcon,
   LogoutIcon,
@@ -13,6 +15,7 @@ import {
   PlusIcon,
   RepoIcon,
   ShieldIcon,
+  SparkIcon,
   UserIcon,
 } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -21,29 +24,10 @@ import { buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
+import { canReview } from "@/lib/research-api";
+import { RS_TEXT } from "@/lib/rs-text";
 
-type NavKey = "dashboard" | "repositories" | "chat" | "projects" | "saved" | "profile";
-type NavItem = { href: string; key: NavKey; Icon: (p: { className?: string }) => React.ReactNode };
-
-const NAV_GROUPS: { label: "workspace" | "research"; items: NavItem[] }[] = [
-  {
-    label: "workspace",
-    items: [
-      { href: "/dashboard", key: "dashboard", Icon: HomeIcon },
-      { href: "/repositories", key: "repositories", Icon: RepoIcon },
-      { href: "/chat", key: "chat", Icon: ChatIcon },
-    ],
-  },
-  {
-    label: "research",
-    items: [
-      { href: "/projects", key: "projects", Icon: FolderIcon },
-      { href: "/saved", key: "saved", Icon: BookmarkIcon },
-    ],
-  },
-];
-
-const ACCOUNT_ITEM: NavItem = { href: "/settings", key: "profile", Icon: UserIcon };
+type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode };
 
 const linkClass = (active: boolean) =>
   `relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
@@ -57,11 +41,42 @@ function initials(name: string) {
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
 }
 
+// Research + support links (labels from RS_TEXT). "Reviews" only for supervisors / university admins.
+const RS_NAV = [
+  { href: "/research", key: "research", Icon: BookIcon },
+  { href: "/reviews", key: "reviews", Icon: CheckListIcon },
+  { href: "/support", key: "support", Icon: ChatIcon },
+] as const;
+
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
+  const rsNav = RS_NAV.filter(
+    (item) => item.key !== "reviews" || (canReview(user?.permissions) && user?.role !== "super_admin"),
+  ).map((item) => ({ ...item, label: RS_TEXT[locale].nav[item.key] }));
+  const groups: { id: string; label: string | null; items: NavLink[] }[] = [
+    {
+      id: "workspace",
+      label: t.appNav.workspace,
+      items: [
+        { href: "/dashboard", label: t.appNav.dashboard, Icon: HomeIcon },
+        { href: "/repositories", label: t.appNav.repositories, Icon: RepoIcon },
+        { href: "/chat", label: t.appNav.chat, Icon: SparkIcon },
+      ],
+    },
+    {
+      id: "research",
+      label: t.appNav.research,
+      items: [
+        { href: "/projects", label: t.appNav.projects, Icon: FolderIcon },
+        { href: "/saved", label: t.appNav.saved, Icon: BookmarkIcon },
+        ...rsNav,
+      ],
+    },
+    { id: "account", label: null, items: [{ href: "/settings", label: t.appNav.profile, Icon: UserIcon }] },
+  ];
 
   return (
     <div className="flex h-full flex-col">
@@ -93,15 +108,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             {t.appNav.admin}
           </Link>
         )}
-        {[...NAV_GROUPS, { label: "account" as const, items: [ACCOUNT_ITEM] }].map((group) => (
-          <div key={group.label}>
-            {group.label !== "account" && (
+        {groups.map((group) => (
+          <div key={group.id}>
+            {group.label && (
               <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/35 rtl:tracking-normal">
-                {t.appNav[group.label]}
+                {group.label}
               </p>
             )}
             <div className="space-y-0.5">
-              {group.items.map(({ href, key, Icon }) => {
+              {group.items.map(({ href, label, Icon }) => {
                 const active = pathname === href || pathname.startsWith(`${href}/`);
                 return (
                   <Link
@@ -112,7 +127,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                     className={linkClass(active)}
                   >
                     <Icon className="size-[18px]" />
-                    {t.appNav[key]}
+                    {label}
                   </Link>
                 );
               })}

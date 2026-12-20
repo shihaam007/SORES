@@ -87,3 +87,32 @@ Gelitaanka: kaliya `role = super_admin` (permission `IsSuperAdmin` waa jiraa ee 
 
 ## Hab-socodka
 Shihaam ayaa marka hore daabacaya **A2, A3, A4** (contract-ka Swagger) → Asma iyo Abdullahi waxay bilaabi karaan B/C isla markii endpoints-ku diyaar yihiin. Ilaa markaas, isticmaal xog tijaabo ah (mock).
+
+---
+
+# RBAC + Modules-ka Admin (backend: waa la dhammeeyay — UI-ga ayaa haray)
+
+**Doorarka:** `super_admin` · `inst_admin` · `lecturer` · `student` · `researcher` (Independent Researcher — is-diiwaangelinta `account_type`).
+Matrix-ka ogolaanshaha waa hal meel: `backend/accounts/rbac.py`. `GET me` wuxuu soo celiyaa `permissions` + `institution`
+(frontend-ku UI ha ku qariyo; backend-ka ayaa had iyo jeer go'aamiya). Institution Admin jaamacaddiisa waxaa laga helaa
+xubinnimadiisa — marnaba URL/body — jaamacad kale = 404.
+
+| Module | Endpoints (`/api/v1/`) | Cidda |
+|---|---|---|
+| Research Approval | `research/projects` (+ `submit`, `withdraw`, `unpublish`, `?scope=`) · `research/reviews` (+ `endorse`, `request-changes`, `approve`, `reject`, `?scope=to_review`) | dhammaan (xeerarka: `research/policy.py`) |
+| Reports | `admin/reports/usage`, `admin/reports/institutions` · `institution/reports/usage` (`?from&to`) | Super Admin · Institution Admin |
+| Support | `support/tickets` (+ `reply`, `close`) · `admin/support/tickets` (+ `reply` {internal}, `assign`, PATCH) · `admin/support/summary` | dhammaan · Super Admin |
+| System Settings | `admin/settings` (GET/PATCH) · `public/settings` | Super Admin · dadweyne |
+| Notifications | `notifications` (+ `read`, `read-all`, `unread-count`) · `admin/notifications/broadcasts` · `institution/notifications/broadcasts` (+ `retract`) | dhammaan · Super Admin · Institution Admin |
+| Security | `auth/logout` · `me/sessions` (+ `revoke-others`) · `admin/security/summary`, `login-attempts`, `sessions` (+ `revoke`), `unlock` · `admin/users/{id}/revoke-sessions` | dhammaan · Super Admin |
+| Jaamacadda (Inst. Admin) | `institution` (GET/PATCH xiriirka) · `institution/members` (GET/POST/PATCH role/DELETE) | Institution Admin |
+
+**Amniga login-ka:** isku-day kasta waa la diiwaangeliyaa; 5 guuldarro / 15 daqiiqo -> 429 (System Settings ayaa beddela);
+token kasta wuxuu sitaa `sid` — session la xiro (logout, admin, akoon la hakiyay) isla markiiba 401.
+**Maintenance mode** (`admin/settings`): qof kasta 503 marka laga reebo Super Admin.
+
+## UI-ga haray
+- [ ] Bogagga Super Admin: Research Approval, Reports, Support, Settings, Notifications, Security
+- [ ] Bogagga Institution Admin: xubnaha, warbixinta, ogeysiisyada, ansixinta cilmi-baarista
+- [ ] Qofka caadiga ah: mashruucyadayda (`/projects`), kormeerka (`/reviews`), support, sanduuqa ogeysiisyada, sessions-kayga
+- [ ] Is-diiwaangelinta: dooro Arday / Cilmi-baare madax-bannaan (`account_type`)
