@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 // Basic UI building blocks (SORES design system).
 
 type Variant = "primary" | "dark" | "secondary" | "outline" | "ghost";
@@ -43,7 +47,7 @@ export function Input({
       <span className="mb-1.5 block text-sm font-medium text-primary">{label}</span>
       <input
         id={id}
-        className={`w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-[15px] text-primary outline-none transition duration-150 placeholder:text-muted/70 focus:border-primary-hover focus:ring-2 focus:ring-highlight ${className}`}
+        className={`w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-[15px] text-primary outline-none transition duration-150 placeholder:text-muted/70 focus:border-primary-hover focus:ring-2 focus:ring-highlight aria-[invalid=true]:border-red-400 ${className}`}
         {...props}
       />
     </label>
@@ -61,4 +65,49 @@ export function ErrorNote({ message }: { message: string | null }) {
 
 export function Card({ className = "", ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={`rounded-xl border border-line bg-white shadow-soft ${className}`} {...props} />;
+}
+
+/** Password field with a show/hide toggle. */
+export function PasswordInput({
+  label,
+  id,
+  showLabel,
+  hideLabel,
+  ...props
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> & {
+  label: string;
+  id: string;
+  showLabel: string;
+  hideLabel: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-primary">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          className="w-full rounded-lg border border-line bg-white py-2.5 ps-3.5 pe-11 text-[15px] text-primary outline-none transition duration-150 placeholder:text-muted/70 focus:border-primary-hover focus:ring-2 focus:ring-highlight aria-[invalid=true]:border-red-400"
+          {...props}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? hideLabel : showLabel}
+          aria-pressed={visible}
+          aria-controls={id}
+          className="absolute inset-y-0 end-0 grid w-11 place-items-center rounded-e-lg text-muted transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+            <circle cx="12" cy="12" r="3" />
+            {visible && <path d="M4 4l16 16" />}
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
 }

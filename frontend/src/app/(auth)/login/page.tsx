@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
-import { Button, ErrorNote, Input } from "@/components/ui";
+import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
@@ -15,10 +15,11 @@ export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace(user.role === "super_admin" ? "/admin" : "/dashboard");
-  }, [user, router]);
+    if (user && !success) router.replace(user.role === "super_admin" ? "/admin" : "/dashboard");
+  }, [user, success, router]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -26,9 +27,11 @@ export default function LoginPage() {
     setError(null);
     setPending(true);
     try {
-      const me = await login(String(form.get("email")), String(form.get("password")));
-      router.replace(me.role === "super_admin" ? "/admin" : "/dashboard");
+      setSuccess(true);
+      const me = await login(String(form.get("email")).trim(), String(form.get("password")));
+      setTimeout(() => router.replace(me.role === "super_admin" ? "/admin" : "/dashboard"), 600);
     } catch (err) {
+      setSuccess(false);
       setError(
         err instanceof ApiError && err.status === 401
           ? t.auth.invalid
@@ -53,17 +56,23 @@ export default function LoginPage() {
 
       <form onSubmit={onSubmit} className="space-y-4">
         <Input label={t.auth.email} id="email" name="email" type="email" autoComplete="email" dir="ltr" required />
-        <Input
+        <PasswordInput
           label={t.auth.password}
+          showLabel={t.auth.showPassword}
+          hideLabel={t.auth.hidePassword}
           id="password"
           name="password"
-          type="password"
           autoComplete="current-password"
           dir="ltr"
           required
         />
         <ErrorNote message={error} />
-        <Button type="submit" disabled={pending} className="w-full">
+        {success && !error && !pending && (
+          <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+            {t.auth.signInSuccess}
+          </p>
+        )}
+        <Button type="submit" size="lg" disabled={pending || (success && !error)} className="w-full">
           {pending ? t.auth.signInPending : t.auth.signInSubmit}
         </Button>
       </form>

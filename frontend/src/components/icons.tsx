@@ -53,3 +53,23 @@ export const FileIcon = (p: P) => (
 export const QuoteIcon = (p: P) => (
   <Icon {...p}><path d="M9.5 7.5H6.5v4h3v3.5a2 2 0 0 1-2 2M17.5 7.5h-3v4h3v3.5a2 2 0 0 1-2 2" /></Icon>
 );
+export const HomeIcon = (p: P) => (
+  <Icon {...p}><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-5h-6v5H5.5A1.5 1.5 0 0 1 4 19z" /></Icon>
+);
+export const RepoIcon = (p: P) => (
+  <Icon {...p}>
+    <ellipse cx="12" cy="6" rx="7" ry="2.5" />
+    <path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" />
+  </Icon>
+);
+export const ChatIcon = (p: P) => (
+  <Icon {...p}><path d="M5.5 5h13A1.5 1.5 0 0 1 20 6.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17h0A1.5 1.5 0 0 1 4 15.5v-9A1.5 1.5 0 0 1 5.5 5z" /></Icon>
+);
+export const UserIcon = (p: P) => (
+  <Icon {...p}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /></Icon>
+);
+export const SendIcon = (p: P) => <Icon {...p}><path d="M4.5 12 20 4.5 15.5 20l-3-6.5zM12.5 13.5 20 4.5" /></Icon>;
+export const SparkIcon = (p: P) => (
+  <Icon {...p}><path d="M12 3.5 13.8 10.2 20.5 12l-6.7 1.8L12 20.5l-1.8-6.7L3.5 12l6.7-1.8z" /></Icon>
+);
+export const ArrowRightIcon = (p: P) => <Icon {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Icon>;

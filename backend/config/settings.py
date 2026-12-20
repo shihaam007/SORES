@@ -41,6 +41,8 @@ INSTALLED_APPS = [
     "drf_spectacular",
     # SORES apps
     "accounts",
+    "repositories",
+    "assistant",
 ]
 
 MIDDLEWARE = [

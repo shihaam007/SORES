@@ -1,5 +1,6 @@
-import { ComingSoon } from "@/components/ComingSoon";
+import { redirect } from "next/navigation";
 
+// The old roadmap placeholder now lives at /repositories.
 export default function Page() {
-  return <ComingSoon page="repository" phase={4} />;
+  redirect("/repositories");
 }

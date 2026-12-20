@@ -1,0 +1,54 @@
+// AI chat: history is kept in localStorage per user; replies come from /api/v1/chat.
+
+import { api, ApiError } from "./api";
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export type ChatErrorCode = "not_configured" | "busy" | "refused" | "failed";
+
+export class ChatError extends Error {
+  constructor(public code: ChatErrorCode) {
+    super(code);
+  }
+}
+
+const key = (userId: string) => `sores.chat.${userId}`;
+
+export function loadHistory(userId: string): ChatMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(key(userId)) ?? "[]");
+    return Array.isArray(raw)
+      ? raw.filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHistory(userId: string, messages: ChatMessage[]) {
+  localStorage.setItem(key(userId), JSON.stringify(messages.slice(-100)));
+}
+
+export function clearHistory(userId: string) {
+  localStorage.removeItem(key(userId));
+}
+
+/** Pending question handed from the dashboard quick-ask box to the chat page. */
+export const PENDING_QUESTION = "sores.chat.pending";
+
+export async function sendChat(messages: ChatMessage[]) {
+  try {
+    return await api<ChatMessage & { truncated: boolean }>("/chat", {
+      method: "POST",
+      body: JSON.stringify({ messages: messages.slice(-40) }),
+    });
+  } catch (err) {
+    const code = err instanceof ApiError ? (err.data as { code?: string } | null)?.code : undefined;
+    const known: ChatErrorCode[] = ["not_configured", "busy", "refused"];
+    throw new ChatError(known.includes(code as ChatErrorCode) ? (code as ChatErrorCode) : "failed");
+  }
+}

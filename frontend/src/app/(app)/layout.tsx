@@ -1,9 +1,20 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BookmarkIcon, FolderIcon, LogoutIcon, MenuIcon, PlusIcon, SettingsIcon, ShieldIcon } from "@/components/icons";
+import {
+  BookmarkIcon,
+  ChatIcon,
+  FolderIcon,
+  HomeIcon,
+  LogoutIcon,
+  MenuIcon,
+  PlusIcon,
+  RepoIcon,
+  ShieldIcon,
+  UserIcon,
+} from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
@@ -11,11 +22,40 @@ import { useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
 
-const NAV = [
-  { href: "/projects", key: "projects", Icon: FolderIcon },
-  { href: "/saved", key: "saved", Icon: BookmarkIcon },
-  { href: "/settings", key: "settings", Icon: SettingsIcon },
-] as const;
+type NavKey = "dashboard" | "repositories" | "chat" | "projects" | "saved" | "profile";
+type NavItem = { href: string; key: NavKey; Icon: (p: { className?: string }) => React.ReactNode };
+
+const NAV_GROUPS: { label: "workspace" | "research"; items: NavItem[] }[] = [
+  {
+    label: "workspace",
+    items: [
+      { href: "/dashboard", key: "dashboard", Icon: HomeIcon },
+      { href: "/repositories", key: "repositories", Icon: RepoIcon },
+      { href: "/chat", key: "chat", Icon: ChatIcon },
+    ],
+  },
+  {
+    label: "research",
+    items: [
+      { href: "/projects", key: "projects", Icon: FolderIcon },
+      { href: "/saved", key: "saved", Icon: BookmarkIcon },
+    ],
+  },
+];
+
+const ACCOUNT_ITEM: NavItem = { href: "/settings", key: "profile", Icon: UserIcon };
+
+const linkClass = (active: boolean) =>
+  `relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+    active
+      ? "bg-white/[0.08] font-medium text-white before:absolute before:inset-y-2 before:start-0 before:w-[3px] before:rounded-full before:bg-accent [&>svg]:text-accent"
+      : "text-white/65 hover:bg-white/[0.05] hover:text-white"
+  }`;
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+}
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
@@ -30,7 +70,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <Link
-        href="/dashboard"
+        href="/search"
         onClick={() => {
           window.dispatchEvent(new Event(NEW_SEARCH_EVENT));
           onNavigate?.();
@@ -41,54 +81,69 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         {t.appNav.newSearch}
       </Link>
 
-      <nav className="mt-6 flex-1 space-y-0.5">
+      <nav className="mt-6 flex-1 space-y-5 overflow-y-auto">
         {user?.role === "super_admin" && (
           <Link
             href="/admin"
             onClick={onNavigate}
             aria-current={pathname.startsWith("/admin") ? "page" : undefined}
-            className={`mb-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              pathname.startsWith("/admin")
-                ? "bg-accent/15 font-medium text-accent"
-                : "text-white/65 hover:bg-white/[0.06] hover:text-white"
-            }`}
+            className={linkClass(pathname.startsWith("/admin"))}
           >
             <ShieldIcon className="size-[18px]" />
             {t.appNav.admin}
           </Link>
         )}
-        {NAV.map(({ href, key, Icon }) => {
-          const active = pathname === href || pathname.startsWith(`${href}/`);
-          return (
-            <Link
-              key={href}
-              href={href}
-              onClick={onNavigate}
-              aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                active ? "bg-accent/15 font-medium text-accent" : "text-white/65 hover:bg-white/[0.06] hover:text-white"
-              }`}
-            >
-              <Icon className="size-[18px]" />
-              {t.appNav[key]}
-            </Link>
-          );
-        })}
+        {[...NAV_GROUPS, { label: "account" as const, items: [ACCOUNT_ITEM] }].map((group) => (
+          <div key={group.label}>
+            {group.label !== "account" && (
+              <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/35 rtl:tracking-normal">
+                {t.appNav[group.label]}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map(({ href, key, Icon }) => {
+                const active = pathname === href || pathname.startsWith(`${href}/`);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={linkClass(active)}
+                  >
+                    <Icon className="size-[18px]" />
+                    {t.appNav[key]}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
       {user && (
-        <div className="border-t border-white/10 px-2 pt-4">
-          <p className="truncate text-sm font-medium text-white">{user.full_name}</p>
-          <p className="truncate text-xs text-white/55">{t.roles[user.role]}</p>
+        <div className="mt-4 border-t border-white/10 pt-4">
+          <div className="flex items-center gap-3 rounded-lg px-2 py-1">
+            <span
+              aria-hidden
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-accent font-display text-sm font-bold text-on-accent"
+            >
+              {initials(user.full_name)}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-white">{user.full_name}</span>
+              <span className="block truncate text-xs text-white/55">{t.roles[user.role]}</span>
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => {
               logout();
               router.replace("/login");
             }}
-            className="mt-3 inline-flex items-center gap-2 rounded-md text-sm text-white/65 transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/65 transition-colors hover:bg-white/[0.05] hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <LogoutIcon className="size-4 rtl:-scale-x-100" />
+            <LogoutIcon className="size-[18px] rtl:-scale-x-100" />
             {t.appNav.logout}
           </button>
         </div>
