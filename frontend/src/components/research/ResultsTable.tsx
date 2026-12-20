@@ -68,7 +68,7 @@ export function ResultsTable({
                     <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded bg-highlight text-[11px] font-semibold">
                       {p.id}
                     </span>
-                    <span lang="en" dir="auto" className="font-serif text-base leading-snug">
+                    <span lang="en" dir="auto" className="font-display text-base leading-snug">
                       {p.title}
                     </span>
                   </div>

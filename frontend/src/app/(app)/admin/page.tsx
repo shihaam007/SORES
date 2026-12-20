@@ -33,6 +33,7 @@ const ROLES: Role[] = ["student", "lecturer", "inst_admin", "super_admin"];
 export default function AdminOverviewPage() {
   const { user } = useAuth();
   const { t } = useLocale();
+  const a = t.admin;
   const [stats, setStats] = useState<Stats | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [search, setSearch] = useState("");
@@ -62,18 +63,18 @@ export default function AdminOverviewPage() {
   const max = Math.max(1, ...(stats?.signups_last_30_days.map((d) => d.count) ?? [1]));
   const cards = stats
     ? [
-        { label: "Total users", value: stats.users_total },
-        { label: "Active users", value: stats.users_active },
-        { label: "Students", value: stats.users_by_role.student },
-        { label: "Lecturers", value: stats.users_by_role.lecturer },
-        { label: "Institutions", value: stats.users_by_role.inst_admin },
-        { label: "Super admins", value: stats.users_by_role.super_admin },
+        { label: a.totalUsers, value: stats.users_total },
+        { label: a.activeUsers, value: stats.users_active },
+        { label: a.students, value: stats.users_by_role.student },
+        { label: a.lecturers, value: stats.users_by_role.lecturer },
+        { label: a.institutions, value: stats.users_by_role.inst_admin },
+        { label: a.superAdmins, value: stats.users_by_role.super_admin },
       ]
     : [];
 
   return (
-    <>
-      <h1 className="font-serif text-[32px] leading-tight">Admin dashboard</h1>
+    <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
+      <h1 className="font-display text-[32px] leading-tight">{a.title}</h1>
       <p className="mt-1 text-sm text-muted">{user?.full_name}</p>
       <div className="mt-4">
         <ErrorNote message={error} />
@@ -81,21 +82,21 @@ export default function AdminOverviewPage() {
 
       <section className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3">
         {cards.map((c) => (
-          <Card key={c.label} className="p-5">
+          <Card key={c.label} className="border-t-[3px] border-t-accent p-5">
             <p className="text-sm text-muted">{c.label}</p>
-            <p className="mt-2 font-serif text-3xl">{c.value}</p>
+            <p className="mt-2 font-display text-3xl font-extrabold">{c.value}</p>
           </Card>
         ))}
       </section>
 
       <Card className="mt-6 p-5">
-        <h2 className="text-sm font-medium">Sign-ups, last 30 days</h2>
-        <div className="mt-4 flex h-32 items-end gap-1" role="img" aria-label="Sign-ups per day, last 30 days">
+        <h2 className="text-sm font-medium">{a.signups}</h2>
+        <div className="mt-4 flex h-32 items-end gap-1" role="img" aria-label={a.signupsChart}>
           {stats?.signups_last_30_days.map((d) => (
             <div
               key={d.date}
               title={`${d.date}: ${d.count}`}
-              className="flex-1 rounded-t bg-primary/70"
+              className="flex-1 rounded-t bg-accent transition-colors hover:bg-accent-strong"
               style={{ height: `${Math.max(d.count ? 8 : 2, (d.count / max) * 100)}%` }}
             />
           ))}
@@ -104,25 +105,25 @@ export default function AdminOverviewPage() {
 
       <section className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="font-serif text-2xl">Users</h2>
+          <h2 className="font-display text-2xl">{a.users}</h2>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-64">
               <Input
-                label="Search"
+                label={a.search}
                 id="user-search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Name or email"
+                placeholder={a.searchPlaceholder}
               />
             </div>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-medium text-primary">Role</span>
+              <span className="mb-1.5 block text-sm font-medium text-primary">{a.role}</span>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as Role | "")}
-                className="rounded-lg border border-line bg-white px-3 py-2.5 text-[15px]"
+                className="rounded-lg border border-line bg-white px-3 py-2.5 text-[15px] outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
               >
-                <option value="">All</option>
+                <option value="">{a.allRoles}</option>
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
                     {t.roles[r]}
@@ -137,11 +138,11 @@ export default function AdminOverviewPage() {
           <table className="w-full text-start text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
-                <th className="px-4 py-3 text-start font-medium">Name</th>
-                <th className="px-4 py-3 text-start font-medium">Email</th>
-                <th className="px-4 py-3 text-start font-medium">Role</th>
-                <th className="px-4 py-3 text-start font-medium">Status</th>
-                <th className="px-4 py-3 text-start font-medium">Joined</th>
+                <th className="px-4 py-3 text-start font-medium">{a.name}</th>
+                <th className="px-4 py-3 text-start font-medium">{a.email}</th>
+                <th className="px-4 py-3 text-start font-medium">{a.role}</th>
+                <th className="px-4 py-3 text-start font-medium">{a.status}</th>
+                <th className="px-4 py-3 text-start font-medium">{a.joined}</th>
               </tr>
             </thead>
             <tbody>
@@ -153,8 +154,12 @@ export default function AdminOverviewPage() {
                   </td>
                   <td className="px-4 py-3">{t.roles[u.role]}</td>
                   <td className="px-4 py-3">
-                    <span className={u.is_active ? "text-green-700" : "text-red-700"}>
-                      {u.is_active ? "Active" : "Disabled"}
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        u.is_active ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
+                      }`}
+                    >
+                      {u.is_active ? a.active : a.disabled}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-muted">{u.date_joined.slice(0, 10)}</td>
@@ -163,7 +168,7 @@ export default function AdminOverviewPage() {
               {users.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-muted">
-                    No users found.
+                    {a.noUsers}
                   </td>
                 </tr>
               )}
@@ -171,6 +176,6 @@ export default function AdminOverviewPage() {
           </table>
         </Card>
       </section>
-    </>
+    </div>
   );
 }

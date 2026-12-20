@@ -50,7 +50,7 @@ export function UseCaseTabs() {
               onClick={() => setActive(key)}
               onKeyDown={(e) => onKeyDown(e, i)}
               className={`shrink-0 rounded-lg px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
-                selected ? "bg-highlight text-primary" : "text-muted hover:bg-soft hover:text-primary"
+                selected ? "bg-ink text-white shadow-soft" : "text-muted hover:bg-soft hover:text-primary"
               }`}
             >
               {t.useCases.tabs[key].label}
@@ -71,12 +71,12 @@ export function UseCaseTabs() {
           {t.useCases.tabs[key].cards.map((card) => (
             <article
               key={card.title}
-              className="flex flex-col rounded-xl border border-line bg-white p-6 shadow-soft transition-shadow duration-150 hover:shadow-[0_4px_12px_rgba(8,61,68,0.10)]"
+              className="flex flex-col rounded-xl border border-line bg-white p-6 shadow-soft transition duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-lift"
             >
               <span className="w-fit rounded-md bg-highlight/60 px-2 py-0.5 text-xs font-medium text-primary">
                 {t.useCases.tabs[key].label}
               </span>
-              <h3 className="mt-4 font-serif text-xl leading-snug">{card.title}</h3>
+              <h3 className="mt-4 font-display text-xl leading-snug">{card.title}</h3>
               <p className="mt-2 text-[15px] leading-relaxed text-muted">“{card.question}”</p>
             </article>
           ))}

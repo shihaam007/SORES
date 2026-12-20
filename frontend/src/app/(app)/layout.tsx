@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BookmarkIcon, FolderIcon, LogoutIcon, MenuIcon, PlusIcon, SettingsIcon } from "@/components/icons";
+import { BookmarkIcon, FolderIcon, LogoutIcon, MenuIcon, PlusIcon, SettingsIcon, ShieldIcon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
@@ -26,7 +26,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="px-2">
-        <Logo href="/dashboard" />
+        <Logo href="/dashboard" tone="light" />
       </div>
 
       <Link
@@ -46,10 +46,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <Link
             href="/admin"
             onClick={onNavigate}
-            className="mb-2 flex items-center gap-3 rounded-lg bg-primary/5 px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+            aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+            className={`mb-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              pathname.startsWith("/admin")
+                ? "bg-accent/15 font-medium text-accent"
+                : "text-white/65 hover:bg-white/[0.06] hover:text-white"
+            }`}
           >
-            <SettingsIcon className="size-[18px]" />
-            Admin
+            <ShieldIcon className="size-[18px]" />
+            {t.appNav.admin}
           </Link>
         )}
         {NAV.map(({ href, key, Icon }) => {
@@ -60,8 +65,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               href={href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 ${
-                active ? "bg-highlight/60 font-medium text-primary" : "text-muted hover:bg-soft hover:text-primary"
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                active ? "bg-accent/15 font-medium text-accent" : "text-white/65 hover:bg-white/[0.06] hover:text-white"
               }`}
             >
               <Icon className="size-[18px]" />
@@ -72,16 +77,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       {user && (
-        <div className="border-t border-line px-2 pt-4">
-          <p className="truncate text-sm font-medium">{user.full_name}</p>
-          <p className="truncate text-xs text-muted">{t.roles[user.role]}</p>
+        <div className="border-t border-white/10 px-2 pt-4">
+          <p className="truncate text-sm font-medium text-white">{user.full_name}</p>
+          <p className="truncate text-xs text-white/55">{t.roles[user.role]}</p>
           <button
             type="button"
             onClick={() => {
               logout();
               router.replace("/login");
             }}
-            className="mt-3 inline-flex items-center gap-2 rounded-md text-sm text-muted transition-colors hover:text-primary"
+            className="mt-3 inline-flex items-center gap-2 rounded-md text-sm text-white/65 transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <LogoutIcon className="size-4 rtl:-scale-x-100" />
             {t.appNav.logout}
@@ -115,7 +120,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-e border-line bg-surface px-4 py-6 lg:block print:hidden">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 bg-ink px-4 py-6 lg:block print:hidden">
         <SidebarContent />
       </aside>
 
@@ -125,11 +130,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             type="button"
             aria-label={t.common.closeMenu}
             onClick={() => setDrawerOpen(false)}
-            className="absolute inset-0 bg-primary/30"
+            className="absolute inset-0 bg-ink/50"
           />
           <aside
             id="app-drawer"
-            className="absolute inset-y-0 start-0 w-72 max-w-[85vw] border-e border-line bg-surface px-4 py-6 shadow-soft"
+            className="absolute inset-y-0 start-0 w-72 max-w-[85vw] bg-ink px-4 py-6 shadow-lift"
           >
             <SidebarContent onNavigate={() => setDrawerOpen(false)} />
           </aside>

@@ -1,12 +1,13 @@
 // Basic UI building blocks (SORES design system).
 
-type Variant = "primary" | "secondary" | "outline" | "ghost";
+type Variant = "primary" | "dark" | "secondary" | "outline" | "ghost";
 type Size = "md" | "lg" | "sm";
 
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-primary text-white hover:bg-primary-hover",
+  primary: "bg-accent text-on-accent font-semibold shadow-soft hover:bg-accent-hover active:bg-accent",
+  dark: "bg-ink text-white font-semibold hover:bg-ink-soft",
   secondary: "bg-line-soft text-primary hover:bg-highlight",
-  outline: "border border-line bg-white text-primary hover:bg-soft",
+  outline: "border border-line bg-white text-primary hover:border-primary/40 hover:bg-soft",
   ghost: "bg-transparent text-primary hover:bg-soft",
 };
 
