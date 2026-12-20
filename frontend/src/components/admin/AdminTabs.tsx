@@ -24,6 +24,7 @@ export function AdminTabs() {
     { href: "/admin/reports", label: RN_TEXT[locale].tabs.reports },
     { href: "/admin/notifications", label: RN_TEXT[locale].tabs.notifications },
     { href: "/admin/quota-requests", label: QUOTA_TEXT[locale].tab },
+    { href: "/admin/activity", label: a.activity },
   ];
   return (
     <nav className="mb-8 flex gap-1 overflow-x-auto border-b border-line" aria-label="Admin">
