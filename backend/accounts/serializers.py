@@ -72,7 +72,7 @@ class AuditLogSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = AuditLog
-        fields = ["id", "actor", "action", "target_type", "target_id", "meta", "created_at"]
+        fields = ["id", "actor", "action", "target_type", "target_id", "meta", "ip_address", "created_at"]
 
     def get_actor(self, obj):
         a = obj.actor
