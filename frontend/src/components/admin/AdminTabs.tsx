@@ -19,6 +19,7 @@ export function AdminTabs() {
     { href: "/admin/subscriptions", label: org.billing },
     { href: "/admin/research", label: RS_TEXT[locale].tabs.research },
     { href: "/admin/support", label: RS_TEXT[locale].tabs.support },
+    { href: "/admin/activity", label: a.activity },
   ];
   return (
     <nav className="mb-8 flex gap-1 overflow-x-auto border-b border-line" aria-label="Admin">

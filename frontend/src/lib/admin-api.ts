@@ -33,6 +33,7 @@ export interface Activity {
   target_type: string;
   target_id: string;
   meta: { email?: string; reason?: string; from?: string; to?: string } & Record<string, unknown>;
+  ip_address?: string | null;
   created_at: string;
 }
 
@@ -74,6 +75,39 @@ export function fetchUsers(q: UserQuery) {
   if (q.joinedAfter) p.set("joined_after", q.joinedAfter);
   if (q.joinedBefore) p.set("joined_before", q.joinedBefore);
   return api<Paginated<AdminUser>>(`/admin/users?${p}`);
+}
+
+/** Action groups for the activity log filter; sent as `action_prefix` (e.g. "user." matches user.suspended). */
+export const ACTIVITY_GROUPS = [
+  "user",
+  "security",
+  "institution",
+  "subscription",
+  "plan",
+  "research",
+  "support",
+  "notification",
+  "settings",
+] as const;
+export type ActivityGroup = (typeof ACTIVITY_GROUPS)[number];
+
+export interface ActivityQuery {
+  search: string;
+  group: ActivityGroup | "";
+  createdAfter: string;
+  createdBefore: string;
+  ordering: "-created_at" | "created_at";
+  page: number;
+}
+
+/** GET admin/activities — backend/accounts/admin_views.py (AdminActivityListView + ActivityFilter). */
+export function fetchActivities(q: ActivityQuery) {
+  const p = new URLSearchParams({ page: String(q.page), page_size: String(PAGE_SIZE), ordering: q.ordering });
+  if (q.search.trim()) p.set("search", q.search.trim());
+  if (q.group) p.set("action_prefix", `${q.group}.`);
+  if (q.createdAfter) p.set("created_after", q.createdAfter);
+  if (q.createdBefore) p.set("created_before", q.createdBefore);
+  return api<Paginated<Activity>>(`/admin/activities?${p}`);
 }
 
 const json = (body: unknown) => JSON.stringify(body);
