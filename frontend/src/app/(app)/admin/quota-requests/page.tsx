@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Card, ErrorNote } from "@/components/ui";
 import { WARN_AT, fetchQuotaSummary, type QuotaSummary } from "@/lib/quota-api";
 import { QUOTA_TEXT } from "@/lib/quota-text";
@@ -30,10 +29,7 @@ export default function AdminQuotaRequestsPage() {
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
       <h1 className="font-display text-[32px] leading-tight">{q.title}</h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted">{q.intro}</p>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <p className="mb-8 mt-2 max-w-2xl text-sm text-muted">{q.intro}</p>
 
       <ErrorNote message={error} />
 

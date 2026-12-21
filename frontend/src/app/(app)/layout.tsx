@@ -24,6 +24,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
+import { adminNav } from "@/lib/admin-nav";
 import { useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
@@ -33,6 +34,17 @@ import { RN_TEXT } from "@/lib/rn-text";
 import { RS_TEXT } from "@/lib/rs-text";
 
 type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode };
+type NavGroup = {
+  id: string;
+  label: string | null;
+  /** A heading row with an icon (the Super Admin's "Admin"); its items are indented under it. */
+  parent?: { label: string; Icon: NavLink["Icon"] };
+  items: NavLink[];
+};
+
+/** "/admin" (Overview) is only active on itself; every other link also covers its sub-pages. */
+const isActive = (pathname: string, href: string) =>
+  pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
 
 const linkClass = (active: boolean) =>
   `relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
@@ -58,10 +70,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { t, locale } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
+  const superAdmin = user?.role === "super_admin";
   const rsNav = RS_NAV.filter(
     (item) => item.key !== "reviews" || (canReview(user?.permissions) && user?.role !== "super_admin"),
   ).map((item) => ({ ...item, label: RS_TEXT[locale].nav[item.key] }));
-  const groups: { id: string; label: string | null; items: NavLink[] }[] = [
+  // The Super Admin works only in the admin area: no workspace or research sections.
+  const adminGroups: NavGroup[] = [
+    { id: "admin", label: null, parent: { label: t.appNav.admin, Icon: ShieldIcon }, items: adminNav(locale) },
+    { id: "account", label: null, items: [{ href: "/account", label: t.appNav.profile, Icon: UserIcon }] },
+  ];
+  const userGroups: NavGroup[] = [
     {
       id: "workspace",
       label: t.appNav.workspace,
@@ -92,37 +110,29 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       ],
     },
   ];
+  const groups = superAdmin ? adminGroups : userGroups;
 
   return (
     <div className="flex h-full flex-col">
       <div className="px-2">
-        <Logo href="/dashboard" tone="light" />
+        <Logo href={superAdmin ? "/admin" : "/dashboard"} tone="light" />
       </div>
 
-      <Link
-        href="/search"
-        onClick={() => {
-          window.dispatchEvent(new Event(NEW_SEARCH_EVENT));
-          onNavigate?.();
-        }}
-        className={buttonClass("primary", "md", "mt-8 w-full justify-start")}
-      >
-        <PlusIcon className="size-4" />
-        {t.appNav.newSearch}
-      </Link>
+      {!superAdmin && (
+        <Link
+          href="/search"
+          onClick={() => {
+            window.dispatchEvent(new Event(NEW_SEARCH_EVENT));
+            onNavigate?.();
+          }}
+          className={buttonClass("primary", "md", "mt-8 w-full justify-start")}
+        >
+          <PlusIcon className="size-4" />
+          {t.appNav.newSearch}
+        </Link>
+      )}
 
-      <nav className="mt-6 flex-1 space-y-5 overflow-y-auto">
-        {user?.role === "super_admin" && (
-          <Link
-            href="/admin"
-            onClick={onNavigate}
-            aria-current={pathname.startsWith("/admin") ? "page" : undefined}
-            className={linkClass(pathname.startsWith("/admin"))}
-          >
-            <ShieldIcon className="size-[18px]" />
-            {t.appNav.admin}
-          </Link>
-        )}
+      <nav className={`${superAdmin ? "mt-8" : "mt-6"} flex-1 space-y-5 overflow-y-auto`}>
         {groups.map((group) => (
           <div key={group.id}>
             {group.label && (
@@ -130,9 +140,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 {group.label}
               </p>
             )}
-            <div className="space-y-0.5">
+            {group.parent && (
+              <p className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-white">
+                <group.parent.Icon className="size-[18px] text-accent" />
+                {group.parent.label}
+              </p>
+            )}
+            <div className={`space-y-0.5 ${group.parent ? "ms-[18px] border-s border-white/10 ps-2" : ""}`}>
               {group.items.map(({ href, label, Icon }) => {
-                const active = pathname === href || pathname.startsWith(`${href}/`);
+                const active = isActive(pathname, href);
                 return (
                   <Link
                     key={href}
@@ -239,7 +255,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <MenuIcon />
           </button>
           <div className="lg:hidden">
-            <Logo href="/dashboard" />
+            <Logo href={user.role === "super_admin" ? "/admin" : "/dashboard"} />
           </div>
           <div className="ms-auto flex items-center gap-2">
             <NotificationBell />

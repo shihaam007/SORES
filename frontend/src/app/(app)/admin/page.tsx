@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Card, ErrorNote } from "@/components/ui";
 import { describeActivity as describe } from "@/lib/admin-activity";
 import { fetchOverview, type Overview } from "@/lib/admin-api";
@@ -42,10 +41,7 @@ export default function AdminOverviewPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-display text-[32px] leading-tight">{o.title}</h1>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <h1 className="mb-8 font-display text-[32px] leading-tight">{o.title}</h1>
       <ErrorNote message={error} />
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-5">
