@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CloseIcon, MenuIcon } from "@/components/icons";
+import { ArrowRightIcon, CloseIcon, MenuIcon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
@@ -46,8 +46,9 @@ export function LandingNav() {
             <Link href="/login" className={buttonClass("secondary")}>
               {t.landingNav.signIn}
             </Link>
-            <Link href="/register" className={buttonClass("primary")}>
+            <Link href="/register" className={buttonClass("primary", "md", "group")}>
               {t.landingNav.signUp}
+              <ArrowRightIcon className="size-4 transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
             </Link>
           </div>
           <button
@@ -80,8 +81,9 @@ export function LandingNav() {
               <Link href="/login" className={buttonClass("secondary")}>
                 {t.landingNav.signIn}
               </Link>
-              <Link href="/register" className={buttonClass("primary")}>
+              <Link href="/register" className={buttonClass("primary", "md", "group")}>
                 {t.landingNav.signUp}
+                <ArrowRightIcon className="size-4 transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
               </Link>
             </div>
           </nav>

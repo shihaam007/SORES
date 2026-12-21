@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowRightIcon } from "@/components/icons";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { UseCaseTabs } from "@/components/landing/UseCaseTabs";
 import { Logo } from "@/components/Logo";
@@ -40,8 +41,9 @@ export default function Home() {
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted">{t.hero.subtitle}</p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <Link href="/register" className={buttonClass("primary", "lg")}>
+            <Link href="/register" className={buttonClass("primary", "lg", "group")}>
               {t.hero.signUp}
+              <ArrowRightIcon className="size-5 transition-transform duration-150 group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" />
             </Link>
             <a href="#contact" className={buttonClass("secondary", "lg")}>
               {t.hero.contact}
@@ -120,8 +122,9 @@ export default function Home() {
                 {CONTACT_EMAIL}
               </a>
             ) : (
-              <Link href="/register" className={buttonClass("primary", "md", "mt-4")}>
+              <Link href="/register" className={buttonClass("primary", "md", "group mt-4")}>
                 {t.hero.signUp}
+                <ArrowRightIcon className="size-4 transition-transform duration-150 group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" />
               </Link>
             )}
           </div>
