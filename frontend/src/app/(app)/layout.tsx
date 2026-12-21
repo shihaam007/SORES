@@ -10,6 +10,7 @@ import {
   ChatIcon,
   CheckListIcon,
   FolderIcon,
+  FormIcon,
   LogoutIcon,
   MenuIcon,
   PlusIcon,
@@ -35,6 +36,7 @@ import { canManageUniversity } from "@/lib/reports-api";
 import { canReview } from "@/lib/research-api";
 import { RN_TEXT } from "@/lib/rn-text";
 import { RS_TEXT } from "@/lib/rs-text";
+import { FORMS_TEXT } from "@/lib/forms-text";
 
 type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode };
 
@@ -98,6 +100,7 @@ function SidebarContent({
         { href: "/dashboard", label: t.appNav.new, Icon: PlusIcon },
         { href: "/search", label: t.appNav.search, Icon: SearchIcon },
         { href: "/repositories", label: t.appNav.repositories, Icon: RepoIcon },
+        { href: "/forms", label: FORMS_TEXT[locale].nav, Icon: FormIcon },
         { href: "/chat", label: t.appNav.chat, Icon: SparkIcon },
       ],
     },

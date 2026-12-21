@@ -40,8 +40,16 @@ export function clearHistory(userId: string) {
 /** Pending question handed from the dashboard quick-ask box or the landing page to the chat page. */
 export const PENDING_QUESTION = "sores.chat.pending";
 
-/** Where to go after signing in: straight to the chat when a question is waiting there. */
+/** A public form (/f/…) that sent the respondent to sign in; they go back to it afterwards. */
+export const RETURN_TO = "sores.returnTo";
+
+/** Where to go after signing in: back to a public form, or the chat when a question is waiting there. */
 export function afterSignIn(role?: Role) {
+  const back = sessionStorage.getItem(RETURN_TO);
+  if (back) {
+    sessionStorage.removeItem(RETURN_TO);
+    if (/^\/f\/[A-Za-z0-9_-]+(\?[^/]*)?$/.test(back)) return back;
+  }
   if (sessionStorage.getItem(PENDING_QUESTION)) return "/chat";
   return role === "super_admin" ? "/admin" : "/dashboard";
 }

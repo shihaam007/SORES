@@ -11,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
+from corsheaders.defaults import default_headers
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -55,6 +56,7 @@ INSTALLED_APPS = [
     "support",
     "repositories",
     "assistant",
+    "forms",
 ]
 
 MIDDLEWARE = [
@@ -143,7 +145,7 @@ REST_FRAMEWORK = {
     # JWT + hubinta session-ka (revoked = 401) + maintenance mode — eeg accounts/security.py
     "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.security.SoresJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day"},
+    "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour"},
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -163,6 +165,8 @@ SPECTACULAR_SETTINGS = {
 }
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
+# Public forms send a per-browser token for the "limit to 1 response" check (forms/public_views.py).
+CORS_ALLOW_HEADERS = (*default_headers, "x-respondent-token")
 
 
 MAILERS = {

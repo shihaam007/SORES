@@ -132,3 +132,32 @@ export const PresenterIcon = (p: P) => (
   </Icon>
 );
 export const CheckIcon = (p: P) => <Icon {...p}><path d="m5 12.5 4.5 4L19 7.5" /></Icon>;
+export const FormIcon = (p: P) => (
+  <Icon {...p}><rect x="5" y="3.5" width="14" height="17" rx="2" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4" /></Icon>
+);
+export const EyeIcon = (p: P) => (
+  <Icon {...p}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></Icon>
+);
+export const LinkIcon = (p: P) => (
+  <Icon {...p}><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" /></Icon>
+);
+export const CopyIcon = (p: P) => (
+  <Icon {...p}><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" /></Icon>
+);
+export const TrashIcon = (p: P) => (
+  <Icon {...p}><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" /></Icon>
+);
+export const GripIcon = (p: P) => (
+  <Icon {...p}><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="3" /></Icon>
+);
+export const ChevronUpIcon = (p: P) => <Icon {...p}><path d="m6 15 6-6 6 6" /></Icon>;
+export const ChevronDownIcon = (p: P) => <Icon {...p}><path d="m6 9 6 6 6-6" /></Icon>;
+export const PaletteIcon = (p: P) => (
+  <Icon {...p}><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.7-.8 1.7-1.6 0-1.3-1.2-1.6-1.2-2.7 0-.8.6-1.4 1.5-1.4h2.3a4.2 4.2 0 0 0 4.2-4.2C20.5 6.8 16.7 3.5 12 3.5z" /><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01" strokeWidth="2.6" /></Icon>
+);
+export const ImageIcon = (p: P) => (
+  <Icon {...p}><rect x="3.5" y="5" width="17" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="m4 17 5-4.5 4 3.5 2.5-2 4.5 3.5" /></Icon>
+);
+export const RefreshIcon = (p: P) => (
+  <Icon {...p}><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" /></Icon>
+);

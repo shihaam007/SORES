@@ -1,0 +1,372 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { fieldErrors, ApiError } from "@/lib/api";
+import {
+  assetUrl,
+  respondentToken,
+  storeEditToken,
+  submitResponse,
+  updateResponse,
+  type AnswerValue,
+  type FileAnswer,
+  type PublicForm,
+  type SubmitResult,
+} from "@/lib/forms-api";
+import { checkAnswer, isEmpty, nextTarget, pathOf, seededShuffle, type Answers } from "@/lib/forms-logic";
+import type { FormsText } from "@/lib/forms-text";
+import { QuestionField } from "./QuestionField";
+
+function omit(errors: Record<string, string>, key: string) {
+  const next = { ...errors };
+  delete next[key];
+  return next;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function accentStyle(accent: string) {
+  return { "--form-accent": accent } as React.CSSProperties;
+}
+
+/** Banner + title card shared by every public state (open, closed, confirmation…). */
+export function FormHeader({ form, children }: { form: Pick<PublicForm, "title" | "theme">; children?: React.ReactNode }) {
+  const banner = assetUrl(form.theme.banner_url);
+  const logo = assetUrl(form.theme.logo_url);
+  return (
+    <>
+      {banner && (
+        // eslint-disable-next-line @next/next/no-img-element -- user-uploaded image served by the API
+        <img src={banner} alt="" className="mb-3 aspect-[4/1] w-full rounded-xl border border-line object-cover" />
+      )}
+      <div className="overflow-hidden rounded-xl border border-line bg-white shadow-soft">
+        <div className="h-2.5 bg-[var(--form-accent)]" />
+        <div className="p-6 sm:p-7">
+          {logo && (
+            // eslint-disable-next-line @next/next/no-img-element -- user-uploaded image served by the API
+            <img src={logo} alt="" className="mb-4 h-12 w-auto max-w-[180px] object-contain" />
+          )}
+          <h1 className="font-display text-[28px] leading-tight sm:text-[32px]" dir="auto">
+            {form.title}
+          </h1>
+          {children}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function FormRenderer({
+  slug,
+  form,
+  t,
+  initial,
+  editToken,
+  onDone,
+}: {
+  slug: string;
+  form: PublicForm;
+  t: FormsText;
+  /** Editing an earlier response. */
+  initial?: { email: string; answers: Record<string, AnswerValue> };
+  editToken?: string;
+  onDone: (result: SubmitResult) => void;
+}) {
+  const sections = useMemo(() => form.sections ?? [], [form.sections]);
+  const settings = form.settings!;
+  const preview = !!form.preview;
+  const [answers, setAnswers] = useState<Answers>(initial?.answers ?? {});
+  const [files, setFiles] = useState<Record<string, File[]>>({});
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [history, setHistory] = useState<string[]>([sections[0]?.id]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+
+  const currentId = history[history.length - 1];
+  const index = Math.max(0, sections.findIndex((s) => s.id === currentId));
+  const section = sections[index];
+  const isFirst = history.length === 1;
+  const target = section ? nextTarget(sections, index, answers) : "submit";
+  const isLast = target === "submit";
+  const plannedPath = pathOf(sections, answers);
+  const step = Math.max(1, plannedPath.indexOf(currentId) + 1 || history.length);
+  const totalSteps = Math.max(step, plannedPath.length);
+
+  const seed = useMemo(() => respondentToken() || slug, [slug]);
+  const questions = useMemo(
+    () => (section ? (settings.shuffle_questions ? seededShuffle(section.questions, `${seed}:${section.id}`) : section.questions) : []),
+    [section, settings.shuffle_questions, seed],
+  );
+  const askEmail = settings.collect_emails === "input";
+
+  function setAnswer(qid: string, v: AnswerValue) {
+    setAnswers((a) => ({ ...a, [qid]: v }));
+    if (errors[qid]) setErrors((e) => omit(e, qid));
+  }
+
+  function sectionErrors() {
+    const out: Record<string, string> = {};
+    for (const q of section.questions) {
+      const picked = files[q.id] ?? [];
+      let err = checkAnswer(q, answers[q.id], t, picked.length);
+      const mb = q.options.max_size_mb ?? 10;
+      const big = picked.find((f) => f.size > mb * 1024 * 1024);
+      if (!err && big) err = t.public.tooBig(big.name, mb);
+      if (err) out[q.id] = err;
+    }
+    if (isFirst && askEmail && !EMAIL_RE.test(email.trim())) out.__email = t.validate.email;
+    return out;
+  }
+
+  function focusFirstError(errs: Record<string, string>) {
+    const first = Object.keys(errs)[0];
+    requestAnimationFrame(() => {
+      const el = first === "__email" ? document.getElementById("respondent-email") : document.querySelector<HTMLElement>(`[data-question="${first}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      (el?.querySelector<HTMLElement>("input,textarea,select,button") ?? el)?.focus({ preventScroll: true });
+    });
+  }
+
+  function scrollTop() {
+    requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
+  function goNext() {
+    const errs = sectionErrors();
+    setErrors(errs);
+    if (Object.keys(errs).length) return focusFirstError(errs);
+    if (target && target !== "submit") {
+      setHistory((h) => [...h, target]);
+      scrollTop();
+    }
+  }
+
+  async function submit() {
+    const errs = sectionErrors();
+    setErrors(errs);
+    setFormError(null);
+    if (Object.keys(errs).length) return focusFirstError(errs);
+    if (preview) return;
+    // Only answers on the path the respondent took (the server ignores the others anyway).
+    const onPath = new Set(history);
+    const payload: Record<string, unknown> = {};
+    const upload: Record<string, File[]> = {};
+    for (const s of sections) {
+      if (!onPath.has(s.id)) continue;
+      for (const q of s.questions) {
+        const v = answers[q.id];
+        if (q.type === "file_upload") {
+          payload[q.id] = (Array.isArray(v) ? (v as FileAnswer[]) : []).map((f) => f.id);
+          if (files[q.id]?.length) upload[q.id] = files[q.id];
+        } else if (!isEmpty(v)) payload[q.id] = v;
+      }
+    }
+    setPending(true);
+    try {
+      const res = editToken
+        ? await updateResponse(slug, editToken, payload, email.trim(), upload)
+        : await submitResponse(slug, payload, email.trim(), upload);
+      if (res.edit_token) storeEditToken(slug, res.edit_token);
+      onDone(editToken ? { ...res, edit_token: editToken } : res);
+    } catch (err) {
+      const data = err instanceof ApiError ? (err.data as Record<string, unknown> | null) : null;
+      const answerErrors = data && typeof data.answers === "object" && data.answers ? (data.answers as Record<string, string | string[]>) : null;
+      if (answerErrors) {
+        const mapped: Record<string, string> = {};
+        for (const [k, v] of Object.entries(answerErrors)) mapped[k] = Array.isArray(v) ? v[0] : v;
+        // Jump back to the first section on the path that has a problem.
+        const bad = sections.find((s) => onPath.has(s.id) && s.questions.some((q) => mapped[q.id]));
+        if (bad && bad.id !== currentId) setHistory((h) => h.slice(0, h.indexOf(bad.id) + 1));
+        setErrors(mapped);
+        setFormError(t.public.fixErrors);
+        focusFirstError(mapped);
+      } else {
+        const fe = fieldErrors(err);
+        if (fe.email) {
+          setHistory((h) => h.slice(0, 1));
+          setErrors({ __email: fe.email });
+        }
+        setFormError(err instanceof Error ? err.message : t.common.error);
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function clearAll() {
+    if (!window.confirm(t.public.clearConfirm)) return;
+    setAnswers({});
+    setFiles({});
+    setErrors({});
+    setHistory([sections[0]?.id]);
+    scrollTop();
+  }
+
+  if (!section) return null;
+  const hasRequired = sections.some((s) => s.questions.some((q) => q.required));
+
+  return (
+    <div ref={top} className="scroll-mt-6 space-y-3">
+      {preview && (
+        <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {t.public.preview}
+        </p>
+      )}
+      {editToken && (
+        <p role="status" className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
+          {t.public.editingNotice}
+        </p>
+      )}
+
+      {isFirst ? (
+        <FormHeader form={form}>
+          {form.description && (
+            <p className="mt-3 whitespace-pre-line text-muted" dir="auto">
+              {form.description}
+            </p>
+          )}
+          <div className="mt-5 border-t border-line pt-4 text-sm">
+            {settings.collect_emails === "verified" && form.signed_in_email && (
+              <p className="mb-1 text-primary">
+                {t.public.verifiedEmail(form.signed_in_email)}
+              </p>
+            )}
+            {hasRequired && (
+              <p className="text-red-700">
+                <span aria-hidden>* </span>
+                {t.public.requiredNote}
+              </p>
+            )}
+          </div>
+        </FormHeader>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-line bg-white shadow-soft">
+          <div className="h-1.5 bg-[var(--form-accent)]" />
+          <p className="px-6 pt-4 text-sm font-medium text-muted" dir="auto">
+            {form.title}
+          </p>
+          {(section.title || section.description) && (
+            <div className="px-6 pt-1 pb-5">
+              {section.title && <h2 className="font-display text-xl" dir="auto">{section.title}</h2>}
+              {section.description && <p className="mt-1 whitespace-pre-line text-muted" dir="auto">{section.description}</p>}
+            </div>
+          )}
+          {!section.title && !section.description && <div className="pb-4" />}
+        </div>
+      )}
+      {isFirst && (section.title || section.description) && (
+        <div className="rounded-xl border border-line bg-white p-5 shadow-soft sm:px-6">
+          {section.title && <h2 className="font-display text-xl" dir="auto">{section.title}</h2>}
+          {section.description && <p className="mt-1 whitespace-pre-line text-muted" dir="auto">{section.description}</p>}
+        </div>
+      )}
+
+      {isFirst && askEmail && (
+        <div className={`rounded-xl border bg-white p-5 shadow-soft sm:p-6 ${errors.__email ? "border-red-300" : "border-line"}`}>
+          <label htmlFor="respondent-email" className="mb-3 block text-[16px] font-medium">
+            {t.public.email}
+            <span className="ms-1 text-red-600" aria-hidden>
+              *
+            </span>
+          </label>
+          <input
+            id="respondent-email"
+            type="email"
+            dir="ltr"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (errors.__email) setErrors((e) => omit(e, "__email"));
+            }}
+            aria-invalid={errors.__email ? true : undefined}
+            aria-describedby={errors.__email ? "respondent-email-err" : undefined}
+            className="w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-[15px] outline-none focus:border-[var(--form-accent)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--form-accent)_20%,transparent)] sm:max-w-md aria-[invalid=true]:border-red-400"
+          />
+          {errors.__email && (
+            <p id="respondent-email-err" role="alert" className="mt-3 text-sm text-red-700">
+              {errors.__email}
+            </p>
+          )}
+        </div>
+      )}
+
+      {questions.map((q) => (
+        <QuestionField
+          key={q.id}
+          q={q}
+          value={answers[q.id]}
+          onChange={(v) => setAnswer(q.id, v)}
+          files={files[q.id] ?? []}
+          onFiles={(list) => {
+            setFiles((f) => ({ ...f, [q.id]: list }));
+            if (errors[q.id]) setErrors((e) => omit(e, q.id));
+          }}
+          error={errors[q.id]}
+          t={t}
+        />
+      ))}
+
+      {formError && (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {formError}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 pt-2">
+        {!isFirst && (
+          <button
+            type="button"
+            onClick={() => {
+              setHistory((h) => h.slice(0, -1));
+              setErrors({});
+              scrollTop();
+            }}
+            className="rounded-lg border border-line bg-white px-5 py-2.5 text-sm font-medium text-[var(--form-accent)] transition-colors hover:bg-soft"
+          >
+            {t.public.back}
+          </button>
+        )}
+        {isLast ? (
+          <button
+            type="button"
+            onClick={submit}
+            disabled={pending || preview}
+            className="rounded-lg bg-[var(--form-accent)] px-6 py-2.5 text-sm font-semibold text-white shadow-soft transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {pending ? t.common.loading : editToken ? t.public.saveChanges : t.public.submit}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={goNext}
+            className="rounded-lg bg-[var(--form-accent)] px-6 py-2.5 text-sm font-semibold text-white shadow-soft transition-[filter] hover:brightness-110"
+          >
+            {t.public.next}
+          </button>
+        )}
+        {settings.show_progress && sections.length > 1 && (
+          <div className="flex min-w-40 flex-1 items-center gap-3">
+            <div
+              className="h-2 flex-1 overflow-hidden rounded-full bg-line"
+              role="progressbar"
+              aria-valuemin={1}
+              aria-valuemax={totalSteps}
+              aria-valuenow={step}
+              aria-label={t.public.page(step, totalSteps)}
+            >
+              <div className="h-full rounded-full bg-[var(--form-accent)] transition-[width] duration-300" style={{ width: `${(step / totalSteps) * 100}%` }} />
+            </div>
+            <span className="shrink-0 text-sm text-muted">{t.public.page(step, totalSteps)}</span>
+          </div>
+        )}
+        <button type="button" onClick={clearAll} className="ms-auto rounded-lg px-3 py-2 text-sm font-medium text-[var(--form-accent)] hover:bg-white">
+          {t.public.clear}
+        </button>
+      </div>
+    </div>
+  );
+}

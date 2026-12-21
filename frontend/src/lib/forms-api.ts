@@ -1,0 +1,354 @@
+// Forms module: types and API calls (backend: backend/forms). Value shapes: backend/forms/answers.py.
+
+import { API_URL, ApiError, api, downloadFile, tokens } from "./api";
+
+export type FormStatus = "draft" | "published" | "closed";
+export type FormRole = "owner" | "editor" | "viewer";
+export type QuestionType =
+  | "short_text"
+  | "paragraph"
+  | "multiple_choice"
+  | "checkboxes"
+  | "dropdown"
+  | "linear_scale"
+  | "grid"
+  | "date"
+  | "time"
+  | "file_upload";
+
+export const QUESTION_TYPES: QuestionType[] = [
+  "short_text",
+  "paragraph",
+  "multiple_choice",
+  "checkboxes",
+  "dropdown",
+  "linear_scale",
+  "grid",
+  "date",
+  "time",
+  "file_upload",
+];
+export const CHOICE_TYPES: QuestionType[] = ["multiple_choice", "checkboxes", "dropdown"];
+export const ROUTABLE_TYPES: QuestionType[] = ["multiple_choice", "dropdown"];
+export const FILE_KINDS = ["document", "spreadsheet", "presentation", "pdf", "image"] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
+
+export interface Item {
+  id: string;
+  label: string;
+}
+
+export interface QuestionOptions {
+  choices?: Item[];
+  min?: number;
+  max?: number;
+  min_label?: string;
+  max_label?: string;
+  rows?: Item[];
+  columns?: Item[];
+  multiple?: boolean;
+  max_files?: number;
+  max_size_mb?: number;
+  types?: FileKind[];
+}
+
+export type ValidationKind = "email" | "url" | "number" | "length" | "regex";
+export interface QuestionValidation {
+  kind?: ValidationKind;
+  min?: number;
+  max?: number;
+  integer?: boolean;
+  pattern?: string;
+  message?: string;
+}
+
+export interface Question {
+  id: string;
+  type: QuestionType;
+  label: string;
+  help_text: string;
+  required: boolean;
+  options: QuestionOptions;
+  validation: QuestionValidation;
+  logic: { routes?: Record<string, string> };
+}
+
+export interface Section {
+  id: string;
+  title: string;
+  description: string;
+  /** "" = next section, "submit", or another section's id. */
+  go_to: string;
+  questions: Question[];
+}
+
+export type CollectEmails = "off" | "input" | "verified";
+
+export interface FormSettings {
+  closed_message: string;
+  collect_emails: CollectEmails;
+  require_sign_in: boolean;
+  limit_one_response: boolean;
+  allow_edit: boolean;
+  confirmation_message: string;
+  show_progress: boolean;
+  shuffle_questions: boolean;
+  public_link: boolean;
+  theme: { accent: string };
+}
+
+export interface Theme {
+  accent: string;
+  banner_url: string | null;
+  logo_url: string | null;
+}
+
+export interface FormSummaryRow {
+  id: string;
+  title: string;
+  description: string;
+  status: FormStatus;
+  share_slug: string;
+  role: FormRole;
+  owner: { id: string; full_name: string };
+  response_count: number;
+  held_count: number;
+  question_count: number;
+  response_quota: number | null;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface FormDetail extends Omit<FormSummaryRow, "question_count" | "owner"> {
+  owner: { id: string; full_name: string; email: string };
+  revision: number;
+  settings: FormSettings;
+  theme: Theme;
+  sections: Section[];
+  published_at: string | null;
+}
+
+export interface FileAnswer {
+  id: string;
+  name: string;
+  size: number;
+  url?: string;
+}
+
+export type AnswerValue = string | number | string[] | Record<string, string | string[]> | FileAnswer[] | null;
+
+export interface FormResponseRow {
+  id: string;
+  status: "valid" | "held";
+  respondent_email: string;
+  respondent: { id: string; full_name: string } | null;
+  submitted_at: string;
+  updated_at: string;
+  answers: Record<string, AnswerValue>;
+}
+
+export interface Paged<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+export interface QuestionSummary {
+  question_id: string;
+  type: QuestionType;
+  label: string;
+  answered: number;
+  choices?: { id: string; label: string; count: number }[];
+  average?: number | null;
+  columns?: Item[];
+  rows?: { id: string; label: string; counts: number[] }[];
+  recent?: string[];
+}
+
+export interface FormResults {
+  total: number;
+  held: number;
+  quota: number | null;
+  timeline: { date: string; count: number }[];
+  questions: QuestionSummary[];
+}
+
+export interface Collaborator {
+  id: string;
+  role: "editor" | "viewer";
+  user: { id: string; full_name: string; email: string };
+}
+
+const json = (body: unknown, method = "POST"): RequestInit => ({ method, body: JSON.stringify(body) });
+
+// ------------------------------------------------------------------ owner / collaborator API
+
+export const listForms = (params: { search?: string; status?: FormStatus | "" } = {}) => {
+  const q = new URLSearchParams();
+  if (params.search?.trim()) q.set("search", params.search.trim());
+  if (params.status) q.set("status", params.status);
+  return api<{ results: FormSummaryRow[]; limits: { max_forms: number | null; owned: number } }>(`/forms?${q}`);
+};
+export const createForm = (title?: string) => api<FormDetail>("/forms", json({ title }));
+export const getForm = (id: string) => api<FormDetail>(`/forms/${id}`);
+export const patchForm = (
+  id: string,
+  body: Partial<{ title: string; description: string; status: FormStatus; settings: Partial<FormSettings> }>,
+) => api<FormDetail>(`/forms/${id}`, json(body, "PATCH"));
+export const deleteForm = (id: string) => api<null>(`/forms/${id}`, { method: "DELETE" });
+export const saveContent = (id: string, doc: { revision: number; title: string; description: string; sections: Section[] }) =>
+  api<FormDetail>(`/forms/${id}/content`, json(doc, "PUT"));
+export const regenerateLink = (id: string) => api<FormDetail>(`/forms/${id}/link`, { method: "POST" });
+
+export function uploadThemeImage(id: string, kind: "banner" | "logo", file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return api<FormDetail>(`/forms/${id}/theme/${kind}`, { method: "POST", body });
+}
+export const removeThemeImage = (id: string, kind: "banner" | "logo") =>
+  api<FormDetail>(`/forms/${id}/theme/${kind}`, { method: "DELETE" });
+
+export const listCollaborators = (id: string) => api<{ results: Collaborator[] }>(`/forms/${id}/collaborators`);
+export const addCollaborator = (id: string, email: string, role: Collaborator["role"]) =>
+  api<Collaborator>(`/forms/${id}/collaborators`, json({ email, role }));
+export const updateCollaborator = (id: string, cid: string, role: Collaborator["role"]) =>
+  api<Collaborator>(`/forms/${id}/collaborators/${cid}`, json({ role }, "PATCH"));
+export const removeCollaborator = (id: string, cid: string) =>
+  api<null>(`/forms/${id}/collaborators/${cid}`, { method: "DELETE" });
+
+export const getResults = (id: string) => api<FormResults>(`/forms/${id}/summary`);
+export const listResponses = (id: string, page = 1, pageSize = 50) =>
+  api<Paged<FormResponseRow>>(`/forms/${id}/responses?page=${page}&page_size=${pageSize}`);
+export const deleteResponse = (id: string, rid: string) =>
+  api<null>(`/forms/${id}/responses/${rid}`, { method: "DELETE" });
+export const downloadAnswerFile = (url: string, name: string) => downloadFile(url, name);
+export const exportCsv = (id: string, title: string) =>
+  downloadFile(`/forms/${id}/export.csv`, `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "form"} - responses.csv`);
+
+/** Absolute URL of a theme image (served by the API without auth). */
+export const assetUrl = (path: string | null) => (path ? `${API_URL}${path}` : null);
+export const shareUrl = (slug: string) =>
+  typeof window === "undefined" ? `/f/${slug}` : `${window.location.origin}/f/${slug}`;
+
+// ------------------------------------------------------------------ public (respondent) API
+
+export type PublicState = "open" | "closed" | "sign_in" | "responded";
+
+export interface PublicForm {
+  state: PublicState;
+  title: string;
+  theme: Theme;
+  closed_message?: string;
+  allow_edit?: boolean;
+  description?: string;
+  status?: FormStatus;
+  preview?: boolean;
+  signed_in_email?: string | null;
+  settings?: Pick<
+    FormSettings,
+    "collect_emails" | "require_sign_in" | "limit_one_response" | "allow_edit" | "show_progress" | "shuffle_questions"
+  >;
+  sections?: Section[];
+}
+
+const RESPONDENT_KEY = "sores.forms.respondent";
+const EDIT_KEY = (slug: string) => `sores.forms.edit.${slug}`;
+
+/** Random per-browser token for "limit to 1 response" when the respondent is not signed in. */
+export function respondentToken() {
+  try {
+    let t = localStorage.getItem(RESPONDENT_KEY);
+    if (!t || !/^[A-Za-z0-9_-]{16,128}$/.test(t)) {
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      t = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(RESPONDENT_KEY, t);
+    }
+    return t;
+  } catch {
+    return "";
+  }
+}
+
+export const storedEditToken = (slug: string) => {
+  try {
+    return localStorage.getItem(EDIT_KEY(slug));
+  } catch {
+    return null;
+  }
+};
+export const storeEditToken = (slug: string, token: string) => {
+  try {
+    localStorage.setItem(EDIT_KEY(slug), token);
+  } catch {
+    /* storage blocked: editing just won't be offered later */
+  }
+};
+
+/** Public calls send the session when there is one; a dead session falls back to anonymous. */
+async function publicApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const token = respondentToken();
+  if (token) headers.set("X-Respondent-Token", token);
+  const withHeaders = { ...init, headers };
+  if (tokens.access) {
+    try {
+      return await api<T>(path, withHeaders);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401 && !tokens.access)) throw err;
+    }
+  }
+  const plain = new Headers(headers);
+  if (init.body && !(init.body instanceof FormData)) plain.set("Content-Type", "application/json");
+  const res = await fetch(`${API_URL}${path}`, { ...init, headers: plain });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
+}
+
+export function getPublicForm(slug: string, opts: { preview?: boolean; edit?: string | null } = {}) {
+  const q = new URLSearchParams();
+  if (opts.preview) q.set("preview", "1");
+  if (opts.edit) q.set("edit", opts.edit);
+  return publicApi<PublicForm>(`/public/forms/${encodeURIComponent(slug)}${q.size ? `?${q}` : ""}`);
+}
+
+export interface SubmitResult {
+  id: string;
+  confirmation_message: string;
+  edit_token?: string;
+}
+
+/** answers: {question_id: value}; file questions: list of kept file ids (edits), new files in `files`. */
+function submissionBody(answers: Record<string, unknown>, email: string, files: Record<string, File[]>) {
+  const hasFiles = Object.values(files).some((f) => f.length);
+  if (!hasFiles) return JSON.stringify({ answers, email });
+  const body = new FormData();
+  body.append("answers", JSON.stringify(answers));
+  body.append("email", email);
+  for (const [qid, list] of Object.entries(files)) for (const f of list) body.append(`file:${qid}`, f);
+  return body;
+}
+
+export const submitResponse = (slug: string, answers: Record<string, unknown>, email: string, files: Record<string, File[]>) =>
+  publicApi<SubmitResult>(`/public/forms/${encodeURIComponent(slug)}/responses`, {
+    method: "POST",
+    body: submissionBody(answers, email, files),
+  });
+
+export const getEditableResponse = (slug: string, token: string) =>
+  publicApi<{ email: string; answers: Record<string, AnswerValue>; submitted_at: string }>(
+    `/public/forms/${encodeURIComponent(slug)}/responses/${encodeURIComponent(token)}`,
+  );
+
+export const updateResponse = (
+  slug: string,
+  token: string,
+  answers: Record<string, unknown>,
+  email: string,
+  files: Record<string, File[]>,
+) =>
+  publicApi<SubmitResult>(`/public/forms/${encodeURIComponent(slug)}/responses/${encodeURIComponent(token)}`, {
+    method: "PUT",
+    body: submissionBody(answers, email, files),
+  });
