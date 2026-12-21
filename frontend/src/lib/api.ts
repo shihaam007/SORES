@@ -6,6 +6,8 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000
 
 const ACCESS = "sores.access";
 const REFRESH = "sores.refresh";
+/** localStorage keys of the session; other tabs watch them (see lib/auth.tsx). */
+export const TOKEN_KEYS = [ACCESS, REFRESH];
 
 // Sent as Accept-Language so the backend returns errors in the UI language.
 let requestLocale: Locale = "en";

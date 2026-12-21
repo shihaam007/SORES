@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
+import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { CheckIcon, GraduationIcon, PresenterIcon, SearchIcon, UniversityIcon } from "@/components/icons";
 import { PlanPicker } from "@/components/onboarding/PlanPicker";
 import { StepProgress } from "@/components/onboarding/StepProgress";
@@ -376,14 +377,12 @@ export default function RegisterPage() {
   const [sent, setSent] = useState<{ name: string; email: string } | null>(null);
   const [registering, setRegistering] = useState(false);
 
-  // Someone already signed in who opens /register goes to the app; a new account stays for step 3.
-  useEffect(() => {
-    if (user && stage !== "plan" && !registering) router.replace(afterSignIn(user.role));
-  }, [user, stage, registering, router]);
-
   const institution = choice === "institution";
   const steps = [o.steps.type, o.steps.details, institution ? o.steps.review : o.steps.plan];
   const current = { type: 0, details: 1, plan: 2, sent: 3 }[stage];
+
+  // Still signed in (and not a brand-new account on step 3): offer to continue or sign out first.
+  if (user && stage !== "plan" && !registering) return <SignedInNotice mode="register" />;
 
   return (
     <div className="space-y-10">

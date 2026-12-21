@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, tokens, type Role, type User } from "./api";
+import { TOKEN_KEYS, api, tokens, type Role, type User } from "./api";
 import type { Locale } from "./i18n";
 
 export interface RegisterData {
@@ -25,7 +25,16 @@ interface AuthState {
   updateProfile: (data: ProfileUpdate) => Promise<User>;
   /** Reload GET /me (e.g. after choosing a plan). */
   refresh: () => Promise<User>;
-  logout: () => void;
+  /** End the session everywhere; the app shell then goes to `next` (default: the landing page). */
+  logout: (next?: string) => void;
+}
+
+// Where the app shell sends someone who just logged out on purpose (otherwise: /login).
+let logoutTarget: string | null = null;
+export function takeLogoutTarget() {
+  const next = logoutTarget;
+  logoutTarget = null;
+  return next;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -39,6 +48,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const load = tokens.access || tokens.refresh ? api<User>("/me").then(setUser) : Promise.resolve();
     load.catch(() => tokens.clear()).finally(() => setLoading(false));
   }, []);
+
+  // Keep every tab on the same account. The tokens live in localStorage, shared by all tabs:
+  // without this, a tab still showing account A would send account B's token after a switch.
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    const resync = () => {
+      if (!tokens.access && !tokens.refresh) {
+        setUser(null); // signed out elsewhere (or this page came back from the back/forward cache)
+        return;
+      }
+      api<User>("/me")
+        .then((me) => {
+          // Another account signed in: start clean so nothing from the old account stays on screen.
+          if (userId && me.id !== userId) window.location.reload();
+          else setUser(me);
+        })
+        .catch(() => setUser(null));
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || TOKEN_KEYS.includes(e.key)) resync();
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) resync();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [userId]);
 
   const login = useCallback(async (email: string, password: string) => {
     const t = await api<{ access: string; refresh: string }>("/auth/login", {
@@ -75,10 +115,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return me;
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback((next = "/") => {
+    logoutTarget = next;
     // Xir session-ka backend-ka (token-yadu mar dambe ma shaqeeyaan); khaladku ma joojiyo logout-ka.
     if (tokens.access) api("/auth/logout", { method: "POST" }, false).catch(() => {});
     tokens.clear();
+    // Per-tab leftovers of this account (e.g. a question waiting for the AI chat).
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith("sores.")) sessionStorage.removeItem(key);
     setUser(null);
   }, []);
 

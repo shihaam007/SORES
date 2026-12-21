@@ -60,7 +60,7 @@ export function AskBox() {
                 setMode(id);
                 inputRef.current?.focus();
               }}
-              className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-3.5 sm:text-sm ${
+              className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-[13px] font-medium whitespace-nowrap max-[359px]:px-2 max-[359px]:text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-3.5 sm:text-sm ${
                 mode === id ? "bg-white text-accent" : "text-white hover:bg-white/15"
               }`}
             >

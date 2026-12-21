@@ -21,12 +21,13 @@ import {
   UniversityIcon,
   UserIcon,
 } from "@/components/icons";
+import { AccountMenu } from "@/components/auth/AccountMenu";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PlanBanner } from "@/components/onboarding/PlanBanner";
 import { Logo, RobotMark } from "@/components/Logo";
 import { adminNav } from "@/lib/admin-nav";
-import { useAuth } from "@/lib/auth";
+import { takeLogoutTarget, useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
 import { canManageUniversity } from "@/lib/reports-api";
@@ -79,7 +80,6 @@ function SidebarContent({
 }) {
   const { user, logout } = useAuth();
   const { t, locale } = useLocale();
-  const router = useRouter();
   const pathname = usePathname();
   const isAdmin = user?.role === "super_admin";
   const home = isAdmin ? "/admin" : "/dashboard";
@@ -207,10 +207,7 @@ function SidebarContent({
           </div>
           <button
             type="button"
-            onClick={() => {
-              logout();
-              router.replace("/login");
-            }}
+            onClick={() => logout("/")}
             title={tip(t.appNav.logout)}
             className={`mt-2 flex h-10 w-full items-center gap-3 rounded-lg ${collapsed ? "justify-center" : "px-3"} text-sm text-muted transition-colors hover:bg-highlight/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover`}
           >
@@ -241,7 +238,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
+    // replace(): the signed-in page leaves the history, so Back cannot bring it back.
+    if (!loading && !user) router.replace(takeLogoutTarget() ?? "/login");
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -283,7 +281,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-transparent bg-white/90 px-4 py-3 backdrop-blur sm:px-8 print:hidden">
+        <header className="sticky top-0 z-30 flex items-center gap-2 sm:gap-3 border-b border-transparent bg-white/90 px-4 py-3 backdrop-blur sm:px-8 print:hidden">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -294,12 +292,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           >
             <MenuIcon />
           </button>
-          <div className="lg:hidden">
+          <div className="max-[359px]:hidden lg:hidden">
             <Logo href={user.role === "super_admin" ? "/admin" : "/dashboard"} />
           </div>
-          <div className="ms-auto flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
             <NotificationBell />
-            <LanguageSwitcher />
+            <LanguageSwitcher compact />
+            <AccountMenu />
           </div>
         </header>
         <PlanBanner />

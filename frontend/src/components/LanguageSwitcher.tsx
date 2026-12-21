@@ -29,7 +29,11 @@ function Flag({ locale }: { locale: Locale }) {
 }
 
 /** `placement="up"` opens the menu above the button (e.g. in a footer). */
-export function LanguageSwitcher({ placement = "down" }: { placement?: "down" | "up" } = {}) {
+/** `compact`: below the sm breakpoint only the flag shows (the name stays in the aria-label). */
+export function LanguageSwitcher({
+  placement = "down",
+  compact = false,
+}: { placement?: "down" | "up"; compact?: boolean } = {}) {
   const { locale, t, setLocale } = useLocale();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -95,10 +99,10 @@ export function LanguageSwitcher({ placement = "down" }: { placement?: "down" | 
             setOpen(true);
           }
         }}
-        className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-primary transition-colors duration-150 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
+        className={`inline-flex items-center gap-2 rounded-lg border border-line bg-white ${compact ? "px-2.5 sm:px-3" : "px-3"} py-2 text-sm font-medium text-primary transition-colors duration-150 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover`}
       >
         <Flag locale={locale} />
-        <span lang={locale} className="max-[379px]:sr-only">{LANGUAGES[locale].name}</span>
+          <span lang={locale} className={compact ? "max-sm:sr-only" : "max-[379px]:sr-only"}>{LANGUAGES[locale].name}</span>
         <svg
           aria-hidden
           viewBox="0 0 20 20"

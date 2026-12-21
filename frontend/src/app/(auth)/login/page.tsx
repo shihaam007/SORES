@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
+import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -17,10 +18,6 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(false);
-
-  useEffect(() => {
-    if (user && !success) router.replace(afterSignIn(user.role));
-  }, [user, success, router]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -44,6 +41,9 @@ export default function LoginPage() {
       setPending(false);
     }
   }
+
+  // Still signed in: offer to continue or sign out first (switch account) instead of redirecting.
+  if (user && !success) return <SignedInNotice mode="login" />;
 
   return (
     <>
