@@ -203,7 +203,7 @@ export function PlanPicker({
     segmentChoice ??
     data?.plans.find((p) => p.slug === initialPlan)?.segment ??
     data?.plans.find((p) => p.slug === user?.subscription?.plan.slug)?.segment ??
-    "academic";
+    (user?.signup_type === "industry" ? "industry" : "academic");
   const plans = data?.plans.filter((p) => (p.segment ?? "academic") === segment) ?? [];
   const picked = plans.some((p) => p.slug === initialPlan);
   const recommended = data ? (picked ? initialPlan : recommendedPlan(plans, user?.signup_type)) : null;

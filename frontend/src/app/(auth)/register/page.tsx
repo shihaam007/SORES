@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { SignedInNotice } from "@/components/auth/SignedInNotice";
-import { CheckIcon, GraduationIcon, PresenterIcon, SearchIcon, UniversityIcon } from "@/components/icons";
+import { BriefcaseIcon, CheckIcon, GraduationIcon, PresenterIcon, SearchIcon, UniversityIcon } from "@/components/icons";
 import { PlanPicker } from "@/components/onboarding/PlanPicker";
 import { StepProgress } from "@/components/onboarding/StepProgress";
 import { UniversitySignup } from "@/components/university/UniversitySignup";
@@ -14,16 +14,24 @@ import { useAuth } from "@/lib/auth";
 import { afterSignIn } from "@/lib/chat";
 import { MESSAGES } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
-import { ONBOARD_TEXT, type AccountChoice } from "@/lib/onboard-text";
+import { ONBOARD_TEXT, type AccountChoice, type Sector } from "@/lib/onboard-text";
 import type { Interval } from "@/lib/admin-org-api";
 import { UNI_TEXT } from "@/lib/uni-text";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CHOICES: { key: AccountChoice; Icon: (p: { className?: string }) => React.ReactNode }[] = [
+type IconType = (p: { className?: string }) => React.ReactNode;
+// Academic covers students, researchers, lecturers and universities; Industry is one account type.
+const CHOICES: { key: AccountChoice; Icon: IconType }[] = [
   { key: "student", Icon: GraduationIcon },
   { key: "researcher", Icon: SearchIcon },
   { key: "lecturer", Icon: PresenterIcon },
   { key: "institution", Icon: UniversityIcon },
+  { key: "industry", Icon: BriefcaseIcon },
+];
+const ACADEMIC = CHOICES.filter((c) => c.key !== "industry");
+const SECTORS: { key: Sector; Icon: IconType }[] = [
+  { key: "academic", Icon: GraduationIcon },
+  { key: "industry", Icon: BriefcaseIcon },
 ];
 
 type Stage = "type" | "details" | "plan";
@@ -46,10 +54,76 @@ function clearError<K extends string>(
   set((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev));
 }
 
-/** Step 1: four large cards (a radio group). */
-function AccountTypeStep({ value, onChange, onNext }: { value: AccountChoice | null; onChange: (v: AccountChoice) => void; onNext: () => void }) {
+/** A large selectable card (one radio of a group). */
+function ChoiceCard({
+  name,
+  value,
+  selected,
+  onSelect,
+  Icon,
+  title,
+  points,
+  compact,
+}: {
+  name: string;
+  value: string;
+  selected: boolean;
+  onSelect: () => void;
+  Icon: IconType;
+  title: string;
+  points: string[];
+  compact?: boolean;
+}) {
+  return (
+    <label
+      className={`relative flex cursor-pointer gap-4 rounded-2xl border-2 bg-white transition-all duration-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover has-[:focus-visible]:ring-offset-2 ${
+        compact ? "p-4" : "p-5"
+      } ${selected ? "border-primary-hover shadow-lift" : "border-line hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-soft"}`}
+    >
+      <input type="radio" name={name} value={value} checked={selected} onChange={onSelect} className="sr-only" />
+      <span
+        aria-hidden
+        className={`grid shrink-0 place-items-center rounded-xl transition-colors ${compact ? "size-10" : "size-12"} ${
+          selected ? "bg-primary-hover text-white" : "bg-tint text-primary-hover"
+        }`}
+      >
+        <Icon className={compact ? "size-5" : "size-6"} />
+      </span>
+      <span className="min-w-0 pe-6">
+        <span className={`block font-display leading-snug ${compact ? "text-base" : "text-lg"}`}>{title}</span>
+        <span className="mt-1.5 block space-y-1 text-sm text-muted">
+          {points.map((p) => (
+            <span key={p} className="block">
+              {p}
+            </span>
+          ))}
+        </span>
+      </span>
+      <span
+        aria-hidden
+        className={`absolute end-4 top-4 grid size-6 place-items-center rounded-full border-2 transition-colors ${
+          selected ? "border-primary-hover bg-primary-hover text-white" : "border-line bg-white text-transparent"
+        }`}
+      >
+        <CheckIcon className="size-3.5" />
+      </span>
+    </label>
+  );
+}
+
+/** Step 1: Academic or Industry (like /pricing); Academic then asks student, researcher, lecturer or university. */
+function AccountTypeStep({
+  value,
+  onChange,
+  onNext,
+}: {
+  value: AccountChoice | null;
+  onChange: (v: AccountChoice | null) => void;
+  onNext: () => void;
+}) {
   const { t, locale } = useLocale();
   const o = ONBOARD_TEXT[locale];
+  const [sector, setSector] = useState<Sector | null>(value ? (value === "industry" ? "industry" : "academic") : null);
   const note = value ? o.type.notes[value] : undefined;
   return (
     <form
@@ -64,55 +138,45 @@ function AccountTypeStep({ value, onChange, onNext }: { value: AccountChoice | n
       <fieldset className="mt-8">
         <legend className="sr-only">{o.type.title}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
-          {CHOICES.map(({ key, Icon }) => {
-            const card = o.type.cards[key];
-            const selected = value === key;
-            return (
-              <label
-                key={key}
-                className={`relative flex cursor-pointer gap-4 rounded-2xl border-2 bg-white p-5 transition-all duration-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover has-[:focus-visible]:ring-offset-2 ${
-                  selected ? "border-primary-hover shadow-lift" : "border-line hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-soft"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="account_type"
-                  value={key}
-                  checked={selected}
-                  onChange={() => onChange(key)}
-                  className="sr-only"
-                />
-                <span
-                  aria-hidden
-                  className={`grid size-12 shrink-0 place-items-center rounded-xl transition-colors ${
-                    selected ? "bg-primary-hover text-white" : "bg-tint text-primary-hover"
-                  }`}
-                >
-                  <Icon className="size-6" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-display text-lg leading-snug">{card.title}</span>
-                  <span className="mt-1.5 block space-y-1 text-sm text-muted">
-                    {card.points.map((p) => (
-                      <span key={p} className="block">
-                        {p}
-                      </span>
-                    ))}
-                  </span>
-                </span>
-                <span
-                  aria-hidden
-                  className={`absolute end-4 top-4 grid size-6 place-items-center rounded-full border-2 transition-colors ${
-                    selected ? "border-primary-hover bg-primary-hover text-white" : "border-line bg-white text-transparent"
-                  }`}
-                >
-                  <CheckIcon className="size-3.5" />
-                </span>
-              </label>
-            );
-          })}
+          {SECTORS.map(({ key, Icon }) => (
+            <ChoiceCard
+              key={key}
+              name="sector"
+              value={key}
+              selected={sector === key}
+              onSelect={() => {
+                setSector(key);
+                onChange(key === "industry" ? "industry" : value && value !== "industry" ? value : null);
+              }}
+              Icon={Icon}
+              title={o.type.sectors[key].title}
+              points={o.type.sectors[key].points}
+            />
+          ))}
         </div>
       </fieldset>
+
+      {sector === "academic" && (
+        <fieldset className="step-enter mt-8">
+          <legend className="mb-3 text-sm font-semibold text-primary">{o.type.whichAcademic}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {ACADEMIC.map(({ key, Icon }) => (
+              <ChoiceCard
+                key={key}
+                name="account_type"
+                value={key}
+                selected={value === key}
+                onSelect={() => onChange(key)}
+                Icon={Icon}
+                title={o.type.cards[key].title}
+                points={o.type.cards[key].points}
+                compact
+              />
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       {note && (
         <p role="status" className="step-enter mt-5 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
           {note}

@@ -150,6 +150,10 @@ class MaintenanceAndRegistrationTests(RBACBase):
         res = self.post("auth/register", {**data, "email": "n2@x.test", "account_type": "lecturer"})
         self.assertEqual((res.status_code, res.data["user"]["role"]), (201, "researcher"))
         self.assertNotIn("research.supervise", res.data["user"]["permissions"])
+        # Industry: an independent account (researcher role) whose plans come from the Industry section.
+        res = self.post("auth/register", {**data, "email": "n4@x.test", "account_type": "industry"})
+        self.assertEqual((res.status_code, res.data["user"]["role"]), (201, "researcher"))
+        self.assertEqual(User.objects.get(email="n4@x.test").signup_type, "industry")
 
         SystemSetting.objects.create(key="allow_registration", value=False)
         self.assertEqual(self.post("auth/register", {**data, "email": "n3@x.test"}).status_code, 403)
