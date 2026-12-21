@@ -29,14 +29,16 @@ export const REQ_TONE: Record<ReqStatus, Tone> = {
   withdrawn: "gray",
 };
 
-type View = "to_review" | "all";
+export type View = "to_review" | "all";
 
-export function ReviewBoard() {
+/** `view` fixes the list (and hides the switch) when a parent page shows its own tabs. */
+export function ReviewBoard({ view: fixedView }: { view?: View } = {}) {
   const { locale } = useLocale();
   const { user } = useAuth();
   const r = RS_TEXT[locale];
   const c = ORG_TEXT[locale].common;
-  const [view, setView] = useState<View>("to_review");
+  const [chosenView, setView] = useState<View>("to_review");
+  const view = fixedView ?? chosenView;
   const [filters, setFilters] = useState({ status: "", search: "", page: 1 });
   const [rows, setRows] = useState<Review[]>([]);
   const [count, setCount] = useState(0);
@@ -75,7 +77,7 @@ export function ReviewBoard() {
 
   return (
     <>
-      <div role="tablist" className="flex flex-wrap gap-2">
+      <div role="tablist" className={`flex flex-wrap gap-2 ${fixedView ? "hidden" : ""}`}>
         {(Object.keys(r.reviews.views) as View[]).map((v) => (
           <button
             key={v}

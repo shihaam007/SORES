@@ -69,8 +69,6 @@ class PlanSerializer(serializers.ModelSerializer):
             if "price" in attrs and attrs["price"] is not None and attrs["price"] == 0:
                 raise serializers.ValidationError({"price": "University plans cannot be free. Use the free trial instead."})
         else:
-            if attrs.get("yearly_price") is not None:
-                raise serializers.ValidationError({"yearly_price": "A yearly price is only for university plans."})
             if attrs.get("trial_enabled"):
                 raise serializers.ValidationError({"trial_enabled": "The free trial is only for university plans."})
         if self.instance and "audience" in attrs and attrs["audience"] != self.instance.audience:
@@ -196,5 +194,6 @@ class ChoosePlanSerializer(serializers.Serializer):
     plan = serializers.SlugRelatedField(
         slug_field="slug", queryset=Plan.objects.filter(audience=Plan.Audience.INDIVIDUAL, is_active=True)
     )
+    billing_period = serializers.ChoiceField(choices=Plan.Interval.choices, required=False, default="")
     provider = serializers.CharField(max_length=12, required=False, allow_blank=True, default="")
     reference = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")

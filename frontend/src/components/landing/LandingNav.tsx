@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowRightIcon, CloseIcon, MenuIcon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -19,12 +20,17 @@ export function LandingNav() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // Section links jump within the home page; from other pages (e.g. /pricing) they go home first.
+  const pathname = usePathname();
+  const home = pathname === "/";
+  const section = (id: string) => (home ? `#${id}` : `/#${id}`);
   const links = [
-    { href: "#how-it-works", label: t.landingNav.howItWorks },
-    { href: "#use-cases", label: t.landingNav.useCases },
-    { href: "#impact", label: t.landingNav.impact },
-    { href: "#faq", label: t.landingNav.faq },
-    { href: "#contact", label: t.landingNav.contact },
+    { href: section("how-it-works"), label: t.landingNav.howItWorks },
+    { href: section("use-cases"), label: t.landingNav.useCases },
+    { href: section("impact"), label: t.landingNav.impact },
+    { href: "/pricing", label: t.landingNav.pricing },
+    { href: section("faq"), label: t.landingNav.faq },
+    { href: section("contact"), label: t.landingNav.contact },
   ];
 
   // Compact header with a shadow once the page is scrolled.
@@ -37,7 +43,8 @@ export function LandingNav() {
   }, []);
 
   // Highlight the link of the section in the middle of the screen.
-  const [active, setActive] = useState("");
+  const [visible, setActive] = useState("");
+  const active = home ? visible : pathname;
   useEffect(() => {
     const ids = ["how-it-works", "use-cases", "principles", "impact", "faq", "contact"];
     const sections = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
@@ -68,7 +75,7 @@ export function LandingNav() {
                 key={l.href}
                 href={l.href}
                 aria-current={active === l.href ? "true" : undefined}
-                className={`rounded-full px-3.5 py-2 text-sm font-medium transition-colors hover:bg-highlight/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
+                className={`whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors hover:bg-highlight/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
                   active === l.href ? "bg-highlight/60 text-accent" : "text-primary"
                 }`}
               >
@@ -81,10 +88,10 @@ export function LandingNav() {
             <LanguageSwitcher />
             {/* Wrapped so "hidden" isn't overridden by the button's own inline-flex. */}
             <div className="hidden items-center gap-2 sm:flex">
-              <Link href="/login" className={buttonClass("ghost", "md", "rounded-full!")}>
+              <Link href="/login" className={buttonClass("ghost", "md", "whitespace-nowrap rounded-full!")}>
                 {t.landingNav.signIn}
               </Link>
-              <Link href="/register" className={buttonClass("primary", "md", "group rounded-full!")}>
+              <Link href="/register" className={buttonClass("primary", "md", "group whitespace-nowrap rounded-full!")}>
                 {t.landingNav.signUp}
                 <ArrowRightIcon className="size-4 transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
               </Link>

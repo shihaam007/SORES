@@ -582,7 +582,7 @@ function PlansView({ o, locale, plans, onChanged }: { o: OrgText; locale: string
                 </td>
                 <td className="px-4 py-3">{b.audience[p.audience]}</td>
                 <td className="whitespace-nowrap px-4 py-3">
-                  {p.audience === "institution" && p.price !== null ? (
+                  {p.price !== null && (p.audience === "institution" || p.yearly_price) ? (
                     <>
                       <p>
                         {formatMoney(p.price, p.currency, locale)} {uniText(locale).plan.perMonth}
@@ -688,6 +688,8 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const audienceLocked = !!plan && plan.subscribers_count > 0;
+  // Any monthly plan can also be sold yearly (usually cheaper); the free trial is for universities only.
+  const offersYearly = uni || form.interval === "month";
 
   async function submit() {
     const body: PlanInput = {
@@ -695,7 +697,7 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
       description: form.description.trim(),
       audience: form.audience,
       price: form.price.trim() === "" ? null : form.price.trim(),
-      yearly_price: uni && form.yearly_price.trim() !== "" ? form.yearly_price.trim() : null,
+      yearly_price: offersYearly && form.yearly_price.trim() !== "" ? form.yearly_price.trim() : null,
       trial_enabled: uni && form.trial_enabled,
       currency: form.currency.trim().toUpperCase(),
       interval: form.interval,
@@ -755,7 +757,7 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
           </Select>
         </div>
       </div>
-      {uni && (
+      {offersYearly && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label={up.yearlyPrice}
@@ -765,18 +767,20 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
             onChange={(e) => setForm({ ...form, yearly_price: e.target.value })}
             dir="ltr"
           />
-          <label className="flex items-start gap-2.5 pt-7 text-sm">
-            <input
-              type="checkbox"
-              checked={form.trial_enabled}
-              onChange={(e) => setForm({ ...form, trial_enabled: e.target.checked })}
-              className="mt-0.5 size-4 accent-primary-hover"
-            />
-            <span>
-              <span className="font-medium">{up.trial}</span>
-              <span className="block text-xs text-muted">{up.trialHint}</span>
-            </span>
-          </label>
+          {uni && (
+            <label className="flex items-start gap-2.5 pt-7 text-sm">
+              <input
+                type="checkbox"
+                checked={form.trial_enabled}
+                onChange={(e) => setForm({ ...form, trial_enabled: e.target.checked })}
+                className="mt-0.5 size-4 accent-primary-hover"
+              />
+              <span>
+                <span className="font-medium">{up.trial}</span>
+                <span className="block text-xs text-muted">{up.trialHint}</span>
+              </span>
+            </label>
+          )}
         </div>
       )}
       <TextArea label={p.description} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />

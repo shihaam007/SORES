@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { CheckIcon, GraduationIcon, PresenterIcon, SearchIcon, UniversityIcon } from "@/components/icons";
@@ -15,6 +15,7 @@ import { afterSignIn } from "@/lib/chat";
 import { MESSAGES } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
 import { ONBOARD_TEXT, type AccountChoice } from "@/lib/onboard-text";
+import type { Interval } from "@/lib/admin-org-api";
 import { UNI_TEXT } from "@/lib/uni-text";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -290,6 +291,21 @@ export default function RegisterPage() {
   const [choice, setChoice] = useState<AccountChoice | null>(null);
   const [registering, setRegistering] = useState(false);
   const [uniStep, setUniStep] = useState(0);
+  // Set from /pricing links: /register?type=institution&plan=<slug>&period=year
+  const [wanted, setWanted] = useState<{ plan: string; period: Interval }>({ plan: "", period: "month" });
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const q = new URLSearchParams(window.location.search);
+      const type = q.get("type") as AccountChoice | null;
+      if (type && CHOICES.some((c) => c.key === type)) {
+        setChoice(type);
+        setStage("details");
+      }
+      setWanted({ plan: q.get("plan") ?? "", period: q.get("period") === "year" ? "year" : "month" });
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
 
   const institution = choice === "institution";
   const u = UNI_TEXT[locale].steps;
@@ -322,10 +338,14 @@ export default function RegisterPage() {
             onStep={setUniStep}
             onBack={() => setStage("type")}
             onStart={setRegistering}
+            initialPlan={wanted.plan}
+            initialPeriod={wanted.period}
           />
         )}
 
-        {stage === "plan" && user && <PlanPicker finishHref={afterSignIn()} onLater={() => router.replace(afterSignIn())} />}
+        {stage === "plan" && user && (
+          <PlanPicker finishHref={afterSignIn()} onLater={() => router.replace(afterSignIn())} initialPeriod={wanted.period} />
+        )}
         {stage === "plan" && !user && <p className="text-center text-muted">…</p>}
 
       </div>

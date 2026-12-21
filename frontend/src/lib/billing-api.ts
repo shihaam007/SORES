@@ -4,17 +4,37 @@
 import type { Interval } from "./admin-org-api";
 import { api, type Role, type User } from "./api";
 
-export interface PublicPlan {
+/** A plan as backend/billing/university.py `plan_payload` sends it (prices per billing period). */
+export interface PricedPlan {
   id: string;
-  name: string;
   slug: string;
+  name: string;
   description: string;
-  price: string | null;
   currency: string;
-  interval: Interval;
+  monthly_price: string | null;
+  yearly_price: string | null;
+  yearly_saving_percent: number | null;
+  trial_enabled: boolean;
+  trial_days: number;
+  is_free?: boolean;
+  custom?: boolean;
   limits: Partial<Record<string, number | null>>;
   features: Record<string, boolean>;
+}
+
+/** A self-service plan: the admin fields plus the per-period prices of `plan_payload`. */
+export interface PublicPlan extends PricedPlan {
+  price: string | null;
+  interval: Interval;
   is_free: boolean;
+  audience: "individual" | "institution";
+}
+
+/** GET public/plans — the public pricing page (no sign-in). */
+export interface PublicPricing {
+  individual: PublicPlan[];
+  institution: PublicPlan[];
+  trial_days: number;
 }
 
 export type PayMethod = "waafi_evc" | "zaad" | "sahal" | "cash";
@@ -28,7 +48,17 @@ export interface PlansResponse {
 
 export interface MySubscription {
   id: string;
-  plan: { id: string; slug: string; name: string; price: string | null; currency: string; interval: Interval; is_free: boolean };
+  plan: {
+    id: string;
+    slug: string;
+    name: string;
+    price: string | null;
+    yearly_price: string | null;
+    currency: string;
+    interval: Interval;
+    is_free: boolean;
+  };
+  billing_period: Interval;
   status: "active" | "suspended" | "expired" | "cancelled";
   awaiting_payment: boolean;
   current_period_end: string | null;
@@ -37,8 +67,9 @@ export interface MySubscription {
 
 export const billingApi = {
   plans: () => api<PlansResponse>("/billing/plans"),
+  pricing: () => api<PublicPricing>("/public/plans", {}, false),
   mine: () => api<{ subscription: MySubscription | null }>("/billing/me"),
-  choose: (body: { plan: string; provider?: PayMethod | ""; reference?: string }) =>
+  choose: (body: { plan: string; billing_period?: Interval; provider?: PayMethod | ""; reference?: string }) =>
     api<{ subscription: MySubscription | null }>("/billing/me", { method: "POST", body: JSON.stringify(body) }),
 };
 

@@ -43,10 +43,23 @@ def check_audience(plan, *, institution=None, user=None):
         raise ValidationError({"plan": "This plan is not active."})
 
 
-def default_period_end(plan, start):
+def period_price(plan, period):
+    """
+    Qiimaha muddada (month | year): `price` waa qiimaha `plan.interval`; `yearly_price` waa ikhtiyaar
+    (qiimo-dhimis sannadle ah) qorshayaasha bille ah. None = muddadaas lama bixiyo.
+    """
+    if period == plan.interval:
+        return plan.price
+    if period == Plan.Interval.YEAR:
+        return plan.yearly_price
+    return None
+
+
+def default_period_end(plan, start, period=None):
     if plan.is_free or plan.price is None:
         return None
-    return start + timedelta(days=365 if plan.interval == Plan.Interval.YEAR else 30)
+    period = period or plan.interval
+    return start + timedelta(days=365 if period == Plan.Interval.YEAR else 30)
 
 
 def current_subscription(owner_field, owner):
@@ -125,8 +138,10 @@ def my_subscription_summary(user):
         "plan": {
             "id": str(sub.plan_id), "slug": sub.plan.slug, "name": sub.plan.name,
             "price": None if sub.plan.price is None else str(sub.plan.price),
+            "yearly_price": None if sub.plan.yearly_price is None else str(sub.plan.yearly_price),
             "currency": sub.plan.currency, "interval": sub.plan.interval, "is_free": sub.plan.is_free,
         },
+        "billing_period": sub.billing_period or sub.plan.interval,
         "status": sub.status,
         "awaiting_payment": is_awaiting_payment(sub),
         "current_period_end": sub.current_period_end.isoformat() if sub.current_period_end else None,
@@ -138,7 +153,7 @@ def my_subscription_summary(user):
     }
 
 
-def choose_plan(user, plan, *, provider="", reference="", request=None):
+def choose_plan(user, plan, *, billing_period="", provider="", reference="", request=None):
     """
     Qofka (arday / cilmi-baare) wuxuu doortaa qorshihiisa marka uu is-diiwaangeliyo.
     Bilaash: isla markiiba firfircoon. Lacag leh: 'awaiting payment' + lacag pending — waxba
@@ -151,6 +166,10 @@ def choose_plan(user, plan, *, provider="", reference="", request=None):
     check_audience(plan, user=user)
     if plan.price is None:
         raise ValidationError({"plan": "This plan has custom pricing. Please contact us."})
+    billing_period = billing_period or plan.interval
+    amount = period_price(plan, billing_period)
+    if not plan.is_free and (amount is None or amount <= 0):
+        raise ValidationError({"billing_period": "This billing option is not available for this plan."})
 
     with transaction.atomic():
         current = (
@@ -159,7 +178,7 @@ def choose_plan(user, plan, *, provider="", reference="", request=None):
         if current is not None:
             if not is_awaiting_payment(current):
                 raise ValidationError({"detail": "You already have a plan. Contact support to change it."})
-            if current.plan_id == plan.id:
+            if current.plan_id == plan.id and (current.billing_period or plan.interval) == billing_period:
                 raise ValidationError({"plan": "You have already requested this plan."})
             # Wuxuu beddelay go'aankiisa intii uu sugayay: codsigii hore waa la joojiyaa.
             current.payments.filter(status=Payment.Status.PENDING).update(
@@ -174,11 +193,11 @@ def choose_plan(user, plan, *, provider="", reference="", request=None):
             raise ValidationError({"provider": "Choose how you will pay."})
         now = timezone.now()
         sub = Subscription.objects.create(
-            plan=plan, user=user, status=S.SUSPENDED, status_reason=AWAITING_PAYMENT,
+            plan=plan, user=user, status=S.SUSPENDED, status_reason=AWAITING_PAYMENT, billing_period=billing_period,
             started_at=now, current_period_start=now, current_period_end=None,
         )
         payment = Payment.objects.create(
-            subscription=sub, provider=provider, amount=plan.price, currency=plan.currency,
+            subscription=sub, provider=provider, amount=amount, currency=plan.currency,
             status=Payment.Status.PENDING, reference=reference.strip()[:120],
             note="Submitted by the user at sign-up.", recorded_by=user,
         )
@@ -195,7 +214,7 @@ def activate_if_awaiting(payment, *, actor, request=None):
     set_status(sub, S.ACTIVE, actor=actor, reason="Payment confirmed.", request=request)
     now = timezone.now()
     sub.current_period_start = now
-    sub.current_period_end = default_period_end(sub.plan, now)
+    sub.current_period_end = default_period_end(sub.plan, now, sub.billing_period or None)
     sub.save(update_fields=["current_period_start", "current_period_end", "updated_at"])
     if sub.user_id:
         from notifications.models import Notification
