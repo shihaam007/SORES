@@ -1,7 +1,10 @@
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from billing.models import Plan
+from accounts.models import User
+from billing.models import Payment, Plan
 from billing.serializers import PlanBriefSerializer
+from billing.services import SELF_SERVICE_PROVIDERS
 from .models import Institution, Membership
 
 EDITABLE = ["name", "domain", "contact_name", "contact_email", "contact_phone", "country", "city"]
@@ -15,14 +18,27 @@ class SubscriptionBriefSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     plan = PlanBriefSerializer()
     status = serializers.CharField()
+    billing_period = serializers.CharField()
+    started_at = serializers.DateTimeField()
+    current_period_start = serializers.DateTimeField()
     current_period_end = serializers.DateTimeField()
+    trial_ends_at = serializers.DateTimeField()
     status_reason = serializers.CharField()
+    pending_payment = serializers.SerializerMethodField()
+
+    def get_pending_payment(self, obj) -> dict | None:
+        p = obj.payments.filter(status=Payment.Status.PENDING).order_by("-created_at").first()
+        if p is None:
+            return None
+        return {"id": str(p.id), "amount": str(p.amount), "currency": p.currency, "provider": p.provider,
+                "reference": p.reference, "created_at": p.created_at.isoformat()}
 
 
 class InstitutionSerializer(serializers.ModelSerializer):
     students_count = serializers.IntegerField(read_only=True)
     lecturers_count = serializers.IntegerField(read_only=True)
     admins_count = serializers.IntegerField(read_only=True)
+    trial_used = serializers.BooleanField(read_only=True, default=False)
     subscription = serializers.SerializerMethodField()
     decided_by = serializers.SerializerMethodField()
 
@@ -30,8 +46,8 @@ class InstitutionSerializer(serializers.ModelSerializer):
         model = Institution
         fields = [
             "id", "name", "slug", "domain", "contact_name", "contact_email", "contact_phone", "country", "city",
-            "message", "verified", "status", "rejection_reason", "decided_at", "decided_by",
-            "students_count", "lecturers_count", "admins_count", "subscription", "created_at",
+            "message", "verified", "status", "rejection_reason", "suspension_reason", "decided_at", "decided_by",
+            "students_count", "lecturers_count", "admins_count", "trial_used", "subscription", "created_at",
         ]
 
     def get_subscription(self, obj):
@@ -75,11 +91,52 @@ class InstitutionUpdateSerializer(_NameUniqueMixin, serializers.ModelSerializer)
         fields = EDITABLE + ["verified"]
 
 
-class PublicInstitutionRegisterSerializer(_NameUniqueMixin, serializers.ModelSerializer):
-    class Meta:
-        model = Institution
-        fields = ["name", "domain", "contact_name", "contact_email", "contact_phone", "country", "city", "message"]
-        extra_kwargs = {"contact_name": {"required": True}, "contact_email": {"required": True}}
+class PublicInstitutionRegisterSerializer(_NameUniqueMixin, serializers.Serializer):
+    """Is-diiwaangelinta jaamacadda: macluumaadka jaamacadda + maamulaha + qorshe + muddo + (tijaabo ama lacag)."""
+
+    name = serializers.CharField(max_length=200)
+    domain = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    country = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    city = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    contact_phone = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    message = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+    admin_full_name = serializers.CharField(max_length=150)
+    admin_email = serializers.EmailField()
+    admin_password = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
+    locale = serializers.ChoiceField(choices=["en", "so", "ar"], required=False, default="en")
+    plan = serializers.SlugRelatedField(
+        slug_field="slug", queryset=Plan.objects.filter(audience="institution", is_active=True, price__gt=0)
+    )
+    billing_period = serializers.ChoiceField(choices=Plan.Interval.choices)
+    start_trial = serializers.BooleanField(required=False, default=False)
+    provider = serializers.ChoiceField(choices=[p.value for p in SELF_SERVICE_PROVIDERS], required=False,
+                                       allow_blank=True, default="")
+    reference = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+
+    def validate_admin_email(self, value):
+        value = value.lower()
+        if User.objects.filter(email=value).exists():
+            raise serializers.ValidationError("This email is already registered. Use another email for the university admin.")
+        return value
+
+    def validate(self, attrs):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        try:
+            validate_password(attrs["admin_password"], User(email=attrs["admin_email"], full_name=attrs["admin_full_name"]))
+        except DjangoValidationError as e:
+            raise serializers.ValidationError({"admin_password": list(e.messages)})
+        return attrs
+
+
+class InstitutionPaymentSerializer(serializers.Serializer):
+    plan = serializers.SlugRelatedField(
+        slug_field="slug", queryset=Plan.objects.filter(audience="institution", is_active=True, price__gt=0),
+        required=False, allow_null=True,
+    )
+    billing_period = serializers.ChoiceField(choices=Plan.Interval.choices)
+    provider = serializers.ChoiceField(choices=[p.value for p in SELF_SERVICE_PROVIDERS])
+    reference = serializers.CharField(max_length=120)
 
 
 class ApproveSerializer(serializers.Serializer):

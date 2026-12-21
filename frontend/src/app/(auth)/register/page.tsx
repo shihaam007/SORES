@@ -8,12 +8,13 @@ import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { CheckIcon, GraduationIcon, PresenterIcon, SearchIcon, UniversityIcon } from "@/components/icons";
 import { PlanPicker } from "@/components/onboarding/PlanPicker";
 import { StepProgress } from "@/components/onboarding/StepProgress";
-import { Button, ErrorNote, Input, PasswordInput, buttonClass } from "@/components/ui";
-import { api } from "@/lib/api";
+import { UniversitySignup } from "@/components/university/UniversitySignup";
+import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { MESSAGES } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
 import { ONBOARD_TEXT, type AccountChoice } from "@/lib/onboard-text";
+import { UNI_TEXT } from "@/lib/uni-text";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CHOICES: { key: AccountChoice; Icon: (p: { className?: string }) => React.ReactNode }[] = [
@@ -23,7 +24,7 @@ const CHOICES: { key: AccountChoice; Icon: (p: { className?: string }) => React.
   { key: "institution", Icon: UniversityIcon },
 ];
 
-type Stage = "type" | "details" | "plan" | "sent";
+type Stage = "type" | "details" | "plan";
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
@@ -279,93 +280,6 @@ function AccountStep({
   );
 }
 
-const INST_FIELDS = ["name", "domain", "contact_name", "contact_email", "contact_phone", "country", "city", "message"] as const;
-type InstField = (typeof INST_FIELDS)[number];
-
-/** Step 2 for universities: the existing public request, reviewed by the Super Admin. */
-function InstitutionStep({ onBack, onSent }: { onBack: () => void; onSent: (name: string, email: string) => void }) {
-  const { t, locale } = useLocale();
-  const o = ONBOARD_TEXT[locale];
-  const f = o.institution.fields;
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<InstField, string>>>({});
-  const [pending, setPending] = useState(false);
-
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const v = Object.fromEntries(INST_FIELDS.map((k) => [k, String(form.get(k) ?? "").trim()])) as Record<InstField, string>;
-    const errs: Partial<Record<InstField, string>> = {};
-    if (!v.name) errs.name = o.institution.required;
-    if (!v.contact_name) errs.contact_name = o.institution.required;
-    if (!EMAIL_RE.test(v.contact_email)) errs.contact_email = t.auth.emailInvalid;
-    setFieldErrors(errs);
-    setError(null);
-    if (Object.keys(errs).length) return;
-    setPending(true);
-    try {
-      const body = Object.fromEntries(Object.entries(v).filter(([, val]) => val));
-      await api("/public/institutions/register", { method: "POST", body: JSON.stringify(body) }, false);
-      onSent(v.name, v.contact_email);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t.common.error);
-    } finally {
-      setPending(false);
-    }
-  }
-
-  const field = (k: InstField, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <div>
-      <Input
-        label={label}
-        id={`inst-${k}`}
-        name={k}
-        aria-invalid={!!fieldErrors[k]}
-        aria-describedby={fieldErrors[k] ? `inst-${k}-error` : undefined}
-        {...extra}
-      />
-      <FieldError id={`inst-${k}-error`} message={fieldErrors[k]} />
-    </div>
-  );
-
-  return (
-    <div className="step-enter mx-auto max-w-xl">
-      <h1 className="text-center font-display text-[28px] leading-tight sm:text-[32px]">{o.institution.title}</h1>
-      <p className="mt-2 text-center text-sm text-muted">{o.institution.subtitle}</p>
-      <form onSubmit={onSubmit} onInput={(e) => clearError(e, setFieldErrors)} className="mt-8 space-y-4" noValidate>
-        {field("name", f.name, { required: true, maxLength: 200, autoComplete: "organization" })}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {field("contact_name", f.contactName, { required: true, maxLength: 150, autoComplete: "name" })}
-          {field("contact_email", f.contactEmail, { required: true, type: "email", dir: "ltr", autoComplete: "email" })}
-          {field("contact_phone", f.contactPhone, { type: "tel", dir: "ltr", maxLength: 30, autoComplete: "tel" })}
-          {field("domain", f.domain, { dir: "ltr", maxLength: 120, placeholder: "example.edu.so" })}
-          {field("country", f.country, { maxLength: 80, autoComplete: "country-name" })}
-          {field("city", f.city, { maxLength: 80, autoComplete: "address-level2" })}
-        </div>
-        <label htmlFor="inst-message" className="block">
-          <span className="mb-1.5 block text-sm font-medium text-primary">{f.message}</span>
-          <textarea
-            id="inst-message"
-            name="message"
-            rows={3}
-            maxLength={1000}
-            className="w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-[15px] outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
-          />
-        </label>
-        <ErrorNote message={error} />
-        <div className="flex gap-3 pt-2">
-          <Button variant="outline" size="lg" onClick={onBack} disabled={pending}>
-            {o.back}
-          </Button>
-          <Button type="submit" size="lg" disabled={pending} className="flex-1">
-            {pending ? o.institution.pending : o.institution.submit}
-          </Button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
 export default function RegisterPage() {
   const { user } = useAuth();
   const { locale } = useLocale();
@@ -373,20 +287,23 @@ export default function RegisterPage() {
   const router = useRouter();
   const [stage, setStage] = useState<Stage>("type");
   const [choice, setChoice] = useState<AccountChoice | null>(null);
-  const [sent, setSent] = useState<{ name: string; email: string } | null>(null);
   const [registering, setRegistering] = useState(false);
+  const [uniStep, setUniStep] = useState(0);
 
   const institution = choice === "institution";
-  const steps = [o.steps.type, o.steps.details, institution ? o.steps.review : o.steps.plan];
-  const current = { type: 0, details: 1, plan: 2, sent: 3 }[stage];
+  const u = UNI_TEXT[locale].steps;
+  // Universities: type → university & admin → plan & billing → trial or payment.
+  const steps = institution ? [o.steps.type, u.university, u.plan, u.payment] : [o.steps.type, o.steps.details, o.steps.plan];
+  const current = institution && stage === "details" ? 1 + uniStep : { type: 0, details: 1, plan: 2 }[stage];
 
   // Still signed in (and not a brand-new account on step 3): offer to continue or sign out first.
   if (user && stage !== "plan" && !registering) return <SignedInNotice mode="register" />;
 
   return (
     <div className="space-y-10">
-      <StepProgress steps={steps} current={current} caption={o.stepOf(Math.min(current + 1, 3), 3)} />
+      <StepProgress steps={steps} current={current} caption={o.stepOf(current + 1, steps.length)} />
 
+      {/* Keyed by stage only: the university steps keep their answers in UniversitySignup. */}
       <div key={stage}>
         {stage === "type" && <AccountTypeStep value={choice} onChange={setChoice} onNext={() => setStage("details")} />}
 
@@ -399,30 +316,17 @@ export default function RegisterPage() {
           />
         )}
         {stage === "details" && institution && (
-          <InstitutionStep
+          <UniversitySignup
+            step={uniStep}
+            onStep={setUniStep}
             onBack={() => setStage("type")}
-            onSent={(name, email) => {
-              setSent({ name, email });
-              setStage("sent");
-            }}
+            onStart={setRegistering}
           />
         )}
 
         {stage === "plan" && user && <PlanPicker onLater={() => router.replace("/dashboard")} />}
         {stage === "plan" && !user && <p className="text-center text-muted">…</p>}
 
-        {stage === "sent" && sent && (
-          <div className="step-enter mx-auto max-w-lg text-center">
-            <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-full bg-primary-hover text-white">
-              <CheckIcon className="size-7" />
-            </span>
-            <h1 className="mt-5 font-display text-[28px] leading-tight">{o.institution.doneTitle}</h1>
-            <p className="mt-3 text-muted">{o.institution.doneBody(sent.name, sent.email)}</p>
-            <Link href="/" className={buttonClass("outline", "lg", "mt-8")}>
-              {o.institution.home}
-            </Link>
-          </div>
-        )}
       </div>
     </div>
   );

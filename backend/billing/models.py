@@ -29,6 +29,10 @@ class Plan(TimeStampedModel):
     description = models.TextField(blank=True, default="")
     audience = models.CharField(max_length=12, choices=Audience.choices, default=Audience.INDIVIDUAL)
     price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)  # null = qiime gaar ah (custom)
+    # Jaamacadaha: `price` = bishii, `yearly_price` = sannadkii (inta badan qiimo dhimis). null = sannadle ma jiro.
+    yearly_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # Jaamacadaha: 3 maalmood oo tijaabo bilaash ah ayaa la ogol yahay (mar keliya jaamacad kasta).
+    trial_enabled = models.BooleanField(default=False)
     currency = models.CharField(max_length=3, default="USD")
     interval = models.CharField(max_length=5, choices=Interval.choices, default=Interval.MONTH)
     limits = models.JSONField(default=dict, blank=True)  # eeg LIMIT_KEYS
@@ -49,7 +53,11 @@ class Plan(TimeStampedModel):
 
 class Subscription(TimeStampedModel):
     class Status(models.TextChoices):
+        TRIAL = "trial", "Trial"
+        PENDING_PAYMENT = "pending_payment", "Pending payment"
+        PENDING_VERIFICATION = "pending_verification", "Pending verification"
         ACTIVE = "active", "Active"
+        REJECTED = "rejected", "Rejected"
         SUSPENDED = "suspended", "Suspended"
         EXPIRED = "expired", "Expired"
         CANCELLED = "cancelled", "Cancelled"
@@ -61,7 +69,10 @@ class Subscription(TimeStampedModel):
     institution = models.ForeignKey(
         "institutions.Institution", null=True, blank=True, on_delete=models.CASCADE, related_name="subscriptions"
     )
-    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE, db_index=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE, db_index=True)
+    # month | year — muddada lacag-bixinta (jaamacadaha); "" = plan.interval
+    billing_period = models.CharField(max_length=5, choices=Plan.Interval.choices, blank=True, default="")
+    trial_ends_at = models.DateTimeField(null=True, blank=True)
     started_at = models.DateTimeField()
     current_period_start = models.DateTimeField()
     current_period_end = models.DateTimeField(null=True, blank=True)  # null = aan dhammaan (free)
@@ -91,6 +102,32 @@ class Subscription(TimeStampedModel):
     @property
     def owner(self):
         return self.institution or self.user
+
+
+class TrialRecord(models.Model):
+    """
+    Raadka tijaabada bilaashka ah (domain, email, magac). Waa la hayaa xitaa haddii jaamacadda la
+    tirtiro ama la diido, si aan tijaabo labaad loogu helin akoon cusub oo isla jaamacaddaas ah.
+    """
+
+    class Kind(models.TextChoices):
+        DOMAIN = "domain", "Domain"
+        EMAIL = "email", "Email"
+        NAME = "name", "Name"
+
+    kind = models.CharField(max_length=6, choices=Kind.choices)
+    value = models.CharField(max_length=254)
+    institution = models.ForeignKey(
+        "institutions.Institution", null=True, blank=True, on_delete=models.SET_NULL, related_name="trial_records"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "trial_records"
+        constraints = [models.UniqueConstraint(fields=["kind", "value"], name="uniq_trial_record")]
+
+    def __str__(self):
+        return f"{self.kind}:{self.value}"
 
 
 class Payment(TimeStampedModel):

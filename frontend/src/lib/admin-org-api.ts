@@ -4,8 +4,16 @@
 import { api } from "./api";
 import type { Paginated } from "./admin-api";
 
-export type InstitutionStatus = "pending" | "approved" | "rejected";
-export type SubStatus = "active" | "suspended" | "expired" | "cancelled";
+export type InstitutionStatus = "pending" | "approved" | "rejected" | "suspended";
+export type SubStatus =
+  | "trial"
+  | "pending_payment"
+  | "pending_verification"
+  | "active"
+  | "rejected"
+  | "suspended"
+  | "expired"
+  | "cancelled";
 export type PayStatus = "pending" | "paid" | "failed" | "refunded";
 export type Provider = "waafi_evc" | "zaad" | "sahal" | "stripe" | "cash" | "manual";
 export type Audience = "individual" | "institution";
@@ -33,19 +41,42 @@ export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 export const PROVIDERS: Provider[] = ["waafi_evc", "zaad", "sahal", "stripe", "cash", "manual"];
 export const PAY_STATUSES: PayStatus[] = ["pending", "paid", "failed", "refunded"];
-export const SUB_STATUSES: SubStatus[] = ["active", "suspended", "expired", "cancelled"];
+export const SUB_STATUSES: SubStatus[] = [
+  "trial",
+  "pending_payment",
+  "pending_verification",
+  "active",
+  "rejected",
+  "suspended",
+  "expired",
+  "cancelled",
+];
+export const INSTITUTION_STATUSES: InstitutionStatus[] = ["pending", "approved", "rejected", "suspended"];
+
+/** A payment waiting for the Super Admin to verify it. */
+export interface PendingPayment {
+  id: string;
+  amount: string;
+  currency: string;
+  provider: Provider;
+  reference: string;
+  created_at: string;
+}
 
 export interface PlanBrief {
   id: string;
   name: string;
   slug: string;
   price: string | null;
+  /** University plans: the yearly price (often discounted). */
+  yearly_price: string | null;
   currency: string;
   interval: Interval;
   is_free: boolean;
 }
 
 export interface Plan extends PlanBrief {
+  trial_enabled: boolean;
   description: string;
   audience: Audience;
   limits: Partial<Record<string, number | null>>;
@@ -59,8 +90,13 @@ export interface SubscriptionBrief {
   id: string;
   plan: PlanBrief;
   status: SubStatus;
+  billing_period: Interval;
+  started_at: string;
+  current_period_start: string;
   current_period_end: string | null;
+  trial_ends_at: string | null;
   status_reason: string;
+  pending_payment: PendingPayment | null;
 }
 
 export interface Institution {
@@ -77,11 +113,13 @@ export interface Institution {
   verified: boolean;
   status: InstitutionStatus;
   rejection_reason: string;
+  suspension_reason: string;
   decided_at: string | null;
   decided_by: { id: string; full_name: string } | null;
   students_count: number;
   lecturers_count: number;
   admins_count: number;
+  trial_used: boolean;
   subscription: SubscriptionBrief | null;
   created_at: string;
 }
@@ -91,13 +129,16 @@ export interface Subscription {
   owner: { type: "user" | "institution"; id: string; name: string; email: string };
   plan: PlanBrief;
   status: SubStatus;
+  billing_period: Interval;
   started_at: string;
   current_period_start: string;
   current_period_end: string | null;
+  trial_ends_at: string | null;
   period_expired: boolean;
   status_reason: string;
   cancelled_at: string | null;
   latest_payment_status: PayStatus | null;
+  pending_payment: PendingPayment | null;
   created_at: string;
 }
 
@@ -128,6 +169,8 @@ export interface PlanInput {
   description: string;
   audience: Audience;
   price: string | null;
+  yearly_price: string | null;
+  trial_enabled: boolean;
   currency: string;
   interval: Interval;
   limits: Record<string, number | null>;
@@ -160,6 +203,8 @@ export const institutionsApi = {
     post<Institution>(`/admin/institutions/${id}/suspend-subscription`, { reason }),
   activateSubscription: (id: string, reason: string) =>
     post<Institution>(`/admin/institutions/${id}/activate-subscription`, { reason }),
+  suspend: (id: string, reason: string) => post<Institution>(`/admin/institutions/${id}/suspend`, { reason }),
+  activate: (id: string) => post<Institution>(`/admin/institutions/${id}/activate`),
 };
 
 export const billingApi = {
@@ -171,13 +216,19 @@ export const billingApi = {
   subscriptions: (p: Params) => api<Paginated<Subscription>>(`/admin/subscriptions?${qs(p)}`),
   createSubscription: (owner_type: "user" | "institution", owner_id: string, plan: string) =>
     post<Subscription>("/admin/subscriptions", { owner_type, owner_id, plan }),
-  subscriptionAction: (id: string, action: "activate" | "suspend" | "cancel", reason: string) =>
+  subscriptionAction: (
+    id: string,
+    action: "activate" | "suspend" | "cancel" | "grant-trial" | "end-trial",
+    reason: string,
+  ) =>
     post<Subscription>(`/admin/subscriptions/${id}/${action}`, { reason }),
   changePlan: (id: string, plan: string) => post<Subscription>(`/admin/subscriptions/${id}/change-plan`, { plan }),
   payments: (p: Params) => api<Paginated<Payment>>(`/admin/payments?${qs(p)}`),
   createPayment: (body: Record<string, string>) => post<Payment>("/admin/payments", body),
   setPaymentStatus: (id: string, status: PayStatus, note: string) =>
     patch<Payment>(`/admin/payments/${id}/status`, { status, note }),
+  approvePayment: (id: string) => post<Payment>(`/admin/payments/${id}/approve`),
+  rejectPayment: (id: string, reason: string) => post<Payment>(`/admin/payments/${id}/reject`, { reason }),
 };
 
 /** "$4.00 / month", "Free", or "Custom". */
@@ -189,6 +240,17 @@ export function formatPrice(
   if (plan.price === null) return labels.custom;
   if (plan.is_free) return labels.free;
   return `${formatMoney(plan.price, plan.currency, locale)} ${labels.interval[plan.interval]}`;
+}
+
+/** Price for the billing period a subscription uses (university plans can be billed yearly). */
+export function formatSubPrice(
+  plan: Pick<PlanBrief, "price" | "yearly_price" | "currency" | "interval" | "is_free">,
+  period: Interval,
+  locale: string,
+  labels: { free: string; custom: string; interval: Record<Interval, string> },
+) {
+  if (period === "year" && plan.yearly_price) return `${formatMoney(plan.yearly_price, plan.currency, locale)} ${labels.interval.year}`;
+  return formatPrice(plan, locale, labels);
 }
 
 export function formatMoney(amount: string, currency: string, locale: string) {

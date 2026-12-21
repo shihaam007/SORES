@@ -6,12 +6,17 @@ from accounts.models import TimeStampedModel
 
 
 class Institution(TimeStampedModel):
-    """Jaamacad. Codsiga cusub wuxuu bilaabmaa `pending` ilaa Super Admin ansixiyo ama diido."""
+    """
+    Jaamacad. Is-diiwaangelinta cusub waxay bilaabataa `pending` (Super Admin ayaa dib u eega oo ansixiya
+    ama diida), laakiin jaamacaddu way isticmaali kartaa SORES inta tijaabadeeda ama subscription-keedu
+    firfircoon yahay. `suspended` = Super Admin ayaa joojiyay akoonka jaamacadda.
+    """
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending approval"
         APPROVED = "approved", "Approved"
         REJECTED = "rejected", "Rejected"
+        SUSPENDED = "suspended", "Suspended"
 
     name = models.CharField(max_length=200)
     slug = models.SlugField(unique=True)
@@ -26,6 +31,7 @@ class Institution(TimeStampedModel):
 
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
     rejection_reason = models.TextField(blank=True, default="")
+    suspension_reason = models.TextField(blank=True, default="")
     decided_at = models.DateTimeField(null=True, blank=True)
     decided_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

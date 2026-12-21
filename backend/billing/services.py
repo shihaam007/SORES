@@ -15,8 +15,10 @@ S = Subscription.Status
 # bartilmaameedka -> xaaladaha laga ogol yahay inay ka yimaadaan
 TRANSITIONS = {
     S.ACTIVE: {S.SUSPENDED, S.EXPIRED},
-    S.SUSPENDED: {S.ACTIVE},
-    S.CANCELLED: {S.ACTIVE, S.SUSPENDED, S.EXPIRED},
+    S.SUSPENDED: {S.ACTIVE, S.TRIAL},
+    S.CANCELLED: {
+        S.ACTIVE, S.SUSPENDED, S.EXPIRED, S.TRIAL, S.PENDING_PAYMENT, S.PENDING_VERIFICATION, S.REJECTED,
+    },
 }
 LOG_VERB = {S.ACTIVE: "activated", S.SUSPENDED: "suspended", S.CANCELLED: "cancelled"}
 

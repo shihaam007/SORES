@@ -71,9 +71,18 @@ export function Badge({ tone, children }: { tone: Tone; children: React.ReactNod
   );
 }
 
-export const SUB_TONE: Record<string, Tone> = { active: "green", suspended: "amber", expired: "gray", cancelled: "red" };
+export const SUB_TONE: Record<string, Tone> = {
+  trial: "blue",
+  pending_payment: "amber",
+  pending_verification: "amber",
+  active: "green",
+  rejected: "red",
+  suspended: "amber",
+  expired: "gray",
+  cancelled: "red",
+};
 export const PAY_TONE: Record<string, Tone> = { pending: "amber", paid: "green", failed: "red", refunded: "gray" };
-export const INST_TONE: Record<string, Tone> = { pending: "amber", approved: "green", rejected: "red" };
+export const INST_TONE: Record<string, Tone> = { pending: "amber", approved: "green", rejected: "red", suspended: "red" };
 
 export function Notice({ message }: { message: string | null }) {
   if (!message) return null;

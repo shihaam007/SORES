@@ -8,29 +8,45 @@ import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
 import { canManageUniversity } from "@/lib/reports-api";
 import { RN_TEXT } from "@/lib/rn-text";
+import { UNI_TEXT } from "@/lib/uni-text";
 
-/** University admin area: only for admins of a university (the backend checks too). */
+const BILLING = "/university/billing";
+
+/**
+ * University admin area (the backend checks too). While University Pro is not open for the
+ * university (trial over, payment waiting, suspended…) only the billing page is available.
+ */
 export default function UniversityLayout({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const { locale } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
   const u = RN_TEXT[locale].university;
-  const allowed = canManageUniversity(user);
+  const uni = user?.university ?? null;
+  const allowed = canManageUniversity(user) || (!!uni && user?.role === "inst_admin");
+  const entitled = canManageUniversity(user) && (uni ? uni.entitled : true);
 
   useEffect(() => {
     if (user && !allowed) router.replace("/dashboard");
-  }, [user, allowed, router]);
+    else if (user && allowed && !entitled && pathname !== BILLING) router.replace(BILLING);
+  }, [user, allowed, entitled, pathname, router]);
 
-  if (!allowed || !user?.institution) return null;
+  if (!allowed) return null;
+  if (!entitled && pathname !== BILLING) return null;
+  const name = user?.institution?.name ?? uni?.name ?? "";
   const tabs = [
-    { href: "/university", label: u.views.reports },
-    { href: "/university/notifications", label: u.views.notifications },
+    ...(entitled
+      ? [
+          { href: "/university", label: u.views.reports },
+          { href: "/university/notifications", label: u.views.notifications },
+        ]
+      : []),
+    ...(uni ? [{ href: BILLING, label: UNI_TEXT[locale].billing.tab }] : []),
   ];
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <PageHeader eyebrow={RN_TEXT[locale].nav.university} title={u.title(user.institution.name)} subtitle={u.subtitle} />
+      <PageHeader eyebrow={RN_TEXT[locale].nav.university} title={u.title(name)} subtitle={u.subtitle} />
       <nav className="mb-8 mt-6 flex gap-1 overflow-x-auto border-b border-line" aria-label={RN_TEXT[locale].nav.university}>
         {tabs.map((tab) => {
           const active = pathname === tab.href;

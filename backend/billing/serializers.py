@@ -14,8 +14,8 @@ class PlanSerializer(serializers.ModelSerializer):
     class Meta:
         model = Plan
         fields = [
-            "id", "name", "slug", "description", "audience", "price", "currency", "interval",
-            "limits", "features", "is_active", "is_free", "subscribers_count", "created_at",
+            "id", "name", "slug", "description", "audience", "price", "yearly_price", "trial_enabled", "currency",
+            "interval", "limits", "features", "is_active", "is_free", "subscribers_count", "created_at",
         ]
         read_only_fields = ["id", "created_at"]
 
@@ -26,6 +26,11 @@ class PlanSerializer(serializers.ModelSerializer):
     def validate_price(self, value):
         if value is not None and value < 0:
             raise serializers.ValidationError("Price cannot be negative.")
+        return value
+
+    def validate_yearly_price(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError("The yearly price must be more than 0.")
         return value
 
     def validate_currency(self, value):
@@ -58,6 +63,16 @@ class PlanSerializer(serializers.ModelSerializer):
             attrs["slug"] = slug
         if "slug" in attrs and Plan.objects.exclude(pk=getattr(self.instance, "pk", None)).filter(slug=attrs["slug"]).exists():
             raise serializers.ValidationError({"slug": "This slug is already used."})
+        audience = attrs.get("audience", getattr(self.instance, "audience", Plan.Audience.INDIVIDUAL))
+        if audience == Plan.Audience.INSTITUTION:
+            # Jaamacadaha: ma jiro qorshe bilaash ah oo joogto ah (tijaabada 3 maalmood ayaa ka beddel ah).
+            if "price" in attrs and attrs["price"] is not None and attrs["price"] == 0:
+                raise serializers.ValidationError({"price": "University plans cannot be free. Use the free trial instead."})
+        else:
+            if attrs.get("yearly_price") is not None:
+                raise serializers.ValidationError({"yearly_price": "A yearly price is only for university plans."})
+            if attrs.get("trial_enabled"):
+                raise serializers.ValidationError({"trial_enabled": "The free trial is only for university plans."})
         if self.instance and "audience" in attrs and attrs["audience"] != self.instance.audience:
             if self.instance.subscriptions.exists():
                 raise serializers.ValidationError({"audience": "Cannot change audience of a plan that has subscriptions."})
@@ -73,7 +88,7 @@ def _owner(sub):
 class PlanBriefSerializer(serializers.ModelSerializer):
     class Meta:
         model = Plan
-        fields = ["id", "name", "slug", "price", "currency", "interval", "is_free"]
+        fields = ["id", "name", "slug", "price", "yearly_price", "currency", "interval", "is_free"]
 
 
 class SubscriptionSerializer(serializers.ModelSerializer):
@@ -81,13 +96,26 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     plan = PlanBriefSerializer(read_only=True)
     period_expired = serializers.SerializerMethodField()
     latest_payment_status = serializers.SerializerMethodField()
+    pending_payment = serializers.SerializerMethodField()
+    billing_period = serializers.SerializerMethodField()
 
     class Meta:
         model = Subscription
         fields = [
-            "id", "owner", "plan", "status", "started_at", "current_period_start", "current_period_end",
-            "period_expired", "status_reason", "cancelled_at", "latest_payment_status", "created_at",
+            "id", "owner", "plan", "status", "billing_period", "started_at", "current_period_start",
+            "current_period_end", "trial_ends_at", "period_expired", "status_reason", "cancelled_at",
+            "latest_payment_status", "pending_payment", "created_at",
         ]
+
+    def get_billing_period(self, obj) -> str:
+        return obj.billing_period or obj.plan.interval
+
+    def get_pending_payment(self, obj) -> dict | None:
+        p = next((p for p in obj.payments.all() if p.status == "pending"), None)
+        if p is None:
+            return None
+        return {"id": str(p.id), "amount": str(p.amount), "currency": p.currency, "provider": p.provider,
+                "reference": p.reference, "created_at": p.created_at.isoformat()}
 
     def get_owner(self, obj):
         return _owner(obj)

@@ -17,8 +17,8 @@ from accounts.models import User
 from accounts.pagination import AdminPagination
 from accounts.permissions import IsSuperAdmin
 from accounts.serializers import OptionalReasonSerializer, ReasonSerializer
-from billing import services
-from billing.models import Subscription
+from billing import services, university
+from billing.models import Subscription, TrialRecord
 from core.registry import get_setting
 
 from .models import Institution, Membership
@@ -32,6 +32,9 @@ from .serializers import (
     PublicInstitutionRegisterSerializer,
     UniversityAdminSerializer,
 )
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework.views import APIView
 
 
 def institution_queryset():
@@ -43,6 +46,7 @@ def institution_queryset():
             students_count=Count("memberships", filter=active & Q(memberships__role="student"), distinct=True),
             lecturers_count=Count("memberships", filter=active & Q(memberships__role="lecturer"), distinct=True),
             admins_count=Count("memberships", filter=active & Q(memberships__role="admin"), distinct=True),
+            trial_used=Exists(TrialRecord.objects.filter(institution=OuterRef("pk"))),
         )
         .prefetch_related(
             Prefetch("subscriptions", queryset=Subscription.objects.select_related("plan").order_by("-created_at"))
@@ -50,8 +54,28 @@ def institution_queryset():
     )
 
 
+class PublicInstitutionPlansView(APIView):
+    """GET public/institutions/plans — qorshayaasha jaamacadaha (bil / sannad, tijaabo) + hababka lacag-bixinta."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes: list = []
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response({
+            "plans": [university.plan_payload(p) for p in university.institution_plans()],
+            "payment_methods": [{"value": p.value, "label": p.label} for p in services.SELF_SERVICE_PROVIDERS],
+            "payment_instructions": get_setting("payment_instructions"),
+            "trial_days": university.TRIAL_DAYS,
+        })
+
+
 class PublicInstitutionRegisterView(generics.CreateAPIView):
-    """POST public/institutions/register — jaamacad codsi u dir (pending ilaa Super Admin go'aamiyo)."""
+    """
+    POST public/institutions/register — jaamacaddu way is-diiwaangelisaa (aan sugin ansixin):
+    jaamacad `pending` + maamulaha (inst_admin) + subscription (trial / pending_verification / pending_payment).
+    Super Admin ayaa dib u eega diiwaangelinta oo xaqiijiya lacagta.
+    """
 
     serializer_class = PublicInstitutionRegisterSerializer
     permission_classes = [permissions.AllowAny]
@@ -64,10 +88,13 @@ class PublicInstitutionRegisterView(generics.CreateAPIView):
             raise PermissionDenied("University requests are closed at the moment.")
         ser = self.get_serializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        inst = ser.save(slug=Institution.unique_slug(ser.validated_data["name"]), status=Institution.Status.PENDING)
-        log_action(None, "institution.registration_requested", inst, request=request,
-                   name=inst.name, contact_email=inst.contact_email)
-        return Response({"id": str(inst.id), "name": inst.name, "status": inst.status}, status=status.HTTP_201_CREATED)
+        inst, admin, sub = university.register_institution(ser.validated_data, request=request)
+        return Response(
+            {"id": str(inst.id), "name": inst.name, "status": inst.status, "admin_email": admin.email,
+             "subscription": {"status": sub.status, "billing_period": sub.billing_period,
+                              "trial_ends_at": sub.trial_ends_at.isoformat() if sub.trial_ends_at else None}},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class InstitutionFilter(df.FilterSet):
@@ -92,6 +119,7 @@ class AdminInstitutionViewSet(
     POST .../approve {plan?} · .../reject {reason} · .../admins {email, full_name?}
     GET  .../members?role=student|lecturer|admin
     POST .../activate-subscription {reason?} · .../suspend-subscription {reason}
+    POST .../suspend {reason} · .../activate — akoonka jaamacadda (xubnaha oo dhan way xirmaan)
     """
 
     permission_classes = [IsSuperAdmin]
@@ -104,6 +132,8 @@ class AdminInstitutionViewSet(
     ordering = ["-created_at"]
 
     def get_queryset(self):
+        if self.action in ("list", "retrieve"):
+            university.sync_expired()
         return institution_queryset()
 
     def get_serializer_class(self):
@@ -158,6 +188,7 @@ class AdminInstitutionViewSet(
             inst.save(update_fields=["status", "rejection_reason", "decided_by", "decided_at", "updated_at"])
             log_action(request.user, "institution.approved", inst, request=request, name=inst.name,
                        plan=plan.name if plan else None, **{"from": previous})
+            university.on_institution_approved(inst, actor=request.user, request=request)
             if plan:
                 services.create_subscription(actor=request.user, plan=plan, institution=inst, request=request)
         return self._out(inst)
@@ -170,10 +201,44 @@ class AdminInstitutionViewSet(
         body = ReasonSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         reason = body.validated_data["reason"]
-        inst.status, inst.rejection_reason = Institution.Status.REJECTED, reason
-        inst.decided_by, inst.decided_at = request.user, timezone.now()
-        inst.save(update_fields=["status", "rejection_reason", "decided_by", "decided_at", "updated_at"])
-        log_action(request.user, "institution.rejected", inst, request=request, name=inst.name, reason=reason)
+        with transaction.atomic():
+            inst.status, inst.rejection_reason = Institution.Status.REJECTED, reason
+            inst.decided_by, inst.decided_at = request.user, timezone.now()
+            inst.save(update_fields=["status", "rejection_reason", "decided_by", "decided_at", "updated_at"])
+            log_action(request.user, "institution.rejected", inst, request=request, name=inst.name, reason=reason)
+            university.on_institution_rejected(inst, actor=request.user, reason=reason, request=request)
+        university._notify_admins(inst, "University registration not approved", reason, link="/university/billing")
+        return self._out(inst)
+
+    # ---- akoonka jaamacadda: hakin / dib u fur ----
+    @action(detail=True, methods=["post"])
+    def suspend(self, request, pk=None):
+        inst = self.get_object()
+        if inst.status not in (Institution.Status.APPROVED, Institution.Status.PENDING):
+            raise ValidationError({"detail": f"A {inst.status} university cannot be suspended."})
+        body = ReasonSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        reason = body.validated_data["reason"]
+        previous = inst.status
+        inst.status, inst.suspension_reason = Institution.Status.SUSPENDED, reason
+        inst.save(update_fields=["status", "suspension_reason", "updated_at"])
+        log_action(request.user, "institution.suspended", inst, request=request, name=inst.name, reason=reason,
+                   **{"from": previous})
+        university._notify_admins(inst, "University account suspended", reason, link="/university/billing")
+        return self._out(inst)
+
+    @action(detail=True, methods=["post"])
+    def activate(self, request, pk=None):
+        inst = self.get_object()
+        if inst.status != Institution.Status.SUSPENDED:
+            raise ValidationError({"detail": "Only suspended universities can be activated."})
+        # Hore loo ansixiyay (decided_at) -> approved; haddii kale wali dib-u-eegis ayay sugaysaa.
+        inst.status = Institution.Status.APPROVED if inst.decided_at else Institution.Status.PENDING
+        inst.suspension_reason = ""
+        inst.save(update_fields=["status", "suspension_reason", "updated_at"])
+        log_action(request.user, "institution.activated", inst, request=request, name=inst.name,
+                   **{"to": inst.status})
+        university._notify_admins(inst, "University account reactivated", "", link="/university")
         return self._out(inst)
 
     # ---- university admin ----
@@ -239,8 +304,8 @@ class AdminInstitutionViewSet(
         inst = self.get_object()
         body = OptionalReasonSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        services.set_status(self._current_sub(inst), Subscription.Status.ACTIVE, actor=request.user,
-                            reason=body.validated_data["reason"], request=request)
+        sub = self._current_sub(inst)
+        university.admin_activate(sub, actor=request.user, reason=body.validated_data["reason"], request=request)
         return self._out(inst)
 
     @action(detail=True, methods=["post"], url_path="suspend-subscription")

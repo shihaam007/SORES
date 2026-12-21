@@ -11,6 +11,7 @@ Frontend-ku wuxuu helaa liiska ogolaanshaha (GET me -> permissions) si uu UI u q
 laakiin go'aanka dhabta ah had iyo jeer waa backend-ka.
 """
 
+from django.db.models import Q
 from rest_framework.permissions import BasePermission
 
 from .models import User
@@ -103,11 +104,46 @@ def active_membership(user, *roles):
     if not (user and user.is_authenticated):
         return None
     qs = Membership.objects.filter(
-        user=user, status=Membership.Status.ACTIVE, institution__status=Institution.Status.APPROVED
+        user=user, status=Membership.Status.ACTIVE, institution__in=usable_institutions()
     ).select_related("institution")
     if roles:
         qs = qs.filter(role__in=roles)
     return qs.order_by("created_at").first()
+
+
+def usable_institutions():
+    """
+    Jaamacadaha xubnahoodu isticmaali karaan SORES hadda:
+    - subscription-ku wuxuu bixiyaa Pro (tijaabo socota ama active aan dhammaan) — xitaa haddii
+      diiwaangelinta wali la eegayo (`pending`); ama
+    - jaamacad la ansixiyay oo aan subscription lahayn (Super Admin ayaa maamula; nidaamkii hore).
+    La joojiyay / la diiday / lacag sugaysa ama dhammaatay -> maya.
+    """
+    from django.db.models import Exists, OuterRef
+
+    from billing.models import Subscription
+    from billing.university import entitled_q
+    from institutions.models import Institution
+
+    subs = Subscription.objects.filter(institution=OuterRef("pk"))
+    return Institution.objects.filter(
+        status__in=[Institution.Status.APPROVED, Institution.Status.PENDING]
+    ).filter(
+        Exists(subs.filter(entitled_q()))
+        | (Q(status=Institution.Status.APPROVED) & ~Exists(subs.exclude(status=Subscription.Status.CANCELLED)))
+    ).values("pk")
+
+
+def billing_membership(user):
+    """Maamulaha jaamacadda (xaalad kasta) — bogga lacag-bixinta waa u furan yahay xitaa marka Pro xiran yahay."""
+    from institutions.models import Membership
+
+    if not (user and user.is_authenticated and user.role == User.Role.INST_ADMIN):
+        return None
+    return (
+        Membership.objects.filter(user=user, role=Membership.Role.ADMIN, status=Membership.Status.ACTIVE)
+        .select_related("institution").order_by("created_at").first()
+    )
 
 
 def managed_institution_id(user):

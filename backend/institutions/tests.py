@@ -26,8 +26,11 @@ class InstitutionAccessTests(InstitutionBase):
 
 
 class PublicRegistrationTests(InstitutionBase):
-    BODY = {"name": "Jazeera University", "domain": "@Jazeera.edu.so", "contact_name": "Ali",
-            "contact_email": "ali@jazeera.edu.so", "message": "We want to join"}
+    """Faahfaahinta socodka cusub: billing/test_university.py."""
+
+    BODY = {"name": "Jazeera University", "domain": "@Jazeera.edu.so", "admin_full_name": "Ali Admin",
+            "admin_email": "ali@jazeera.edu.so", "admin_password": "Strong-Pass-2026", "message": "We want to join",
+            "plan": "university-pro", "billing_period": "month", "start_trial": True}
 
     def test_request_creates_pending_and_is_logged(self):
         anon = self.client_class()
@@ -36,7 +39,7 @@ class PublicRegistrationTests(InstitutionBase):
         self.assertEqual(res.data["status"], "pending")
         inst = Institution.objects.get(name="Jazeera University")
         self.assertEqual(inst.domain, "jazeera.edu.so")
-        self.assertEqual(self.audit("institution.registration_requested").target_id, str(inst.id))
+        self.assertEqual(self.audit("institution.registered").target_id, str(inst.id))
         self.assertEqual(self.client.get("/api/v1/admin/overview").data["totals"]["pending_approvals"], 1)
         self.assertEqual(self.client.get("/api/v1/admin/institutions?status=pending").data["count"], 1)
 
@@ -45,7 +48,8 @@ class PublicRegistrationTests(InstitutionBase):
         bad = anon.post("/api/v1/public/institutions/register", {"name": "No Contact"}, format="json")
         self.assertEqual(bad.status_code, 400)
         anon.post("/api/v1/public/institutions/register", self.BODY, format="json")
-        dup = anon.post("/api/v1/public/institutions/register", {**self.BODY, "name": "jazeera university"}, format="json")
+        dup = anon.post("/api/v1/public/institutions/register",
+                        {**self.BODY, "name": "jazeera university", "admin_email": "x@jazeera.edu.so"}, format="json")
         self.assertEqual(dup.status_code, 400)
 
 
@@ -173,7 +177,7 @@ class InstitutionSubscriptionTests(InstitutionBase):
         inst_plan()
         i = self.inst()
         self.client.post("/api/v1/admin/subscriptions", {"owner_type": "institution", "owner_id": str(i.id),
-                         "plan": str(Plan.objects.get().id)}, format="json")
+                         "plan": str(Plan.objects.get(slug="institution").id)}, format="json")
         base = f"/api/v1/admin/institutions/{i.id}"
         self.assertEqual(self.client.post(f"{base}/suspend-subscription", {}, format="json").status_code, 400)  # sabab
         res = self.client.post(f"{base}/suspend-subscription", {"reason": "Unpaid invoice"}, format="json")

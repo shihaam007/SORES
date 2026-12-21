@@ -7,6 +7,7 @@ import { PAGE_SIZE } from "@/lib/admin-api";
 import {
   billingApi,
   formatPrice,
+  formatSubPrice,
   institutionsApi,
   type Institution,
   type InstitutionStatus,
@@ -15,17 +16,19 @@ import {
 } from "@/lib/admin-org-api";
 import { ORG_TEXT, type OrgText } from "@/lib/admin-org-text";
 import { useLocale } from "@/lib/locale";
+import { uniText } from "@/lib/uni-text";
 
-type Kind = "add" | "approve" | "reject" | "addAdmin" | "subscribe" | "suspendSub" | "activateSub";
+type Kind = "add" | "approve" | "reject" | "addAdmin" | "subscribe" | "suspendSub" | "activateSub" | "suspend" | "activate";
 
 function actionsFor(inst: Institution): Kind[] {
-  if (inst.status === "pending") return ["approve", "reject"];
+  if (inst.status === "suspended") return ["activate"];
   if (inst.status === "rejected") return ["approve"];
+  const list: Kind[] = inst.status === "pending" ? ["approve", "reject"] : ["addAdmin"];
   const sub = inst.subscription;
-  const list: Kind[] = ["addAdmin"];
   if (!sub) list.push("subscribe");
-  else if (sub.status === "active") list.push("suspendSub");
-  else if (sub.status === "suspended" || sub.status === "expired") list.push("activateSub");
+  else if (sub.status === "active" || sub.status === "trial") list.push("suspendSub");
+  else if (sub.status === "suspended") list.push("activateSub");
+  list.push("suspend");
   return list;
 }
 
@@ -81,7 +84,9 @@ export default function AdminInstitutionsPage() {
     { value: "pending", label: it.status.pending },
     { value: "approved", label: it.status.approved },
     { value: "rejected", label: it.status.rejected },
+    { value: "suspended", label: it.status.suspended },
   ];
+  const u = uniText(locale);
   const fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
   return (
@@ -175,6 +180,22 @@ export default function AdminInstitutionsPage() {
                       {[inst.domain, inst.contact_email].filter(Boolean).join(" · ")}
                     </p>
                   )}
+                  {(inst.contact_name || inst.city || inst.country || inst.contact_phone) && (
+                    <p className="mt-1 text-xs text-muted">
+                      {inst.contact_name && (
+                        <>
+                          {u.admin.inst.admin}: {inst.contact_name}
+                        </>
+                      )}
+                      {(inst.city || inst.country) && <> · {[inst.city, inst.country].filter(Boolean).join(", ")}</>}
+                      {inst.contact_phone && (
+                        <>
+                          {" · "}
+                          <span dir="ltr">{inst.contact_phone}</span>
+                        </>
+                      )}
+                    </p>
+                  )}
                   {inst.status === "pending" && inst.message && (
                     <p className="mt-1 max-w-xs text-xs">
                       <span className="text-muted">{it.message}:</span> {inst.message}
@@ -186,6 +207,9 @@ export default function AdminInstitutionsPage() {
                   {inst.status === "rejected" && inst.rejection_reason && (
                     <p className="mt-1 max-w-[14rem] text-xs text-muted">{inst.rejection_reason}</p>
                   )}
+                  {inst.status === "suspended" && inst.suspension_reason && (
+                    <p className="mt-1 max-w-[14rem] text-xs text-muted">{inst.suspension_reason}</p>
+                  )}
                 </td>
                 <td className="px-4 py-3 tabular-nums">{inst.students_count}</td>
                 <td className="px-4 py-3 tabular-nums">{inst.lecturers_count}</td>
@@ -196,10 +220,24 @@ export default function AdminInstitutionsPage() {
                       <p>
                         {inst.subscription.plan.name}{" "}
                         <span className="text-xs text-muted">
-                          ({formatPrice(inst.subscription.plan, locale, { ...o.common, interval: o.billing.interval })})
+                          ({formatSubPrice(inst.subscription.plan, inst.subscription.billing_period, locale, { ...o.common, interval: o.billing.interval })})
                         </span>
                       </p>
                       <Badge tone={SUB_TONE[inst.subscription.status]}>{o.billing.subStatus[inst.subscription.status]}</Badge>
+                      <p className="mt-1 whitespace-nowrap text-xs text-muted">
+                        {u.admin.periods[inst.subscription.billing_period]}
+                        {inst.subscription.status === "trial" && inst.subscription.trial_ends_at
+                          ? ` · ${u.admin.trialEnds}: ${fmt.format(new Date(inst.subscription.trial_ends_at))}`
+                          : inst.subscription.current_period_end
+                            ? ` · ${u.admin.ends}: ${fmt.format(new Date(inst.subscription.current_period_end))}`
+                            : ""}
+                      </p>
+                      {inst.subscription.pending_payment && (
+                        <p className="mt-1">
+                          <Badge tone="amber">{u.admin.toVerify}</Badge>
+                        </p>
+                      )}
+                      {inst.trial_used && <p className="mt-1 text-xs text-muted">{u.admin.inst.trialUsed}</p>}
                     </>
                   ) : (
                     <span className="text-muted">{it.noSubscription}</span>
@@ -216,7 +254,7 @@ export default function AdminInstitutionsPage() {
                     <option value="">{o.common.choose}</option>
                     {actionsFor(inst).map((k) => (
                       <option key={k} value={k}>
-                        {it.actions[k as Exclude<Kind, "add">]}
+                        {k === "suspend" ? u.admin.inst.suspend : k === "activate" ? u.admin.inst.activate : it.actions[k as Exclude<Kind, "add" | "suspend" | "activate">]}
                       </option>
                     ))}
                   </select>
@@ -293,7 +331,8 @@ function InstitutionDialog({
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const name = inst?.name ?? "";
-  const needsReason = kind === "reject" || kind === "suspendSub";
+  const u = uniText(locale);
+  const needsReason = kind === "reject" || kind === "suspendSub" || kind === "suspend";
   const planOptions = (
     <>
       {plans.map((p) => (
@@ -345,6 +384,12 @@ function InstitutionDialog({
         case "activateSub":
           await institutionsApi.activateSubscription(inst!.id, form.reason.trim());
           return onDone(it.done.activated);
+        case "suspend":
+          await institutionsApi.suspend(inst!.id, form.reason.trim());
+          return onDone(u.admin.done.instSuspended);
+        case "activate":
+          await institutionsApi.activate(inst!.id);
+          return onDone(u.admin.done.instActivated);
       }
     } catch (e) {
       setError(errorText(e, o.common.loadError));
@@ -423,6 +468,14 @@ function InstitutionDialog({
           <TextArea label={o.common.reasonOptional} value={form.reason} onChange={set("reason")} />
         </Dialog>
       );
+    case "suspend":
+      return (
+        <Dialog {...common} title={u.admin.inst.suspendTitle(name)} body={u.admin.inst.suspendBody} danger>
+          <TextArea label={o.common.reason} value={form.reason} onChange={set("reason")} required autoFocus />
+        </Dialog>
+      );
+    case "activate":
+      return <Dialog {...common} title={u.admin.inst.activateTitle(name)} body={inst?.suspension_reason || undefined} />;
   }
 }
 

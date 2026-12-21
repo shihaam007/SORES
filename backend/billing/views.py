@@ -19,7 +19,7 @@ from accounts.permissions import IsSuperAdmin
 from accounts.serializers import OptionalReasonSerializer, ReasonSerializer
 from institutions.models import Institution
 
-from . import services
+from . import services, university
 from .models import Payment, Plan, Subscription
 from .serializers import (
     ChangePlanSerializer,
@@ -33,7 +33,7 @@ from .serializers import (
     plans_queryset,
 )
 
-PLAN_FIELDS = ["name", "slug", "description", "audience", "price", "currency", "interval", "limits", "features", "is_active"]
+PLAN_FIELDS = ["name", "slug", "description", "audience", "price", "yearly_price", "trial_enabled", "currency", "interval", "limits", "features", "is_active"]
 
 
 # ---------------------------------------------------------------- plans
@@ -97,6 +97,7 @@ class SubscriptionFilter(df.FilterSet):
     plan = df.UUIDFilter(field_name="plan_id")
     owner_type = df.ChoiceFilter(choices=[("user", "user"), ("institution", "institution")], method="filter_owner")
     payment_status = df.ChoiceFilter(choices=Payment.Status.choices, method="filter_payment")
+    billing_period = df.ChoiceFilter(choices=Plan.Interval.choices)
 
     def filter_owner(self, qs, name, value):
         return qs.filter(institution__isnull=(value == "user"))
@@ -110,7 +111,7 @@ class SubscriptionFilter(df.FilterSet):
 
     class Meta:
         model = Subscription
-        fields = ["status", "plan", "owner_type", "payment_status"]
+        fields = ["status", "plan", "owner_type", "payment_status", "billing_period"]
 
 
 class AdminSubscriptionViewSet(
@@ -119,6 +120,7 @@ class AdminSubscriptionViewSet(
     """
     GET/POST admin/subscriptions · GET admin/subscriptions/{id}
     POST .../activate {reason?} · .../suspend {reason} · .../cancel {reason} · .../change-plan {plan}
+    POST .../grant-trial {reason?} · .../end-trial {reason?}  (jaamacadaha)
     """
 
     permission_classes = [IsSuperAdmin]
@@ -131,6 +133,8 @@ class AdminSubscriptionViewSet(
     ordering = ["-created_at"]
 
     def get_queryset(self):
+        if self.action in ("list", "retrieve"):
+            university.sync_expired()
         return Subscription.objects.select_related("plan", "user", "institution").prefetch_related(
             Prefetch("payments", queryset=Payment.objects.order_by("-created_at"))
         )
@@ -162,7 +166,26 @@ class AdminSubscriptionViewSet(
     @action(detail=True, methods=["post"])
     def activate(self, request, pk=None):
         reason = self._reason(OptionalReasonSerializer, request)
-        return self._out(services.set_status(self.get_object(), Subscription.Status.ACTIVE, actor=request.user, reason=reason, request=request))
+        sub = self.get_object()
+        if sub.institution_id:
+            return self._out(university.admin_activate(sub, actor=request.user, reason=reason, request=request))
+        return self._out(services.set_status(sub, Subscription.Status.ACTIVE, actor=request.user, reason=reason, request=request))
+
+    def _institution_sub(self):
+        sub = self.get_object()
+        if not sub.institution_id:
+            raise ValidationError({"detail": "Free trials are only for university subscriptions."})
+        return sub
+
+    @action(detail=True, methods=["post"], url_path="grant-trial")
+    def grant_trial(self, request, pk=None):
+        reason = self._reason(OptionalReasonSerializer, request)
+        return self._out(university.grant_trial(self._institution_sub(), actor=request.user, reason=reason, request=request))
+
+    @action(detail=True, methods=["post"], url_path="end-trial")
+    def end_trial(self, request, pk=None):
+        reason = self._reason(OptionalReasonSerializer, request)
+        return self._out(university.end_trial(self._institution_sub(), actor=request.user, reason=reason, request=request))
 
     @action(detail=True, methods=["post"])
     def suspend(self, request, pk=None):
@@ -206,7 +229,8 @@ class AdminPaymentViewSet(
     """
     GET/POST admin/payments (diiwaangeli lacag gacan ah) · GET admin/payments/{id}
     PATCH admin/payments/{id}/status {status, note?}  — pending | paid | failed | refunded
-    Beddelka xaaladda lacagta ma beddelo subscription-ka si toos ah.
+    POST  admin/payments/{id}/approve · .../reject {reason} — xaqiijinta lacagta (pending oo keliya)
+    Lacag la xaqiijiyay waxay furtaa subscription-ka sugayay (shakhsi ama jaamacad).
     """
 
     permission_classes = [IsSuperAdmin]
@@ -232,7 +256,30 @@ class AdminPaymentViewSet(
                 amount=str(payment.amount), currency=payment.currency, provider=payment.provider,
                 status=payment.status, owner=serializer.get_subscription_label(payment)["owner"],
             )
+            self._after_status(payment, note=payment.note)
+
+    def _after_status(self, payment, *, note=""):
+        """Xaaladda lacagta -> subscription-ka (isku-xidhnaan)."""
+        if payment.subscription.institution_id:
+            if payment.status == Payment.Status.PAID:
+                university.activate_from_payment(payment, actor=self.request.user, request=self.request)
+            elif payment.status == Payment.Status.FAILED:
+                university.on_payment_failed(payment, actor=self.request.user, reason=note, request=self.request)
+        else:
             services.activate_if_awaiting(payment, actor=self.request.user, request=self.request)
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        payment = university.approve_payment(self.get_object(), actor=request.user, request=request)
+        return Response(self.get_serializer(payment).data)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        body = ReasonSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        payment = university.reject_payment(self.get_object(), actor=request.user,
+                                            reason=body.validated_data["reason"], request=request)
+        return Response(self.get_serializer(payment).data)
 
     @action(detail=True, methods=["patch"], url_path="status")
     def set_status(self, request, pk=None):
@@ -256,7 +303,7 @@ class AdminPaymentViewSet(
                 owner=self.get_serializer(payment).get_subscription_label(payment)["owner"],
                 **{"from": previous, "to": new},
             )
-            services.activate_if_awaiting(payment, actor=request.user, request=request)
+            self._after_status(payment, note=data.validated_data["note"])
         return Response(self.get_serializer(payment).data)
 
 
