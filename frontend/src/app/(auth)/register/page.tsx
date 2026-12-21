@@ -291,8 +291,8 @@ export default function RegisterPage() {
   const [choice, setChoice] = useState<AccountChoice | null>(null);
   const [registering, setRegistering] = useState(false);
   const [uniStep, setUniStep] = useState(0);
-  // Set from /pricing links: /register?type=institution&plan=<slug>&period=year
-  const [wanted, setWanted] = useState<{ plan: string; period: Interval }>({ plan: "", period: "month" });
+  // Set from /pricing links: /register?type=institution&plan=<slug>&period=year. Yearly by default, like /pricing.
+  const [wanted, setWanted] = useState<{ plan: string; period: Interval }>({ plan: "", period: "year" });
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -302,7 +302,7 @@ export default function RegisterPage() {
         setChoice(type);
         setStage("details");
       }
-      setWanted({ plan: q.get("plan") ?? "", period: q.get("period") === "year" ? "year" : "month" });
+      setWanted({ plan: q.get("plan") ?? "", period: q.get("period") === "month" ? "month" : "year" });
     }, 0);
     return () => clearTimeout(id);
   }, []);

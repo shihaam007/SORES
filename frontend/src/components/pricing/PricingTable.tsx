@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { CheckIcon } from "@/components/icons";
+import { buttonClass } from "@/components/ui";
 import { FEATURE_KEYS, type Interval } from "@/lib/admin-org-api";
 import type { PricedPlan } from "@/lib/billing-api";
 import { ORG_TEXT } from "@/lib/admin-org-text";
@@ -57,6 +59,7 @@ export function PricingTable({
   period,
   onPeriod,
   recommended,
+  badge,
   cta,
   controls,
   heading = "h2",
@@ -69,6 +72,8 @@ export function PricingTable({
   period: Interval;
   onPeriod: (p: Interval) => void;
   recommended?: string | null;
+  /** Text of the highlighted card's badge (default "Most popular"). */
+  badge?: string;
   cta: (plan: PricedPlan, ctx: CtaContext) => ReactNode;
   /** Extra controls beside the period switch, e.g. an audience picker. */
   controls?: ReactNode;
@@ -145,6 +150,7 @@ export function PricingTable({
               plan={plan}
               period={shown}
               recommended={plan.slug === recommended}
+              badge={badge}
               cta={cta}
               trialRow={trialRow}
               dense={plans.length >= 5}
@@ -161,6 +167,7 @@ function PlanColumn({
   plan,
   period,
   recommended,
+  badge,
   cta,
   trialRow,
   dense,
@@ -169,6 +176,7 @@ function PlanColumn({
   plan: PricedPlan;
   period: Interval;
   recommended: boolean;
+  badge?: string;
   cta: (plan: PricedPlan, ctx: CtaContext) => ReactNode;
   trialRow: boolean;
   dense: boolean;
@@ -209,7 +217,7 @@ function PlanColumn({
       {/* The badge sits in its own row so names and prices stay level across cards. */}
       <p className="mb-1.5 h-5">
         {recommended && (
-          <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-on-accent">{p.popular}</span>
+          <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-on-accent">{badge ?? p.popular}</span>
         )}
       </p>
       <h3 className="font-display text-lg font-bold text-primary">{plan.name}</h3>
@@ -261,5 +269,43 @@ function PlanColumn({
         </>
       )}
     </article>
+  );
+}
+
+export type Segment = "academic" | "industry";
+
+/** The Academic / Industry picker shared by /pricing and the plan step of sign-up. */
+export function SegmentSelect({ value, onChange }: { value: Segment; onChange: (s: Segment) => void }) {
+  const { locale } = useLocale();
+  const p = PRICING_TEXT[locale];
+  return (
+    <label className="relative inline-flex items-center">
+      <span className="sr-only">{p.audience}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as Segment)}
+        className="appearance-none rounded-full border border-line bg-white py-2.5 ps-4 pe-10 text-sm font-semibold text-primary shadow-soft outline-none transition-colors hover:border-primary/30 focus-visible:ring-2 focus-visible:ring-primary-hover"
+      >
+        <option value="academic">{p.segments.academic}</option>
+        <option value="industry">{p.segments.industry}</option>
+      </select>
+      <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className="pointer-events-none absolute end-3.5 size-4 text-muted">
+        <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
+      </svg>
+    </label>
+  );
+}
+
+/** Shown when a section has no plans yet (e.g. Industry before the admin adds any). */
+export function NoPlans({ segment }: { segment: Segment }) {
+  const { locale } = useLocale();
+  const p = PRICING_TEXT[locale];
+  return (
+    <div className="mt-8 rounded-3xl border border-dashed border-line bg-white p-10 text-center">
+      <p className="mx-auto max-w-lg text-muted">{segment === "industry" ? p.noIndustry : p.noPlans}</p>
+      <Link href="/#contact" className={buttonClass("primary", "lg", "mt-6")}>
+        {p.cta.contact}
+      </Link>
+    </div>
   );
 }
