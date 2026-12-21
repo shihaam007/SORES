@@ -9,7 +9,7 @@ export interface RegisterData {
   full_name: string;
   password: string;
   locale: Locale;
-  account_type?: Extract<Role, "student" | "researcher" | "lecturer">;
+  account_type?: Extract<Role, "student" | "researcher" | "lecturer"> | "industry";
 }
 
 export type ProfileUpdate = Partial<

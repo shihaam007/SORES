@@ -32,7 +32,7 @@ export interface User {
   research_interests?: string;
   bio?: string;
   /** What the person chose at sign-up; "lecturer" is a request until a university or admin grants the role. */
-  signup_type?: "" | "student" | "researcher" | "lecturer";
+  signup_type?: "" | "student" | "researcher" | "lecturer" | "industry";
   /** Their own (individual) plan; null until chosen. See lib/billing-api.ts. */
   subscription?: import("./billing-api").MySubscription | null;
   /** University admins: their university and its subscription (also while University Pro is locked). */

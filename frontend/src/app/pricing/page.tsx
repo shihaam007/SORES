@@ -12,6 +12,18 @@ import { billingApi, choosesOwnPlan, recommendedPlan, type PublicPricing } from 
 import { useLocale } from "@/lib/locale";
 import { PRICING_TEXT } from "@/lib/pricing-text";
 
+/** Sign-up link: Industry opens an Industry account; a paid plan carries its slug and billing period. */
+function signupHref(segment: Segment, plan: string | null, period: Interval) {
+  const q = new URLSearchParams();
+  if (segment === "industry") q.set("type", "industry");
+  if (plan) {
+    q.set("plan", plan);
+    q.set("period", period);
+  }
+  const query = q.toString();
+  return query ? `/register?${query}` : "/register";
+}
+
 /** Public pricing: every active plan from the Super Admin, for individuals and for universities. */
 export default function PricingPage() {
   const { locale } = useLocale();
@@ -86,7 +98,7 @@ export default function PricingPage() {
               );
             return (
               <Link
-                href={plan.is_free ? "/register" : `/register?plan=${encodeURIComponent(plan.slug)}&period=${usePeriod}`}
+                href={signupHref(segment, plan.is_free ? null : plan.slug, usePeriod)}
                 className={style}
               >
                 {plan.is_free ? p.cta.start : p.cta.choose(plan.name)}
