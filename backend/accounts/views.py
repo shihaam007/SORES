@@ -53,7 +53,8 @@ class RegisterView(NoAuthMixin, generics.CreateAPIView):
         with transaction.atomic():
             user = serializer.save()
             tokens, _ = security.issue_tokens(user, request)
-        log_action(user, "user.registered", user, request=request, email=user.email, role=user.role)
+        log_action(user, "user.registered", user, request=request, email=user.email, role=user.role,
+                   signup_type=user.signup_type)
         return Response({"user": UserSerializer(user).data, **tokens}, status=status.HTTP_201_CREATED)
 
 

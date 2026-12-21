@@ -32,6 +32,8 @@ const en = {
     closeMenu: "Close menu",
   },
   landingNav: {
+    howItWorks: "How it works",
+    faq: "FAQ",
     useCases: "Use cases",
     principles: "Principles",
     impact: "Impact",
@@ -140,6 +142,61 @@ const en = {
       "SORES turned weeks of reading into an afternoon. My students now spend their time on analysis, not on searching.",
     attribution: "Lecturer, Faculty of Health Sciences",
   },
+  howItWorks: {
+    title: "How SORES works",
+    subtitle: "From a question to an answer you can cite, in three steps.",
+    step: (n: number) => `Step ${n}`,
+    steps: [
+      {
+        title: "Ask your question",
+        body: "Write it the way you would ask a colleague — in English, Arabic or Somali.",
+      },
+      {
+        title: "SORES finds the papers",
+        body: "It searches the research literature and picks out the studies that answer your question.",
+      },
+      {
+        title: "Get an answer with sources",
+        body: "Read a clear summary where every point links back to the paper it came from.",
+      },
+    ],
+    demoPapers: "Relevant papers",
+    demoSource: "Source",
+  },
+  faq: {
+    title: "Frequently asked questions",
+    subtitle: "Can't find what you're looking for? Get in touch.",
+    items: [
+      {
+        q: "Who is SORES for?",
+        a: "Students, lecturers and researchers — especially those working on Somalia and the Horn of Africa — and the universities that support them.",
+      },
+      {
+        q: "Which languages does SORES support?",
+        a: "English, Arabic and Somali. You can switch the language at any time from the menu at the top of the page.",
+      },
+      {
+        q: "How do I know an answer is correct?",
+        a: "Every answer links to the exact passage it came from, so you can always open the source and check it yourself.",
+      },
+      {
+        q: "Can I publish my own research on SORES?",
+        a: "Yes. Write it under My research and submit it for publication. It stays private until it has been reviewed and approved.",
+      },
+      {
+        q: "Can my university use SORES?",
+        a: "Yes. Universities can get accounts for their students and staff. Contact us and we'll help you set it up.",
+      },
+      {
+        q: "How do I get started?",
+        a: "Create an account, choose whether you are a student or an independent researcher, and ask your first question.",
+      },
+    ],
+  },
+  cta: {
+    title: "Start your next research project with SORES",
+    body: "Create your account in under a minute and ask your first question today.",
+  },
   footer: {
     tagline: "AI research assistant for Somali researchers.",
     contactTitle: "Contact",
@@ -147,6 +204,17 @@ const en = {
     rights: (year: number) => `© ${year} SORES. All rights reserved.`,
     terms: "Terms",
     privacy: "Privacy",
+    product: "Product",
+    account: "Account",
+    legal: "Legal",
+    backToTop: "Back to top",
+  },
+  notFound: {
+    title: "Page not found",
+    body: "We couldn't find this page. The link may be wrong, or the page may have moved.",
+    home: "Back to home",
+    dashboard: "Go to dashboard",
+    help: "Looking for something specific?",
   },
   auth: {
     signInTitle: "Sign in to SORES",
@@ -464,6 +532,8 @@ const ar: Messages = {
     closeMenu: "إغلاق القائمة",
   },
   landingNav: {
+    howItWorks: "كيف تعمل",
+    faq: "الأسئلة الشائعة",
     useCases: "حالات الاستخدام",
     principles: "المبادئ",
     impact: "الأثر",
@@ -568,6 +638,61 @@ const ar: Messages = {
     quote: "حوّلت SORES أسابيع من القراءة إلى ساعات قليلة. أصبح طلابي يقضون وقتهم في التحليل لا في البحث.",
     attribution: "محاضر، كلية العلوم الصحية",
   },
+  howItWorks: {
+    title: "كيف تعمل SORES",
+    subtitle: "من السؤال إلى إجابة يمكنك الاستشهاد بها، في ثلاث خطوات.",
+    step: (n: number) => `الخطوة ${n}`,
+    steps: [
+      {
+        title: "اطرح سؤالك",
+        body: "اكتبه كما لو كنت تسأل زميلًا — بالعربية أو الإنجليزية أو الصومالية.",
+      },
+      {
+        title: "تجد SORES الأوراق العلمية",
+        body: "تبحث في الأدبيات العلمية وتختار الدراسات التي تجيب عن سؤالك.",
+      },
+      {
+        title: "احصل على إجابة مع مصادرها",
+        body: "اقرأ ملخصًا واضحًا تُحيل فيه كل معلومة إلى الورقة العلمية التي جاءت منها.",
+      },
+    ],
+    demoPapers: "أوراق ذات صلة",
+    demoSource: "المصدر",
+  },
+  faq: {
+    title: "الأسئلة الشائعة",
+    subtitle: "لم تجد ما تبحث عنه؟ تواصل معنا.",
+    items: [
+      {
+        q: "لمن صُمّمت SORES؟",
+        a: "للطلاب والمحاضرين والباحثين — خصوصًا من يعملون على الصومال والقرن الأفريقي — وللجامعات التي تدعمهم.",
+      },
+      {
+        q: "ما اللغات التي تدعمها SORES؟",
+        a: "العربية والإنجليزية والصومالية. يمكنك تغيير اللغة في أي وقت من القائمة أعلى الصفحة.",
+      },
+      {
+        q: "كيف أعرف أن الإجابة صحيحة؟",
+        a: "ترتبط كل إجابة بالمقطع الذي جاءت منه تمامًا، فيمكنك دائمًا فتح المصدر والتحقق بنفسك.",
+      },
+      {
+        q: "هل يمكنني نشر أبحاثي على SORES؟",
+        a: "نعم. اكتب بحثك في قسم «أبحاثي» وأرسله للنشر. يبقى خاصًا حتى تتم مراجعته والموافقة عليه.",
+      },
+      {
+        q: "هل يمكن لجامعتي استخدام SORES؟",
+        a: "نعم. يمكن للجامعات الحصول على حسابات لطلابها وموظفيها. تواصل معنا وسنساعدك في الإعداد.",
+      },
+      {
+        q: "كيف أبدأ؟",
+        a: "أنشئ حسابًا، واختر إن كنت طالبًا أو باحثًا مستقلًا، ثم اطرح سؤالك الأول.",
+      },
+    ],
+  },
+  cta: {
+    title: "ابدأ مشروعك البحثي القادم مع SORES",
+    body: "أنشئ حسابك في أقل من دقيقة واطرح سؤالك الأول اليوم.",
+  },
   footer: {
     tagline: "مساعد بحث بالذكاء الاصطناعي للباحثين الصوماليين.",
     contactTitle: "تواصل معنا",
@@ -575,6 +700,17 @@ const ar: Messages = {
     rights: (year: number) => `© ${year} SORES. جميع الحقوق محفوظة.`,
     terms: "الشروط",
     privacy: "الخصوصية",
+    product: "المنتج",
+    account: "الحساب",
+    legal: "قانوني",
+    backToTop: "العودة إلى الأعلى",
+  },
+  notFound: {
+    title: "الصفحة غير موجودة",
+    body: "لم نتمكن من العثور على هذه الصفحة. ربما يكون الرابط غير صحيح، أو أن الصفحة نُقلت.",
+    home: "العودة إلى الصفحة الرئيسية",
+    dashboard: "الذهاب إلى لوحة التحكم",
+    help: "تبحث عن شيء محدد؟",
   },
   auth: {
     signInTitle: "سجّل الدخول إلى SORES",
@@ -890,6 +1026,8 @@ const so: Messages = {
     closeMenu: "Xir menu-ga",
   },
   landingNav: {
+    howItWorks: "Sida ay u shaqeyso",
+    faq: "Su'aalaha",
     useCases: "Isticmaalka",
     principles: "Mabaadi'da",
     impact: "Saameynta",
@@ -1020,6 +1158,61 @@ const so: Messages = {
       "SORES waxay toddobaadyo akhris ah u beddeshay hal galab. Ardaydayda hadda waqtigooda waxay galiyaan falanqaynta, ma aha raadinta.",
     attribution: "Macallin, Kulliyadda Cilmiga Caafimaadka",
   },
+  howItWorks: {
+    title: "Sida SORES u shaqeyso",
+    subtitle: "Laga bilaabo su'aal ilaa jawaab aad tixraaci karto, saddex tallaabo gudahood.",
+    step: (n: number) => `Tallaabada ${n}`,
+    steps: [
+      {
+        title: "Weydii su'aashaada",
+        body: "U qor sidii adiga oo weydiinaya saaxiib shaqo — af Ingiriis, Carabi ama Soomaali.",
+      },
+      {
+        title: "SORES ayaa helaysa papers-ka",
+        body: "Waxay baaraysaa suugaanta cilmiga ah, waxayna soo xulaysaa daraasadaha ka jawaabaya su'aashaada.",
+      },
+      {
+        title: "Hel jawaab ay ishu la socoto",
+        body: "Akhri soo koobid cad oo qodob kastaa ku xiran yahay paper-ka uu ka yimid.",
+      },
+    ],
+    demoPapers: "Papers khuseeya",
+    demoSource: "Isha",
+  },
+  faq: {
+    title: "Su'aalaha inta badan la is weydiiyo",
+    subtitle: "Ma helin waxaad raadinaysay? Nala soo xiriir.",
+    items: [
+      {
+        q: "Yaa loogu talagalay SORES?",
+        a: "Ardayda, macallimiinta iyo cilmi-baarayaasha — gaar ahaan kuwa ka shaqeeya Soomaaliya iyo Geeska Afrika — iyo jaamacadaha taageera.",
+      },
+      {
+        q: "Luqadee ayay SORES taageertaa?",
+        a: "Ingiriis, Carabi iyo Soomaali. Luqadda waxaad ka beddeli kartaa wakhti kasta liiska ku yaal sare ee bogga.",
+      },
+      {
+        q: "Sideen ku ogaanayaa in jawaabtu sax tahay?",
+        a: "Jawaab kastaa waxay ku xiran tahay qoraalka saxda ah ee ay ka timid, markaa had iyo jeer waad furi kartaa isha oo adigu hubin kartaa.",
+      },
+      {
+        q: "Ma ku daabici karaa cilmi-baaristayda SORES?",
+        a: "Haa. Ku qor qaybta Cilmi-baaristayda oo u dir daabacaad. Way qarsoonaanaysaa ilaa dib loo eego oo la ansixiyo.",
+      },
+      {
+        q: "Jaamacaddaydu ma isticmaali kartaa SORES?",
+        a: "Haa. Jaamacaduhu waxay koonto u heli karaan ardaydooda iyo shaqaalahooda. Nala soo xiriir, waan kaa caawin doonnaa diyaarinta.",
+      },
+      {
+        q: "Sideen u bilaabaa?",
+        a: "Samee koonto, dooro inaad tahay arday ama cilmi-baare madax-bannaan, kadibna weydii su'aashaada ugu horreysa.",
+      },
+    ],
+  },
+  cta: {
+    title: "Ku bilow mashruucaaga cilmi-baaris ee xiga SORES",
+    body: "Samee koontadaada wax ka yar hal daqiiqo, maantana weydii su'aashaada ugu horreysa.",
+  },
   footer: {
     tagline: "Kaaliye cilmi-baaris AI ah oo loogu talagalay cilmi-baarayaasha Soomaaliyeed.",
     contactTitle: "Nala soo xiriir",
@@ -1027,6 +1220,17 @@ const so: Messages = {
     rights: (year: number) => `© ${year} SORES. Xuquuqda oo dhan way dhowran tahay.`,
     terms: "Shuruudaha",
     privacy: "Xogta gaarka ah",
+    product: "Adeegga",
+    account: "Koontada",
+    legal: "Sharciga",
+    backToTop: "Ku noqo kor",
+  },
+  notFound: {
+    title: "Boggan lama helin",
+    body: "Ma aanan helin boggan. Waxaa laga yaabaa in xiriirku khaldan yahay, ama boggu meel kale u guuray.",
+    home: "Ku noqo bogga hore",
+    dashboard: "Tag dashboard-ka",
+    help: "Ma raadinaysaa wax gaar ah?",
   },
   auth: {
     signInTitle: "Gal SORES",

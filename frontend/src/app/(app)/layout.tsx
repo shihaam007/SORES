@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useAdminNav } from "@/components/admin/useAdminNav";
 import {
   BellIcon,
   BookIcon,
@@ -24,7 +23,9 @@ import {
 } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { PlanBanner } from "@/components/onboarding/PlanBanner";
 import { Logo, RobotMark } from "@/components/Logo";
+import { adminNav } from "@/lib/admin-nav";
 import { useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
@@ -82,11 +83,10 @@ function SidebarContent({
   const pathname = usePathname();
   const isAdmin = user?.role === "super_admin";
   const home = isAdmin ? "/admin" : "/dashboard";
-  const adminNav = useAdminNav();
   const rsNav = RS_NAV.filter((item) => item.key !== "reviews" || canReview(user?.permissions)).map((item) => ({ ...item, label: RS_TEXT[locale].nav[item.key] }));
   // The super admin runs the platform and sees only that; everyone else gets the research workspace.
   const adminGroups: NavGroup[] = [
-    { id: "admin", label: null, items: adminNav },
+    { id: "admin", label: null, items: adminNav(locale) },
     { id: "account", label: null, items: [{ href: "/account", label: t.appNav.profile, Icon: SettingsIcon }] },
   ];
   const workspaceGroups: NavGroup[] = [
@@ -302,6 +302,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <LanguageSwitcher />
           </div>
         </header>
+        <PlanBanner />
         <main>{children}</main>
       </div>
     </div>

@@ -111,6 +111,7 @@ export default function AdminUsersPage() {
                   {t.roles[r]}
                 </option>
               ))}
+              <option value="lecturer_requested">{u.lecturerRequests}</option>
             </select>
           </label>
           <label className="block">
@@ -190,7 +191,14 @@ export default function AdminUsersPage() {
                   <td className="px-4 py-3" dir="ltr">
                     {row.email}
                   </td>
-                  <td className="px-4 py-3">{t.roles[row.role]}</td>
+                  <td className="px-4 py-3">
+                    {t.roles[row.role]}
+                    {row.signup_type === "lecturer" && row.role !== "lecturer" && (
+                      <span className="ms-2 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                        {u.lecturerRequested}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${BADGE[row.status]}`}>
                       {a.status[row.status]}
