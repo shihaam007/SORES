@@ -33,12 +33,13 @@ from .serializers import (
     plans_queryset,
 )
 
-PLAN_FIELDS = ["name", "slug", "description", "audience", "price", "yearly_price", "trial_enabled", "currency", "interval", "limits", "features", "is_active"]
+PLAN_FIELDS = ["name", "slug", "description", "audience", "segment", "price", "yearly_price", "trial_enabled", "currency", "interval", "limits", "features", "is_active"]
 
 
 # ---------------------------------------------------------------- plans
 class PlanFilter(df.FilterSet):
     audience = df.ChoiceFilter(choices=Plan.Audience.choices)
+    segment = df.ChoiceFilter(choices=Plan.Segment.choices)
     is_active = df.BooleanFilter()
     free = df.BooleanFilter(method="filter_free")
 
@@ -47,7 +48,7 @@ class PlanFilter(df.FilterSet):
 
     class Meta:
         model = Plan
-        fields = ["audience", "is_active", "free"]
+        fields = ["audience", "segment", "is_active", "free"]
 
 
 class AdminPlanViewSet(viewsets.ModelViewSet):
@@ -348,11 +349,39 @@ class MyPlansView(APIView):
 
         plans = Plan.objects.filter(audience=Plan.Audience.INDIVIDUAL, is_active=True).exclude(price__isnull=True)
         return Response({
-            "plans": PublicPlanSerializer(plans.order_by("price", "name"), many=True).data,
+            "plans": [
+                {**PublicPlanSerializer(p).data, **university.plan_payload(p)} for p in plans.order_by("price", "name")
+            ],
             "payment_methods": [
                 {"value": p.value, "label": p.label} for p in services.SELF_SERVICE_PROVIDERS
             ],
             "payment_instructions": get_setting("payment_instructions"),
+        })
+
+
+class PublicPlansView(APIView):
+    """
+    GET public/plans — bogga qiimayaasha (dadweyne): qorshayaasha shakhsiga iyo jaamacadaha ee firfircoon,
+    qiimaha bishii / sannadkii (Super Admin ayaa dejiya), qiimo-dhimista sannadlaha, iyo tijaabada.
+    """
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes: list = []
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        from django.db.models import F
+
+        active = Plan.objects.filter(is_active=True)
+        # Shakhsiyaadka marka hore, kadib jaamacadaha / hay'adaha; mid kasta qiimaha (custom ugu dambeyn).
+        order = ("audience", F("price").asc(nulls_last=True), "name")
+        payload = lambda qs: [university.plan_payload(p) for p in qs.order_by(*order)]  # noqa: E731
+        return Response({
+            "academic": payload(active.filter(segment=Plan.Segment.ACADEMIC)),
+            "industry": payload(active.filter(segment=Plan.Segment.INDUSTRY)),
+            "individual": payload(active.filter(audience=Plan.Audience.INDIVIDUAL)),
+            "institution": payload(active.filter(audience=Plan.Audience.INSTITUTION)),
+            "trial_days": university.TRIAL_DAYS,
         })
 
 
@@ -370,6 +399,53 @@ class MySubscriptionView(APIView):
         body = ChoosePlanSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         services.choose_plan(request.user, body.validated_data["plan"], provider=body.validated_data["provider"],
-                             reference=body.validated_data["reference"], request=request)
+                             reference=body.validated_data["reference"],
+                             billing_period=body.validated_data["billing_period"], request=request)
         return Response({"subscription": services.my_subscription_summary(request.user)},
                         status=status.HTTP_201_CREATED)
+
+
+# ---------------------------------------------------------------- clients
+class AdminClientsView(APIView):
+    """GET admin/clients?kind=individual|university&status=&plan=&search=&page= — macaamiisha oo dhan + soo koobid."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        from . import clients
+
+        q = request.query_params
+        kind = q.get("kind", "")
+        status_ = q.get("status", "")
+        if kind and kind not in clients.KINDS:
+            raise ValidationError({"kind": "Use individual or university."})
+        if status_ and status_ != "none" and status_ not in Subscription.Status.values:
+            raise ValidationError({"status": "Unknown status."})
+        try:
+            page = max(1, int(q.get("page", 1)))
+            size = min(100, max(1, int(q.get("page_size", AdminPagination.page_size))))
+        except ValueError:
+            raise ValidationError({"page": "Must be a number."})
+        university.sync_expired()
+        users, unis = clients.filtered(kind=kind, status=status_, plan=q.get("plan", ""), search=q.get("search", "").strip())
+        count, rows = clients.page_rows(users, unis, page, size)
+        return Response({"count": count, "results": rows, "summary": clients.summary()})
+
+
+class AdminClientDetailView(APIView):
+    """GET admin/clients/{individual|university}/{id} — xogta macmiilka oo dhan."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, kind, pk):
+        from django.shortcuts import get_object_or_404
+
+        from . import clients
+
+        if kind == "individual":
+            return Response(clients.individual_detail(get_object_or_404(clients.individuals_qs(), pk=pk)))
+        if kind == "university":
+            return Response(clients.university_detail(get_object_or_404(Institution, pk=pk)))
+        raise ValidationError({"kind": "Use individual or university."})

@@ -4,7 +4,8 @@
 
 import type { Locale } from "./i18n";
 
-export type AccountChoice = "student" | "researcher" | "lecturer" | "institution";
+export type AccountChoice = "student" | "researcher" | "lecturer" | "institution" | "industry";
+export type Sector = "academic" | "industry";
 
 const en = {
   steps: { type: "Account type", details: "Your details", plan: "Your plan", review: "Review" },
@@ -28,12 +29,22 @@ const en = {
         title: "University / Institution",
         points: ["Manage institutional research.", "Manage students, lecturers and research activity."],
       },
+      industry: {
+        title: "Industry",
+        points: ["Research for your company or organization.", "Industry plans and team tools."],
+      },
     } as Record<AccountChoice, { title: string; points: string[] }>,
+    sectors: {
+      academic: { title: "Academic", points: ["Students, researchers, lecturers and universities."] },
+      industry: { title: "Industry", points: ["Companies, NGOs and organizations doing research."] },
+    } as Record<Sector, { title: string; points: string[] }>,
+    whichAcademic: "Which one describes you?",
     notes: {
       lecturer:
         "Lecturer access is given by your university. We create your account now; your university admin or the SORES team then confirms you as a lecturer.",
       institution:
         "Register your university and its admin account now. Start with a 3-day free trial or pay to activate University Pro; the SORES team reviews every registration.",
+      industry: "You'll create your own account and choose from the Industry plans.",
     } as Partial<Record<AccountChoice, string>>,
   },
   details: {
@@ -130,12 +141,22 @@ const so: OnboardText = {
         title: "Jaamacad / Machad",
         points: ["Maamul cilmi-baarista machadka.", "Maamul ardayda, macallimiinta iyo hawlaha cilmi-baarista."],
       },
+      industry: {
+        title: "Industry",
+        points: ["Cilmi-baaris loogu talagalay shirkaddaada ama hay'addaada.", "Qorshayaasha Industry iyo qalabka kooxaha."],
+      },
     },
+    sectors: {
+      academic: { title: "Academic", points: ["Arday, cilmi-baare, macallin iyo jaamacad."] },
+      industry: { title: "Industry", points: ["Shirkado, NGO-yo iyo hay'ado cilmi-baaris sameeya."] },
+    },
+    whichAcademic: "Midkee adiga ku habboon?",
     notes: {
       lecturer:
         "Doorka macallinka waxaa bixisa jaamacaddaada. Hadda akoonkaaga ayaan sameyneynaa; kadib admin-ka jaamacaddaada ama kooxda SORES ayaa kuu xaqiijinaya macallin ahaan.",
       institution:
         "Hadda diiwaangeli jaamacaddaada iyo akoonka maamulaheeda. Ku bilow tijaabo bilaash ah oo 3 maalmood ah ama bixi si aad u furto University Pro; kooxda SORES ayaa dib u eegta diiwaangelin kasta.",
+      industry: "Waxaad samaysan doontaa akoonkaaga, kadibna waxaad ka dooran doontaa qorshayaasha Industry.",
     },
   },
   details: {
@@ -221,11 +242,18 @@ const ar: OnboardText = {
       researcher: { title: "باحث مستقل", points: ["إجراء الأبحاث المستقلة وتنظيمها.", "الوصول إلى أدوات البحث."] },
       lecturer: { title: "محاضر / مشرف", points: ["الإشراف على أبحاث الطلاب.", "مراجعة المشاريع وتقديم الملاحظات."] },
       institution: { title: "جامعة / مؤسسة", points: ["إدارة أبحاث المؤسسة.", "إدارة الطلاب والمحاضرين والأنشطة البحثية."] },
+      industry: { title: "قطاع الأعمال", points: ["أبحاث لشركتك أو مؤسستك.", "خطط قطاع الأعمال وأدوات الفرق."] },
     },
+    sectors: {
+      academic: { title: "أكاديمي", points: ["الطلاب والباحثون والمحاضرون والجامعات."] },
+      industry: { title: "قطاع الأعمال", points: ["الشركات والمنظمات غير الحكومية والمؤسسات البحثية."] },
+    },
+    whichAcademic: "أيّها يصفك؟",
     notes: {
       lecturer:
         "صلاحية المحاضر تمنحها جامعتك. سننشئ حسابك الآن، ثم يؤكد مسؤول جامعتك أو فريق SORES صفتك كمحاضر.",
       institution: "سجّل جامعتك وحساب مسؤولها الآن. ابدأ بتجربة مجانية لمدة 3 أيام أو ادفع لتفعيل University Pro، ويراجع فريق SORES كل تسجيل.",
+      industry: "ستنشئ حسابك الخاص وتختار من خطط قطاع الأعمال.",
     },
   },
   details: {

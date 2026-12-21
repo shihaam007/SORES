@@ -67,6 +67,7 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
         STUDENT = "student", "Student"
         RESEARCHER = "researcher", "Independent researcher"
         LECTURER = "lecturer", "Lecturer / supervisor (requested)"
+        INDUSTRY = "industry", "Industry (company / organization)"
 
     # Nooca akoonka uu qofku doortay markuu is-diiwaangeliyay. "lecturer" waa codsi keliya:
     # doorka lecturer waxaa bixiya jaamacadda ama Super Admin (role-ka ayaa awoodda go'aamiya).

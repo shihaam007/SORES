@@ -4,93 +4,41 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { errorText } from "@/components/admin/AdminKit";
 import { CheckIcon } from "@/components/icons";
+import { NoPlans, PricingTable, SegmentSelect, periodAmount, type Segment } from "@/components/pricing/PricingTable";
 import { Button, ErrorNote, buttonClass } from "@/components/ui";
-import { formatMoney } from "@/lib/admin-org-api";
+import { formatMoney, type Interval } from "@/lib/admin-org-api";
 import { ORG_TEXT } from "@/lib/admin-org-text";
 import { useAuth } from "@/lib/auth";
 import { billingApi, recommendedPlan, type PayMethod, type PlansResponse, type PublicPlan } from "@/lib/billing-api";
 import { useLocale } from "@/lib/locale";
 import { ONBOARD_TEXT } from "@/lib/onboard-text";
-
-function PlanCard({
-  plan,
-  recommended,
-  pending,
-  onChoose,
-}: {
-  plan: PublicPlan;
-  recommended: boolean;
-  pending: boolean;
-  onChoose: () => void;
-}) {
-  const { locale } = useLocale();
-  const o = ONBOARD_TEXT[locale].plan;
-  const bt = ORG_TEXT[locale].billing;
-  const limits = Object.entries(plan.limits).filter(([k]) => k in bt.limits);
-  const features = Object.entries(plan.features).filter(([k, on]) => on && k in bt.features);
-  const num = new Intl.NumberFormat(locale);
-
-  return (
-    <article
-      className={`relative flex flex-col rounded-2xl border bg-white p-6 transition-shadow duration-200 hover:shadow-lift ${
-        recommended ? "border-primary-hover ring-1 ring-primary-hover" : "border-line"
-      }`}
-    >
-      {recommended && (
-        <span className="absolute -top-3 start-6 rounded-full bg-primary-hover px-3 py-0.5 text-xs font-semibold text-white">
-          {o.recommended}
-        </span>
-      )}
-      <h3 className="font-display text-xl">{plan.name}</h3>
-      <p className="mt-3 flex items-baseline gap-1.5">
-        <span className="font-display text-[34px] font-extrabold leading-none tabular-nums">
-          {formatMoney(plan.price ?? "0", plan.currency, locale)}
-        </span>
-        <span className="text-sm text-muted">{bt.interval[plan.interval]}</span>
-      </p>
-      {plan.description && <p className="mt-3 text-sm text-muted">{plan.description}</p>}
-
-      <ul className="mt-5 flex-1 space-y-2 text-sm">
-        {limits.map(([k, v]) => (
-          <li key={k} className="flex items-start gap-2">
-            <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary-hover" />
-            <span>
-              {bt.limits[k as keyof typeof bt.limits]}: <strong className="font-semibold">{v === null || v === undefined ? o.unlimited : num.format(v)}</strong>
-            </span>
-          </li>
-        ))}
-        {features.map(([k]) => (
-          <li key={k} className="flex items-start gap-2">
-            <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary-hover" />
-            {bt.features[k as keyof typeof bt.features]}
-          </li>
-        ))}
-      </ul>
-
-      <Button
-        className="mt-6 w-full"
-        size="lg"
-        variant={recommended ? "primary" : "outline"}
-        disabled={pending}
-        onClick={onChoose}
-      >
-        {plan.is_free ? o.startFree(plan.name) : o.choose(plan.name)}
-      </Button>
-    </article>
-  );
-}
+import { PRICING_TEXT } from "@/lib/pricing-text";
 
 /**
  * Step 3 of sign-up (and /plan later): plans from Admin; Free starts at once, a paid plan is
  * requested with a payment method and opens only after the SORES team confirms the payment.
  */
-export function PlanPicker({ finishHref = "/dashboard", onLater }: { finishHref?: string; onLater?: () => void }) {
+export function PlanPicker({
+  finishHref = "/dashboard",
+  onLater,
+  initialPeriod = "month",
+  initialPlan = "",
+}: {
+  finishHref?: string;
+  onLater?: () => void;
+  initialPeriod?: Interval;
+  /** Plan picked on /pricing: its section (Academic / Industry) is the one shown. */
+  initialPlan?: string;
+}) {
   const { user, refresh } = useAuth();
   const { locale } = useLocale();
   const o = ONBOARD_TEXT[locale];
   const bt = ORG_TEXT[locale].billing;
   const [data, setData] = useState<PlansResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const pt = PRICING_TEXT[locale];
+  const [period, setPeriod] = useState<Interval>(initialPeriod);
+  const [segmentChoice, setSegment] = useState<Segment | null>(null);
   const [paying, setPaying] = useState<PublicPlan | null>(null);
   const [method, setMethod] = useState<PayMethod | "">("");
   const [reference, setReference] = useState("");
@@ -111,7 +59,8 @@ export function PlanPicker({ finishHref = "/dashboard", onLater }: { finishHref?
     setPending(true);
     setError(null);
     try {
-      await billingApi.choose({ plan: plan.slug, provider, reference: ref.trim() });
+      const billing_period = plan.is_free ? undefined : periodAmount(plan, period) ? period : "month";
+      await billingApi.choose({ plan: plan.slug, billing_period, provider, reference: ref.trim() });
       await refresh();
       setPaying(null);
     } catch (e) {
@@ -166,6 +115,8 @@ export function PlanPicker({ finishHref = "/dashboard", onLater }: { finishHref?
   }
 
   if (paying) {
+    const payPeriod: Interval = periodAmount(paying, period) ? period : "month";
+    const payAmount = periodAmount(paying, payPeriod) ?? paying.price;
     return (
       <form
         className="step-enter mx-auto max-w-lg"
@@ -177,7 +128,7 @@ export function PlanPicker({ finishHref = "/dashboard", onLater }: { finishHref?
       >
         <h2 className="text-center font-display text-[28px] leading-tight">{o.plan.pay.title(paying.name)}</h2>
         <p className="mt-2 text-center text-muted">
-          {formatMoney(paying.price ?? "0", paying.currency, locale)} {bt.interval[paying.interval]} · {o.plan.pay.subtitle}
+          {formatMoney(payAmount ?? "0", paying.currency, locale)} {bt.interval[payPeriod]} · {o.plan.pay.subtitle}
         </p>
 
         <section className="mt-6 rounded-xl border border-line bg-surface p-4 text-sm">
@@ -246,40 +197,72 @@ export function PlanPicker({ finishHref = "/dashboard", onLater }: { finishHref?
     );
   }
 
-  const recommended = data ? recommendedPlan(data.plans, user?.signup_type) : null;
+  // Same layout as /pricing: Academic / Industry and Monthly / Yearly. It opens on the section of the
+  // plan picked on /pricing (or the account's plan), with that plan marked "Your choice".
+  const segment: Segment =
+    segmentChoice ??
+    data?.plans.find((p) => p.slug === initialPlan)?.segment ??
+    data?.plans.find((p) => p.slug === user?.subscription?.plan.slug)?.segment ??
+    (user?.signup_type === "industry" ? "industry" : "academic");
+  const plans = data?.plans.filter((p) => (p.segment ?? "academic") === segment) ?? [];
+  const picked = plans.some((p) => p.slug === initialPlan);
+  const recommended = data ? (picked ? initialPlan : recommendedPlan(plans, user?.signup_type)) : null;
   return (
     <div className="step-enter">
-      <h2 className="text-center font-display text-[28px] leading-tight sm:text-[32px]">{o.plan.title}</h2>
-      <p className="mx-auto mt-2 max-w-xl text-center text-muted">{o.plan.subtitle}</p>
-      {user?.signup_type === "lecturer" && user.role !== "lecturer" && (
-        <p className="mx-auto mt-4 max-w-xl rounded-lg border border-line bg-surface px-4 py-3 text-center text-sm">
-          {o.plan.lecturerNote}
-        </p>
-      )}
-      <div className="mt-4">
-        <ErrorNote message={loadError ?? error} />
-      </div>
-      {data && data.plans.length === 0 && <p className="mt-8 text-center text-muted">{o.plan.noPlans}</p>}
-      {!data && !loadError && <p className="mt-10 text-center text-muted">…</p>}
-      <div className={`mt-8 grid gap-5 ${data && data.plans.length >= 3 ? "lg:grid-cols-3" : "sm:grid-cols-2"}`}>
-        {data?.plans.map((p) => (
-          <PlanCard
-            key={p.id}
-            plan={p}
-            recommended={p.slug === recommended}
-            pending={pending}
-            onChoose={() => {
-              setError(null);
-              if (p.is_free) choose(p);
-              else {
+      <PricingTable
+        eyebrow={o.steps.plan}
+        title={o.plan.title}
+        subtitle={o.plan.subtitle}
+        plans={plans}
+        period={period}
+        onPeriod={setPeriod}
+        recommended={recommended}
+        badge={picked ? pt.selected : undefined}
+        controls={<SegmentSelect value={segment} onChange={setSegment} />}
+        before={
+          <>
+            {user?.signup_type === "lecturer" && user.role !== "lecturer" && (
+              <p className="mt-6 rounded-lg border border-line bg-surface px-4 py-3 text-sm">{o.plan.lecturerNote}</p>
+            )}
+            <div className="mt-4">
+              <ErrorNote message={loadError ?? error} />
+            </div>
+            {data && plans.length === 0 && <NoPlans segment={segment} />}
+            {!data && !loadError && <p className="mt-10 text-center text-muted">…</p>}
+          </>
+        }
+        cta={(p, { payable, recommended: rec }) => {
+          const plan = p as PublicPlan;
+          if (plan.is_free)
+            return (
+              <Button className="w-full" size="lg" variant="outline" disabled={pending} onClick={() => choose(plan)}>
+                {o.plan.startFree(plan.name)}
+              </Button>
+            );
+          if (!payable && !periodAmount(plan, "month"))
+            return (
+              <Link href="/#contact" className={buttonClass("outline", "lg", "w-full")}>
+                {pt.cta.contact}
+              </Link>
+            );
+          return (
+            <Button
+              className="w-full"
+              size="lg"
+              variant={rec ? "primary" : "outline"}
+              disabled={pending}
+              onClick={() => {
+                setError(null);
                 setMethod("");
                 setReference("");
-                setPaying(p);
-              }
-            }}
-          />
-        ))}
-      </div>
+                setPaying(plan);
+              }}
+            >
+              {o.plan.choose(plan.name)}
+            </Button>
+          );
+        }}
+      />
       {onLater && (
         <p className="mt-8 text-center">
           <button type="button" onClick={onLater} className="text-sm font-medium text-muted underline-offset-2 hover:text-primary hover:underline">

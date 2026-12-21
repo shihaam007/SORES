@@ -5,14 +5,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { errorText } from "@/components/admin/AdminKit";
 import { CheckIcon } from "@/components/icons";
+import { PricingTable } from "@/components/pricing/PricingTable";
 import { PaymentFields } from "@/components/university/PaymentFields";
 import { Button, ErrorNote, Input, PasswordInput, buttonClass } from "@/components/ui";
-import { FEATURE_KEYS, formatMoney, type Interval } from "@/lib/admin-org-api";
+import { formatMoney, type Interval } from "@/lib/admin-org-api";
 import { ORG_TEXT } from "@/lib/admin-org-text";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PayMethod } from "@/lib/billing-api";
 import { useLocale } from "@/lib/locale";
+import { PRICING_TEXT } from "@/lib/pricing-text";
 import { UNI_TEXT } from "@/lib/uni-text";
 import { priceFor, universityApi, type PaymentOptions, type UniversityPlan } from "@/lib/university-api";
 
@@ -40,11 +42,16 @@ export function UniversitySignup({
   onStep,
   onBack,
   onStart,
+  initialPlan = "",
+  initialPeriod = "month",
 }: {
   step: number;
   onStep: (s: number) => void;
   onBack: () => void;
   onStart: (busy: boolean) => void;
+  /** Preselected from a /pricing link. */
+  initialPlan?: string;
+  initialPeriod?: Interval;
 }) {
   const { locale } = useLocale();
   const [details, setDetails] = useState<Details>(EMPTY);
@@ -52,7 +59,7 @@ export function UniversitySignup({
   const [options, setOptions] = useState<PaymentOptions | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [plan, setPlan] = useState("");
-  const [period, setPeriod] = useState<Interval>("month");
+  const [period, setPeriod] = useState<Interval>(initialPeriod);
   const [done, setDone] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,12 +68,13 @@ export function UniversitySignup({
         .plans()
         .then((d) => {
           setOptions(d);
-          if (d.plans[0]) setPlan(d.plans[0].slug);
+          const wanted = d.plans.find((p) => p.slug === initialPlan) ?? d.plans[0];
+          if (wanted) setPlan(wanted.slug);
         })
         .catch((e) => setLoadError(errorText(e, ORG_TEXT[locale].common.loadError)));
     }, 0);
     return () => clearTimeout(id);
-  }, [locale]);
+  }, [locale, initialPlan]);
 
   const chosen = options?.plans.find((p) => p.slug === plan) ?? null;
 
@@ -87,9 +95,9 @@ export function UniversitySignup({
   if (step === 1)
     return (
       <PlanStep
+        picked={initialPlan}
         options={options}
         loadError={loadError}
-        plan={plan}
         period={period}
         onPlan={setPlan}
         onPeriod={setPeriod}
@@ -258,18 +266,19 @@ function DetailsStep({
 /* -------------------------------------------------------------------- step: plan */
 
 function PlanStep({
+  picked,
   options,
   loadError,
-  plan,
   period,
   onPlan,
   onPeriod,
   onBack,
   onNext,
 }: {
+  /** Plan chosen on /pricing, marked "Your choice". */
+  picked: string;
   options: PaymentOptions | null;
   loadError: string | null;
-  plan: string;
   period: Interval;
   onPlan: (slug: string) => void;
   onPeriod: (p: Interval) => void;
@@ -278,146 +287,55 @@ function PlanStep({
 }) {
   const { locale } = useLocale();
   const u = UNI_TEXT[locale].plan;
-  const bt = ORG_TEXT[locale].billing;
-  const chosen = options?.plans.find((p) => p.slug === plan);
-  const periodOk = !!chosen && priceFor(chosen, period) !== null;
+  const pt = PRICING_TEXT[locale];
 
   return (
-    <div className="step-enter mx-auto max-w-3xl">
-      <h1 className="text-center font-display text-[28px] leading-tight sm:text-[32px]">{u.title}</h1>
-      <p className="mx-auto mt-2 max-w-xl text-center text-muted">{u.subtitle}</p>
-      <div className="mt-4">
-        <ErrorNote message={loadError} />
-      </div>
-      {!options && !loadError && <p className="mt-10 text-center text-muted">…</p>}
-      {options && options.plans.length === 0 && <p className="mt-8 text-center text-muted">{u.noPlans}</p>}
-
-      {chosen && (
-        <div role="radiogroup" aria-label={u.period} className="mx-auto mt-8 flex w-fit rounded-full border border-line bg-white p-1">
-          {(["month", "year"] as Interval[]).map((p) => {
-            const available = priceFor(chosen, p) !== null;
-            if (!available) return null;
-            const on = period === p;
+    <div className="step-enter mx-auto max-w-5xl">
+      <PricingTable
+        heading="h1"
+        eyebrow={pt.audiences.institution}
+        title={u.title}
+        subtitle={u.subtitle}
+        plans={options?.plans ?? []}
+        period={period}
+        onPeriod={onPeriod}
+        recommended={options?.plans.some((p) => p.slug === picked) ? picked : null}
+        badge={pt.selected}
+        before={
+          <>
+            <div className="mt-4">
+              <ErrorNote message={loadError} />
+            </div>
+            {!options && !loadError && <p className="mt-10 text-center text-muted">…</p>}
+            {options && options.plans.length === 0 && <p className="mt-8 text-center text-muted">{u.noPlans}</p>}
+          </>
+        }
+        cta={(p, { recommended }) => {
+          const go = () => {
+            onPlan(p.slug);
+            if (priceFor(p, period) === null) onPeriod("month");
+            onNext();
+          };
+          if (!priceFor(p, "month") && !priceFor(p, "year"))
             return (
-              <button
-                key={p}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => onPeriod(p)}
-                className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-colors ${
-                  on ? "bg-primary text-white" : "text-muted hover:text-primary"
-                }`}
-              >
-                {p === "month" ? u.monthly : u.yearly}
-                {p === "year" && chosen.yearly_saving_percent ? (
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${on ? "bg-accent text-on-accent" : "bg-highlight text-primary-hover"}`}>
-                    {u.save(chosen.yearly_saving_percent)}
-                  </span>
-                ) : null}
-              </button>
+              <Link href="/#contact" className={buttonClass("outline", "lg", "w-full")}>
+                {pt.cta.contact}
+              </Link>
             );
-          })}
-        </div>
-      )}
+          return (
+            <Button size="lg" className="w-full" variant={recommended || options?.plans.length === 1 ? "primary" : "outline"} onClick={go}>
+              {p.trial_enabled ? pt.cta.trial(p.trial_days) : pt.cta.choose(p.name)}
+            </Button>
+          );
+        }}
+      />
 
-      <div role="radiogroup" aria-label={u.title} className="mt-6 grid gap-5">
-        {options?.plans.map((p) => (
-          <PlanCard
-            key={p.id}
-            plan={p}
-            period={period}
-            selected={p.slug === plan}
-            onSelect={() => {
-              onPlan(p.slug);
-              if (priceFor(p, period) === null) onPeriod("month");
-            }}
-            labels={{ ...u, features: bt.features, limits: bt.limits, unlimited: ORG_TEXT[locale].common.unlimited }}
-            locale={locale}
-          />
-        ))}
-      </div>
-
-      <div className="mt-8 flex gap-3">
+      <div className="mt-8">
         <Button variant="outline" size="lg" onClick={onBack}>
           {UNI_TEXT[locale].payment.back}
         </Button>
-        <Button size="lg" className="flex-1" disabled={!chosen || !periodOk} onClick={onNext}>
-          {u.next}
-        </Button>
       </div>
     </div>
-  );
-}
-
-function PlanCard({
-  plan,
-  period,
-  selected,
-  onSelect,
-  labels,
-  locale,
-}: {
-  plan: UniversityPlan;
-  period: Interval;
-  selected: boolean;
-  onSelect: () => void;
-  labels: (typeof UNI_TEXT)["en"]["plan"] & {
-    features: Record<string, string>;
-    limits: Record<string, string>;
-    unlimited: string;
-  };
-  locale: string;
-}) {
-  const price = priceFor(plan, period) ?? plan.monthly_price;
-  const per = priceFor(plan, period) && period === "year" ? labels.perYear : labels.perMonth;
-  const features = FEATURE_KEYS.filter((k) => plan.features[k]);
-  const limits = Object.entries(plan.limits).filter(([k]) => labels.limits[k]);
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={`rounded-2xl border-2 bg-white p-6 text-start transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover focus-visible:ring-offset-2 ${
-        selected ? "border-primary-hover shadow-lift" : "border-line hover:border-primary/30 hover:shadow-soft"
-      }`}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="font-display text-xl font-bold">{plan.name}</h2>
-          {plan.description && <p className="mt-1 max-w-md text-sm text-muted">{plan.description}</p>}
-          {plan.trial_enabled && (
-            <span className="mt-3 inline-block rounded-full bg-highlight px-2.5 py-1 text-xs font-semibold text-primary-hover">
-              {labels.trial(plan.trial_days)}
-            </span>
-          )}
-        </div>
-        <p className="text-end">
-          <span className="font-display text-3xl font-extrabold">{price ? formatMoney(price, plan.currency, locale) : "—"}</span>{" "}
-          <span className="text-sm text-muted">{per}</span>
-        </p>
-      </div>
-      {(features.length > 0 || limits.length > 0) && (
-        <>
-          <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-muted">{labels.included}</p>
-          <ul className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-            {limits.map(([k, v]) => (
-              <li key={k} className="flex items-start gap-2">
-                <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary-hover" />
-                {labels.limits[k]}: {v ?? labels.unlimited}
-              </li>
-            ))}
-            {features.map((k) => (
-              <li key={k} className="flex items-start gap-2">
-                <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary-hover" />
-                {labels.features[k]}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </button>
   );
 }
 

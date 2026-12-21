@@ -131,6 +131,12 @@ export const PresenterIcon = (p: P) => (
     <path d="M8 19.5 12 15l4 4.5M7.5 8h6M7.5 11h4" />
   </Icon>
 );
+export const BriefcaseIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="7" width="18" height="13" rx="2" />
+    <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 13h18" />
+  </Icon>
+);
 export const CheckIcon = (p: P) => <Icon {...p}><path d="m5 12.5 4.5 4L19 7.5" /></Icon>;
 export const FormIcon = (p: P) => (
   <Icon {...p}><rect x="5" y="3.5" width="14" height="17" rx="2" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4" /></Icon>

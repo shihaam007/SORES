@@ -56,6 +56,7 @@ export function SiteFooter() {
             { href: "/#how-it-works", label: t.landingNav.howItWorks },
             { href: "/#use-cases", label: t.landingNav.useCases },
             { href: "/#impact", label: t.landingNav.impact },
+            { href: "/pricing", label: t.landingNav.pricing },
             { href: "/#faq", label: t.landingNav.faq },
           ]}
         />
