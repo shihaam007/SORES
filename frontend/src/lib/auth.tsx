@@ -9,7 +9,7 @@ export interface RegisterData {
   full_name: string;
   password: string;
   locale: Locale;
-  account_type?: Extract<Role, "student" | "researcher">;
+  account_type?: Extract<Role, "student" | "researcher" | "lecturer">;
 }
 
 export type ProfileUpdate = Partial<
@@ -23,6 +23,8 @@ interface AuthState {
   register: (data: RegisterData) => Promise<void>;
   /** PATCH /me and keep the signed-in user in sync everywhere. */
   updateProfile: (data: ProfileUpdate) => Promise<User>;
+  /** Reload GET /me (e.g. after choosing a plan). */
+  refresh: () => Promise<User>;
   logout: () => void;
 }
 
@@ -67,6 +69,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return me;
   }, []);
 
+  const refresh = useCallback(async () => {
+    const me = await api<User>("/me");
+    setUser(me);
+    return me;
+  }, []);
+
   const logout = useCallback(() => {
     // Xir session-ka backend-ka (token-yadu mar dambe ma shaqeeyaan); khaladku ma joojiyo logout-ka.
     if (tokens.access) api("/auth/logout", { method: "POST" }, false).catch(() => {});
@@ -75,7 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, updateProfile, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, updateProfile, refresh, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -29,6 +29,10 @@ export interface User {
   organization?: string;
   research_interests?: string;
   bio?: string;
+  /** What the person chose at sign-up; "lecturer" is a request until a university or admin grants the role. */
+  signup_type?: "" | "student" | "researcher" | "lecturer";
+  /** Their own (individual) plan; null until chosen. See lib/billing-api.ts. */
+  subscription?: import("./billing-api").MySubscription | null;
 }
 
 export class ApiError extends Error {

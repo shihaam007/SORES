@@ -62,6 +62,15 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     organization = models.CharField(max_length=200, blank=True, default="", db_default="")  # university / institution
     research_interests = models.CharField(max_length=500, blank=True, default="", db_default="")
     bio = models.TextField(max_length=1000, blank=True, default="", db_default="")
+
+    class SignupType(models.TextChoices):
+        STUDENT = "student", "Student"
+        RESEARCHER = "researcher", "Independent researcher"
+        LECTURER = "lecturer", "Lecturer / supervisor (requested)"
+
+    # Nooca akoonka uu qofku doortay markuu is-diiwaangeliyay. "lecturer" waa codsi keliya:
+    # doorka lecturer waxaa bixiya jaamacadda ama Super Admin (role-ka ayaa awoodda go'aamiya).
+    signup_type = models.CharField(max_length=12, choices=SignupType.choices, blank=True, default="", db_default="")
     # plan_id waxaa lagu darayaa marka billing app-ka la dhiso (Marxaladda 5)
 
     class Status(models.TextChoices):

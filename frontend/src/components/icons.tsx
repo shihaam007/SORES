@@ -115,3 +115,16 @@ export const GaugeIcon = (p: P) => (
 export const ActivityIcon = (p: P) => (
   <Icon {...p}><path d="M3.5 12h4l2.5-6 4 12 2.5-6h4" /></Icon>
 );
+export const GraduationIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M2.5 9.5 12 5l9.5 4.5L12 14z" />
+    <path d="M6.5 11.5v4c1.5 1.6 3.3 2.4 5.5 2.4s4-.8 5.5-2.4v-4M21.5 9.5v5" />
+  </Icon>
+);
+export const PresenterIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3.5" y="4" width="17" height="11" rx="1.5" />
+    <path d="M8 19.5 12 15l4 4.5M7.5 8h6M7.5 11h4" />
+  </Icon>
+);
+export const CheckIcon = (p: P) => <Icon {...p}><path d="m5 12.5 4.5 4L19 7.5" /></Icon>;

@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError
 
 from accounts.audit import log_action
 
-from .models import Plan, Subscription
+from .models import Payment, Plan, Subscription
 
 S = Subscription.Status
 
@@ -99,4 +99,106 @@ def change_plan(sub, plan, *, actor, request=None):
     log_action(actor, "subscription.plan_changed", sub, request=request, **{"from": old, "to": plan.name}, **{
         k: v for k, v in _meta(sub).items() if k != "plan"
     })
+    return sub
+
+
+# ------------------------------------------------------------------ self-service (onboarding)
+# Qorshe lacag leh: subscription-ku wuxuu ahaanayaa "suspended" sababtan ilaa admin-ku xaqiijiyo lacagta.
+AWAITING_PAYMENT = "awaiting_payment"
+# Hababka qofku dooran karo (Stripe/manual waa admin oo keliya).
+SELF_SERVICE_PROVIDERS = (Payment.Provider.WAAFI_EVC, Payment.Provider.ZAAD, Payment.Provider.SAHAL, Payment.Provider.CASH)
+
+
+def is_awaiting_payment(sub):
+    return sub.status == S.SUSPENDED and sub.status_reason == AWAITING_PAYMENT
+
+
+def my_subscription_summary(user):
+    sub = current_subscription("user", user)
+    if sub is None:
+        return None
+    pending = sub.payments.filter(status=Payment.Status.PENDING).order_by("-created_at").first()
+    return {
+        "id": str(sub.id),
+        "plan": {
+            "id": str(sub.plan_id), "slug": sub.plan.slug, "name": sub.plan.name,
+            "price": None if sub.plan.price is None else str(sub.plan.price),
+            "currency": sub.plan.currency, "interval": sub.plan.interval, "is_free": sub.plan.is_free,
+        },
+        "status": sub.status,
+        "awaiting_payment": is_awaiting_payment(sub),
+        "current_period_end": sub.current_period_end.isoformat() if sub.current_period_end else None,
+        "pending_payment": (
+            {"provider": pending.provider, "reference": pending.reference,
+             "amount": str(pending.amount), "currency": pending.currency}
+            if pending else None
+        ),
+    }
+
+
+def choose_plan(user, plan, *, provider="", reference="", request=None):
+    """
+    Qofka (arday / cilmi-baare) wuxuu doortaa qorshihiisa marka uu is-diiwaangeliyo.
+    Bilaash: isla markiiba firfircoon. Lacag leh: 'awaiting payment' + lacag pending — waxba
+    lama furo ilaa admin-ku calaamadeeyo lacagta 'paid' (activate_if_awaiting).
+    """
+    from accounts.models import User
+
+    if user.role not in (User.Role.STUDENT, User.Role.RESEARCHER):
+        raise ValidationError({"detail": "Your plan is managed by your university or the SORES team."})
+    check_audience(plan, user=user)
+    if plan.price is None:
+        raise ValidationError({"plan": "This plan has custom pricing. Please contact us."})
+
+    with transaction.atomic():
+        current = (
+            Subscription.objects.select_for_update().filter(user=user).exclude(status=S.CANCELLED).first()
+        )
+        if current is not None:
+            if not is_awaiting_payment(current):
+                raise ValidationError({"detail": "You already have a plan. Contact support to change it."})
+            if current.plan_id == plan.id:
+                raise ValidationError({"plan": "You have already requested this plan."})
+            # Wuxuu beddelay go'aankiisa intii uu sugayay: codsigii hore waa la joojiyaa.
+            current.payments.filter(status=Payment.Status.PENDING).update(
+                status=Payment.Status.FAILED, note="Replaced by another plan choice before payment."
+            )
+            set_status(current, S.CANCELLED, actor=user, reason="Changed plan before payment.", request=request)
+
+        if plan.is_free:
+            return create_subscription(actor=user, plan=plan, user=user, request=request)
+
+        if provider not in SELF_SERVICE_PROVIDERS:
+            raise ValidationError({"provider": "Choose how you will pay."})
+        now = timezone.now()
+        sub = Subscription.objects.create(
+            plan=plan, user=user, status=S.SUSPENDED, status_reason=AWAITING_PAYMENT,
+            started_at=now, current_period_start=now, current_period_end=None,
+        )
+        payment = Payment.objects.create(
+            subscription=sub, provider=provider, amount=plan.price, currency=plan.currency,
+            status=Payment.Status.PENDING, reference=reference.strip()[:120],
+            note="Submitted by the user at sign-up.", recorded_by=user,
+        )
+        log_action(user, "subscription.requested", sub, request=request, **_meta(sub),
+                   amount=str(payment.amount), currency=payment.currency, provider=provider)
+    return sub
+
+
+def activate_if_awaiting(payment, *, actor, request=None):
+    """Lacag la xaqiijiyay (paid) -> fur subscription-kii sugayay, bilow muddadiisa, oo ogeysii qofka."""
+    sub = payment.subscription
+    if payment.status != Payment.Status.PAID or not is_awaiting_payment(sub):
+        return None
+    set_status(sub, S.ACTIVE, actor=actor, reason="Payment confirmed.", request=request)
+    now = timezone.now()
+    sub.current_period_start = now
+    sub.current_period_end = default_period_end(sub.plan, now)
+    sub.save(update_fields=["current_period_start", "current_period_end", "updated_at"])
+    if sub.user_id:
+        from notifications.models import Notification
+        from notifications.services import notify
+
+        notify(sub.user, f"Your {sub.plan.name} plan is active", "Thank you — your payment was confirmed.",
+               kind=Notification.Kind.ACCOUNT, link="/account")
     return sub

@@ -22,6 +22,7 @@ import {
 } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { PlanBanner } from "@/components/onboarding/PlanBanner";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
 import { adminNav } from "@/lib/admin-nav";
@@ -262,6 +263,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <LanguageSwitcher />
           </div>
         </header>
+        <PlanBanner />
         <main>{children}</main>
       </div>
     </div>

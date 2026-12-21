@@ -151,3 +151,22 @@ class PaymentStatusSerializer(serializers.Serializer):
 
 def plans_queryset():
     return Plan.objects.annotate(subscribers_count=Count("subscriptions", filter=~Q(subscriptions__status="cancelled")))
+
+
+class PublicPlanSerializer(serializers.ModelSerializer):
+    """Qorshe sida isticmaalaha loo tuso (subscribers_count iyo is_active lama muujiyo)."""
+
+    is_free = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = Plan
+        fields = ["id", "name", "slug", "description", "price", "currency", "interval", "limits", "features", "is_free"]
+        read_only_fields = fields
+
+
+class ChoosePlanSerializer(serializers.Serializer):
+    plan = serializers.SlugRelatedField(
+        slug_field="slug", queryset=Plan.objects.filter(audience=Plan.Audience.INDIVIDUAL, is_active=True)
+    )
+    provider = serializers.CharField(max_length=12, required=False, allow_blank=True, default="")
+    reference = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")

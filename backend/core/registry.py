@@ -69,6 +69,8 @@ SETTINGS: dict[str, Spec] = {
     # Xadadka
     "default_form_response_quota": Spec(int, 500, group="limits", min=1, max=1_000_000),
     "max_upload_mb": Spec(int, 20, group="limits", min=1, max=500),
+    # Lacag-bixinta: sida qofku u bixinayo qorshe lacag leh (lambarka EVC/Zaad, bangiga, iwm.).
+    "payment_instructions": Spec(str, "", public=True, group="billing", max_length=600),
     # Amniga
     "login_max_failures": Spec(int, 5, group="security", min=3, max=50),
     "login_lockout_minutes": Spec(int, 15, group="security", min=1, max=1440),
