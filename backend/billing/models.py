@@ -24,10 +24,16 @@ class Plan(TimeStampedModel):
         MONTH = "month", "Monthly"
         YEAR = "year", "Yearly"
 
+    class Segment(models.TextChoices):
+        ACADEMIC = "academic", "Academic"
+        INDUSTRY = "industry", "Industry"
+
     name = models.CharField(max_length=80)
     slug = models.SlugField(unique=True)
     description = models.TextField(blank=True, default="")
     audience = models.CharField(max_length=12, choices=Audience.choices, default=Audience.INDIVIDUAL)
+    # Bogga qiimayaasha: Academic (arday, cilmi-baare, jaamacad) ama Industry (shirkado, hay'ado). Admin-ka ayaa dooranaya.
+    segment = models.CharField(max_length=10, choices=Segment.choices, default=Segment.ACADEMIC, db_default="academic")
     price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)  # null = qiime gaar ah (custom)
     # Jaamacadaha: `price` = bishii, `yearly_price` = sannadkii (inta badan qiimo dhimis). null = sannadle ma jiro.
     yearly_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)

@@ -22,10 +22,13 @@ export function PlanPicker({
   finishHref = "/dashboard",
   onLater,
   initialPeriod = "month",
+  initialPlan = "",
 }: {
   finishHref?: string;
   onLater?: () => void;
   initialPeriod?: Interval;
+  /** Plan picked on /pricing: its section (Academic / Industry) is the one shown. */
+  initialPlan?: string;
 }) {
   const { user, refresh } = useAuth();
   const { locale } = useLocale();
@@ -193,14 +196,25 @@ export function PlanPicker({
     );
   }
 
-  const recommended = data ? recommendedPlan(data.plans, user?.signup_type) : null;
+  // Students and researchers see the Academic plans; Industry plans when one was picked on /pricing
+  // or the account is already on one.
+  const wantedSegment =
+    data?.plans.find((p) => p.slug === initialPlan)?.segment ??
+    data?.plans.find((p) => p.slug === user?.subscription?.plan.slug)?.segment ??
+    "academic";
+  const plans = data?.plans.filter((p) => (p.segment ?? "academic") === wantedSegment) ?? [];
+  const recommended = data
+    ? plans.some((p) => p.slug === initialPlan)
+      ? initialPlan
+      : recommendedPlan(plans, user?.signup_type)
+    : null;
   return (
     <div className="step-enter">
       <PricingTable
         eyebrow={o.steps.plan}
         title={o.plan.title}
         subtitle={o.plan.subtitle}
-        plans={data?.plans ?? []}
+        plans={plans}
         period={period}
         onPeriod={setPeriod}
         recommended={recommended}
@@ -212,7 +226,7 @@ export function PlanPicker({
             <div className="mt-4">
               <ErrorNote message={loadError ?? error} />
             </div>
-            {data && data.plans.length === 0 && <p className="mt-8 text-center text-muted">{o.plan.noPlans}</p>}
+            {data && plans.length === 0 && <p className="mt-8 text-center text-muted">{o.plan.noPlans}</p>}
             {!data && !loadError && <p className="mt-10 text-center text-muted">…</p>}
           </>
         }

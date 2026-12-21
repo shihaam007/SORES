@@ -14,7 +14,7 @@ class PlanSerializer(serializers.ModelSerializer):
     class Meta:
         model = Plan
         fields = [
-            "id", "name", "slug", "description", "audience", "price", "yearly_price", "trial_enabled", "currency",
+            "id", "name", "slug", "description", "audience", "segment", "price", "yearly_price", "trial_enabled", "currency",
             "interval", "limits", "features", "is_active", "is_free", "subscribers_count", "created_at",
         ]
         read_only_fields = ["id", "created_at"]

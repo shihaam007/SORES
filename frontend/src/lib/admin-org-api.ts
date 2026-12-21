@@ -17,6 +17,7 @@ export type SubStatus =
 export type PayStatus = "pending" | "paid" | "failed" | "refunded";
 export type Provider = "waafi_evc" | "zaad" | "sahal" | "stripe" | "cash" | "manual";
 export type Audience = "individual" | "institution";
+export type Segment = "academic" | "industry";
 export type Interval = "month" | "year";
 
 export const LIMIT_KEYS = [
@@ -79,6 +80,7 @@ export interface Plan extends PlanBrief {
   trial_enabled: boolean;
   description: string;
   audience: Audience;
+  segment: Segment;
   limits: Partial<Record<string, number | null>>;
   features: Record<string, boolean>;
   is_active: boolean;
@@ -168,6 +170,7 @@ export interface PlanInput {
   name: string;
   description: string;
   audience: Audience;
+  segment: Segment;
   price: string | null;
   yearly_price: string | null;
   trial_enabled: boolean;

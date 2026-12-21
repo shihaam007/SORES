@@ -33,12 +33,13 @@ from .serializers import (
     plans_queryset,
 )
 
-PLAN_FIELDS = ["name", "slug", "description", "audience", "price", "yearly_price", "trial_enabled", "currency", "interval", "limits", "features", "is_active"]
+PLAN_FIELDS = ["name", "slug", "description", "audience", "segment", "price", "yearly_price", "trial_enabled", "currency", "interval", "limits", "features", "is_active"]
 
 
 # ---------------------------------------------------------------- plans
 class PlanFilter(df.FilterSet):
     audience = df.ChoiceFilter(choices=Plan.Audience.choices)
+    segment = df.ChoiceFilter(choices=Plan.Segment.choices)
     is_active = df.BooleanFilter()
     free = df.BooleanFilter(method="filter_free")
 
@@ -47,7 +48,7 @@ class PlanFilter(df.FilterSet):
 
     class Meta:
         model = Plan
-        fields = ["audience", "is_active", "free"]
+        fields = ["audience", "segment", "is_active", "free"]
 
 
 class AdminPlanViewSet(viewsets.ModelViewSet):
@@ -371,10 +372,15 @@ class PublicPlansView(APIView):
     def get(self, request):
         from django.db.models import F
 
-        active = Plan.objects.filter(is_active=True).order_by(F("price").asc(nulls_last=True), "name")
+        active = Plan.objects.filter(is_active=True)
+        # Shakhsiyaadka marka hore, kadib jaamacadaha / hay'adaha; mid kasta qiimaha (custom ugu dambeyn).
+        order = ("audience", F("price").asc(nulls_last=True), "name")
+        payload = lambda qs: [university.plan_payload(p) for p in qs.order_by(*order)]  # noqa: E731
         return Response({
-            "individual": [university.plan_payload(p) for p in active.filter(audience=Plan.Audience.INDIVIDUAL)],
-            "institution": [university.plan_payload(p) for p in active.filter(audience=Plan.Audience.INSTITUTION)],
+            "academic": payload(active.filter(segment=Plan.Segment.ACADEMIC)),
+            "industry": payload(active.filter(segment=Plan.Segment.INDUSTRY)),
+            "individual": payload(active.filter(audience=Plan.Audience.INDIVIDUAL)),
+            "institution": payload(active.filter(audience=Plan.Audience.INSTITUTION)),
             "trial_days": university.TRIAL_DAYS,
         })
 

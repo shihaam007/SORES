@@ -36,6 +36,8 @@ export interface CtaContext {
   /** Can be bought for the chosen period (false for Free and Custom plans too). */
   payable: boolean;
   recommended: boolean;
+  /** Five or more cards side by side: use smaller buttons. */
+  dense: boolean;
 }
 
 const GRID: Record<number, string> = {
@@ -145,6 +147,7 @@ export function PricingTable({
               recommended={plan.slug === recommended}
               cta={cta}
               trialRow={trialRow}
+              dense={plans.length >= 5}
               className={lastSpans && i === plans.length - 1 ? "sm:col-span-2 xl:col-span-1" : ""}
             />
           ))}
@@ -160,6 +163,7 @@ function PlanColumn({
   recommended,
   cta,
   trialRow,
+  dense,
   className,
 }: {
   plan: PricedPlan;
@@ -167,6 +171,7 @@ function PlanColumn({
   recommended: boolean;
   cta: (plan: PricedPlan, ctx: CtaContext) => ReactNode;
   trialRow: boolean;
+  dense: boolean;
   className: string;
 }) {
   const { locale } = useLocale();
@@ -199,18 +204,25 @@ function PlanColumn({
   }
 
   return (
-    <article className={`relative flex flex-col p-6 sm:p-7 ${recommended ? "bg-highlight/35" : "bg-white"} ${className}`}>
+    <article className={`relative flex flex-col ${dense ? "p-5 sm:p-6" : "p-6 sm:p-7"} ${recommended ? "bg-highlight/35" : "bg-white"} ${className}`}>
       {recommended && <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-accent" />}
-      <div className="flex min-h-7 flex-wrap items-center gap-2">
-        <h3 className="font-display text-lg font-bold text-primary">{plan.name}</h3>
+      {/* The badge sits in its own row so names and prices stay level across cards. */}
+      <p className="mb-1.5 h-5">
         {recommended && (
           <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-on-accent">{p.popular}</span>
         )}
-      </div>
-      <p className="mt-1.5 min-h-10 text-sm leading-5 text-muted">{plan.description}</p>
+      </p>
+      <h3 className="font-display text-lg font-bold text-primary">{plan.name}</h3>
+      <p className={`mt-1.5 text-sm leading-5 text-muted ${dense ? "line-clamp-3 min-h-15" : "min-h-10"}`} title={plan.description}>
+        {plan.description}
+      </p>
 
       <div className="mt-5 flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span className="font-display text-[40px] font-extrabold leading-none tracking-tight text-primary tabular-nums">{big}</span>
+        <span
+          className={`font-display font-extrabold leading-none tracking-tight text-primary tabular-nums ${dense ? "text-[34px]" : "text-[40px]"}`}
+        >
+          {big}
+        </span>
         {showYearly && plan.yearly_saving_percent ? (
           <span className={`rounded-full px-2 py-0.5 text-xs font-bold text-primary-hover ${recommended ? "bg-white" : "bg-highlight"}`}>
             {p.save(plan.yearly_saving_percent)}
@@ -224,7 +236,7 @@ function PlanColumn({
         </p>
       )}
 
-      <div className="mt-5">{cta(plan, { period, payable, recommended })}</div>
+      <div className="mt-5">{cta(plan, { period, payable, recommended, dense })}</div>
 
       {(limits.length > 0 || features.length > 0) && (
         <>

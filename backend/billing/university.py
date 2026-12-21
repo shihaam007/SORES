@@ -93,7 +93,7 @@ def plan_payload(plan):
         "id": str(plan.id), "slug": plan.slug, "name": plan.name, "description": plan.description,
         "currency": plan.currency, "monthly_price": None if monthly is None else str(monthly), "yearly_price": None if yearly is None else str(yearly),
         "yearly_saving_percent": saving, "trial_enabled": plan.trial_enabled, "trial_days": TRIAL_DAYS,
-        "audience": plan.audience, "is_free": plan.is_free, "custom": plan.price is None,
+        "audience": plan.audience, "segment": plan.segment, "is_free": plan.is_free, "custom": plan.price is None,
         "limits": plan.limits, "features": plan.features,
     }
 
