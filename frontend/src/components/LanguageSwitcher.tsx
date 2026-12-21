@@ -28,7 +28,8 @@ function Flag({ locale }: { locale: Locale }) {
   );
 }
 
-export function LanguageSwitcher() {
+/** `placement="up"` opens the menu above the button (e.g. in a footer). */
+export function LanguageSwitcher({ placement = "down" }: { placement?: "down" | "up" } = {}) {
   const { locale, t, setLocale } = useLocale();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -114,7 +115,7 @@ export function LanguageSwitcher() {
           role="list"
           aria-label={t.language.label}
           onKeyDown={onMenuKeyDown}
-          className="absolute end-0 top-full z-50 mt-2 min-w-44 rounded-xl border border-line bg-white p-1 shadow-lift"
+          className={`absolute end-0 z-50 min-w-44 ${placement === "up" ? "bottom-full mb-2" : "top-full mt-2"} rounded-xl border border-line bg-white p-1 shadow-lift`}
         >
           {LOCALES.map((l, i) => {
             const current = l === locale;
