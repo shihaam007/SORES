@@ -21,8 +21,14 @@ def env_list(name, default=""):
     return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
 
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
+# Furaha default-ka ah waa horumarin keliya. JWT (HS256) wuxuu u baahan yahay ugu yaraan 32 bytes.
+_DEV_SECRET_KEY = "dev-only-insecure-key-change-me-0123456789"
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or _DEV_SECRET_KEY
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
+if not DEBUG and SECRET_KEY == _DEV_SECRET_KEY:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY (50+ random characters) when DJANGO_DEBUG is False.")
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 

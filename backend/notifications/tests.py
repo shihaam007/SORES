@@ -47,6 +47,20 @@ class BroadcastTests(RBACBase):
         self.assertEqual(Notification.objects.count(), 0)
         self.assertEqual(self.post(f"admin/notifications/broadcasts/{b['id']}/retract").status_code, 400)
 
+    def test_institution_admin_cannot_retract_super_admin_broadcast(self):
+        a = self.uni["a"]
+        self.as_(self.root)
+        b = self.post("admin/notifications/broadcasts",
+                      {"title": "Platform", "body": "y", "audience": "institution", "institution": str(a["inst"].pk)}).data
+        self.as_(a["admin"])
+        url = "institution/notifications/broadcasts"
+        self.assertEqual(self.get(url).data["results"], [])
+        self.assertEqual(self.post(f"{url}/{b['id']}/retract").status_code, 404)
+        self.assertTrue(Notification.objects.filter(broadcast_id=b["id"]).exists())
+        # Kuwa uu isagu diray wuu ka noqon karaa.
+        own = self.post(url, {"title": "Mine", "body": "y", "audience": "institution"}).data
+        self.assertEqual(self.post(f"{url}/{own['id']}/retract").status_code, 200)
+
 
 class InboxTests(RBACBase):
     def test_inbox_is_private(self):

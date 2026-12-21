@@ -2,34 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Card, ErrorNote } from "@/components/ui";
-import { fetchOverview, type Activity, type Overview } from "@/lib/admin-api";
-import { ADMIN_TEXT, type AdminText } from "@/lib/admin-text";
-import type { Role } from "@/lib/api";
+import { describeActivity as describe } from "@/lib/admin-activity";
+import { fetchOverview, type Overview } from "@/lib/admin-api";
+import { ADMIN_TEXT } from "@/lib/admin-text";
 import { useLocale } from "@/lib/locale";
-
-function describe(act: Activity, a: AdminText, roleLabel: (r: Role) => string): string {
-  const actor = act.actor?.full_name ?? a.overview.system;
-  const target = act.meta.email ?? "—";
-  const f = a.activity;
-  switch (act.action) {
-    case "user.registered":
-      return f["user.registered"](actor);
-    case "user.activated":
-      return f["user.activated"](actor, target);
-    case "user.deactivated":
-      return f["user.deactivated"](actor, target);
-    case "user.suspended":
-      return f["user.suspended"](actor, target);
-    case "user.deleted":
-      return f["user.deleted"](actor, target);
-    case "user.role_changed":
-      return f["user.role_changed"](actor, target, roleLabel(act.meta.to as Role));
-    default:
-      return f.fallback(actor, act.action);
-  }
-}
 
 export default function AdminOverviewPage() {
   const { locale, t } = useLocale();
@@ -64,10 +41,7 @@ export default function AdminOverviewPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-display text-[32px] leading-tight">{o.title}</h1>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <h1 className="mb-8 font-display text-[32px] leading-tight">{o.title}</h1>
       <ErrorNote message={error} />
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-5">
@@ -88,7 +62,7 @@ export default function AdminOverviewPage() {
               <div
                 key={d.date}
                 title={`${d.date}: ${d.count}`}
-                className="flex-1 rounded-t bg-accent transition-colors hover:bg-accent-strong"
+                className="flex-1 rounded-t bg-accent-strong transition-colors hover:bg-accent"
                 style={{ height: `${Math.max(d.count ? 8 : 2, (d.count / max) * 100)}%` }}
               />
             ))}

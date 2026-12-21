@@ -79,3 +79,39 @@ export const SparkIcon = (p: P) => (
   <Icon {...p}><path d="M12 3.5 13.8 10.2 20.5 12l-6.7 1.8L12 20.5l-1.8-6.7L3.5 12l6.7-1.8z" /></Icon>
 );
 export const ArrowRightIcon = (p: P) => <Icon {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Icon>;
+export const BellIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
+    <path d="M10 20.5a2 2 0 0 0 4 0" />
+  </Icon>
+);
+export const UniversityIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3.5 9 12 4.5 20.5 9" />
+    <path d="M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7M3.5 19.5h17" />
+  </Icon>
+);
+export const UsersIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="9" cy="8.5" r="3" />
+    <path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.8a3 3 0 0 1 0 5.4M17.5 14.2A5.5 5.5 0 0 1 20.5 19" />
+  </Icon>
+);
+export const CardIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+    <path d="M3.5 10h17M7 15h3" />
+  </Icon>
+);
+export const ChartIcon = (p: P) => (
+  <Icon {...p}><path d="M4 19.5h16M7 16v-4M12 16V7M17 16v-7" /></Icon>
+);
+export const GaugeIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4.5 16.5a7.5 7.5 0 1 1 15 0" />
+    <path d="m12 16.5 3.5-4.5" />
+  </Icon>
+);
+export const ActivityIcon = (p: P) => (
+  <Icon {...p}><path d="M3.5 12h4l2.5-6 4 12 2.5-6h4" /></Icon>
+);

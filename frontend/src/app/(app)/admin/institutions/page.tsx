@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Badge, Dialog, Field, INST_TONE, Notice, Pager, SUB_TONE, Select, TextArea, errorText } from "@/components/admin/AdminKit";
 import { Button, Card, ErrorNote } from "@/components/ui";
 import { PAGE_SIZE } from "@/lib/admin-api";
@@ -87,12 +86,9 @@ export default function AdminInstitutionsPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-[32px] leading-tight">{it.title}</h1>
         <Button onClick={() => setDialog({ kind: "add" })}>{it.add}</Button>
-      </div>
-      <div className="mt-6">
-        <AdminTabs />
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-4">

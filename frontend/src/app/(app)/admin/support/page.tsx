@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Badge, Field, Notice, Pager, Select, TextArea, errorText } from "@/components/admin/AdminKit";
 import { Conversation, PRIORITY_TONE, TICKET_TONE } from "@/components/support/Conversation";
 import { Button, Card, ErrorNote } from "@/components/ui";
@@ -86,10 +85,7 @@ export default function AdminSupportPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-display text-[32px] leading-tight">{a.title}</h1>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <h1 className="mb-8 font-display text-[32px] leading-tight">{a.title}</h1>
 
       {openId ? (
         <StaffTicket
