@@ -8,6 +8,7 @@ import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { afterSignIn } from "@/lib/chat";
 import { useLocale } from "@/lib/locale";
 
 export default function LoginPage() {
@@ -26,7 +27,7 @@ export default function LoginPage() {
     try {
       setSuccess(true);
       const me = await login(String(form.get("email")).trim(), String(form.get("password")));
-      setTimeout(() => router.replace(me.role === "super_admin" ? "/admin" : "/dashboard"), 600);
+      setTimeout(() => router.replace(afterSignIn(me.role)), 600);
     } catch (err) {
       setSuccess(false);
       setError(

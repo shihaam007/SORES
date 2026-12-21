@@ -11,6 +11,7 @@ import { StepProgress } from "@/components/onboarding/StepProgress";
 import { UniversitySignup } from "@/components/university/UniversitySignup";
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import { afterSignIn } from "@/lib/chat";
 import { MESSAGES } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
 import { ONBOARD_TEXT, type AccountChoice } from "@/lib/onboard-text";
@@ -324,7 +325,7 @@ export default function RegisterPage() {
           />
         )}
 
-        {stage === "plan" && user && <PlanPicker onLater={() => router.replace("/dashboard")} />}
+        {stage === "plan" && user && <PlanPicker finishHref={afterSignIn()} onLater={() => router.replace(afterSignIn())} />}
         {stage === "plan" && !user && <p className="text-center text-muted">…</p>}
 
       </div>

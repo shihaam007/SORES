@@ -45,6 +45,7 @@ export default function AdminOverviewPage() {
       <ErrorNote message={error} />
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        {!data && !error && [0, 1, 2, 3, 4].map((i) => <div key={i} aria-hidden className="h-28 animate-pulse rounded-xl bg-soft" />)}
         {cards.map((c) => (
           <Card key={c.label} className={`border-t-[3px] p-5 ${c.highlight ? "border-t-red-600" : "border-t-accent"}`}>
             <p className="text-sm text-muted">{c.label}</p>
@@ -58,11 +59,12 @@ export default function AdminOverviewPage() {
         <Card className="p-5 lg:col-span-2">
           <h2 className="text-sm font-medium">{o.signups}</h2>
           <div className="mt-4 flex h-36 items-end gap-1" role="img" aria-label={o.signupsChart}>
+            {!data && !error && <div aria-hidden className="h-full w-full animate-pulse rounded bg-soft" />}
             {data?.signups_last_30_days.map((d) => (
               <div
                 key={d.date}
                 title={`${d.date}: ${d.count}`}
-                className="flex-1 rounded-t bg-accent-strong transition-colors hover:bg-accent"
+                className="flex-1 rounded-t bg-accent-bright transition-colors hover:bg-accent"
                 style={{ height: `${Math.max(d.count ? 8 : 2, (d.count / max) * 100)}%` }}
               />
             ))}
@@ -75,6 +77,13 @@ export default function AdminOverviewPage() {
         <Card className="p-5 lg:col-span-3">
           <h2 className="text-sm font-medium">{o.recent}</h2>
           {data && data.recent_activities.length === 0 && <p className="mt-4 text-sm text-muted">{o.noActivity}</p>}
+          {!data && !error && (
+            <div aria-hidden className="mt-4 space-y-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-10 animate-pulse rounded bg-soft" />
+              ))}
+            </div>
+          )}
           <ul className="mt-3 divide-y divide-line-soft">
             {data?.recent_activities.map((act) => (
               <li key={act.id} className="py-3">

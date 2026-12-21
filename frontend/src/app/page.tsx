@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { FormSection } from "@/components/landing/FormSection";
+import { Hero } from "@/components/landing/Hero";
 import { ArrowRightIcon, PlusIcon } from "@/components/icons";
 import { CountUp } from "@/components/landing/CountUp";
 import { HowItWorks } from "@/components/landing/HowItWorks";
@@ -9,7 +11,6 @@ import { SiteFooter } from "@/components/landing/SiteFooter";
 import { UseCaseTabs } from "@/components/landing/UseCaseTabs";
 import { buttonClass } from "@/components/ui";
 import { useLocale } from "@/lib/locale";
-import { RESEARCHER_COUNT } from "@/lib/site";
 
 const NUMERALS = ["01", "02", "03"];
 
@@ -30,29 +31,9 @@ export default function Home() {
       <LandingNav />
 
       <main>
-        {/* Hero */}
-        <section className="mx-auto max-w-[1200px] px-4 pt-16 pb-20 text-center sm:px-6 sm:pt-24 sm:pb-28">
-          <p className="inline-flex items-center gap-2 rounded-full border border-line bg-white py-1 ps-1 pe-3 text-sm shadow-soft">
-            <span className="rounded-full bg-highlight px-2 py-0.5 text-xs font-semibold">{t.hero.badgeNew}</span>
-            <span className="text-muted">{t.hero.badgeText}</span>
-          </p>
-          <h1 className="mx-auto mt-6 max-w-4xl font-display text-[40px] leading-[1.05] font-extrabold tracking-[-0.03em] sm:text-[60px]">
-            {t.hero.titleLine1}
-            <br />
-            <span className="text-accent-strong">{t.hero.titleLine2}</span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted">{t.hero.subtitle}</p>
-          <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <Link href="/register" className={buttonClass("primary", "lg", "group")}>
-              {t.hero.signUp}
-              <ArrowRightIcon className="size-5 transition-transform duration-150 group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" />
-            </Link>
-            <a href="#contact" className={buttonClass("secondary", "lg")}>
-              {t.hero.contact}
-            </a>
-          </div>
-          <p className="mt-10 text-sm text-muted">{t.hero.trusted(RESEARCHER_COUNT)}</p>
-        </section>
+        <Hero />
+
+        <FormSection />
 
         {/* How it works */}
         <section id="how-it-works" className="mx-auto max-w-[1200px] scroll-mt-20 px-4 pb-20 sm:px-6 sm:pb-24">
@@ -94,7 +75,7 @@ export default function Home() {
               {t.impact.stats.map((s) => (
                 <div key={s.label} className="reveal border-t border-white/15 pt-6">
                   <dt className="sr-only">{s.label}</dt>
-                  <dd className="font-display text-6xl leading-none font-extrabold text-accent" dir="ltr">
+                  <dd className="font-display text-6xl leading-none font-extrabold text-accent-bright" dir="ltr">
                     <CountUp value={s.value} />
                   </dd>
                   <dd className="mt-3 text-white/75">{s.label}</dd>

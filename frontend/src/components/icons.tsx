@@ -37,6 +37,12 @@ export const LogoutIcon = (p: P) => (
 export const ShieldIcon = (p: P) => (
   <Icon {...p}><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6z" /><path d="m9 12 2 2 4-4" /></Icon>
 );
+export const HomeIcon = (p: P) => (
+  <Icon {...p}><path d="M4 11 12 4.500l8 6.500v7a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18z" /><path d="M9.500 19.500v-5h5v5" /></Icon>
+);
+export const SidebarIcon = (p: P) => (
+  <Icon {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9 4.5v15" /></Icon>
+);
 export const MenuIcon = (p: P) => <Icon {...p}><path d="M4 7h16M4 12h16M4 17h16" /></Icon>;
 export const CloseIcon = (p: P) => <Icon {...p}><path d="M6 6l12 12M18 6 6 18" /></Icon>;
 export const SearchIcon = (p: P) => (
@@ -62,9 +68,6 @@ export const CheckListIcon = (p: P) => (
 export const ChatIcon = (p: P) => (
   <Icon {...p}><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7.5L7 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z" /></Icon>
 );
-export const HomeIcon = (p: P) => (
-  <Icon {...p}><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-5h-6v5H5.5A1.5 1.5 0 0 1 4 19z" /></Icon>
-);
 export const RepoIcon = (p: P) => (
   <Icon {...p}>
     <ellipse cx="12" cy="6" rx="7" ry="2.5" />
@@ -74,6 +77,7 @@ export const RepoIcon = (p: P) => (
 export const UserIcon = (p: P) => (
   <Icon {...p}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /></Icon>
 );
+export const ArrowUpIcon = (p: P) => <Icon {...p}><path d="M12 19V5M6 11l6-6 6 6" /></Icon>;
 export const SendIcon = (p: P) => <Icon {...p}><path d="M4.5 12 20 4.5 15.5 20l-3-6.5zM12.5 13.5 20 4.5" /></Icon>;
 export const SparkIcon = (p: P) => (
   <Icon {...p}><path d="M12 3.5 13.8 10.2 20.5 12l-6.7 1.8L12 20.5l-1.8-6.7L3.5 12l6.7-1.8z" /></Icon>

@@ -102,7 +102,7 @@ export function LanguageSwitcher({
         className={`inline-flex items-center gap-2 rounded-lg border border-line bg-white ${compact ? "px-2.5 sm:px-3" : "px-3"} py-2 text-sm font-medium text-primary transition-colors duration-150 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover`}
       >
         <Flag locale={locale} />
-        <span lang={locale} className={compact ? "hidden sm:inline" : undefined}>{LANGUAGES[locale].name}</span>
+          <span lang={locale} className={compact ? "max-sm:sr-only" : "max-[379px]:sr-only"}>{LANGUAGES[locale].name}</span>
         <svg
           aria-hidden
           viewBox="0 0 20 20"

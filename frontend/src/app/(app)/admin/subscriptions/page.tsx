@@ -770,7 +770,7 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
               type="checkbox"
               checked={form.trial_enabled}
               onChange={(e) => setForm({ ...form, trial_enabled: e.target.checked })}
-              className="mt-0.5 size-4 accent-[#c2410c]"
+              className="mt-0.5 size-4 accent-primary-hover"
             />
             <span>
               <span className="font-medium">{up.trial}</span>

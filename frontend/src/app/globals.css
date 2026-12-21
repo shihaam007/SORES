@@ -1,41 +1,50 @@
 @import "tailwindcss";
 
 /*
- * SORES design tokens — "Insight to Impact" palette.
- *   Orange   #FF6B1A  (Pantone 715 C family)  → calls to action, active states, brand mark
- *   Charcoal #212721  (Pantone Black 3 C)     → text, dark surfaces
- *   Cream    #F3F1EC  (Pantone 7527 C family) → page background
+ * SORES design tokens — brand palette.
+ *   Primary     #1A49E0  → calls to action, links, focus, brand mark
+ *   Royal blue  #004BFF  → hover on primary fills
+ *   Bright blue #4E7FF6  → accents on dark surfaces, chart bars
+ *   Light blue  #A6BCF5  → small accent text on dark surfaces
+ *   Soft blue   #D2DBFA  → borders, badges, selected states
+ *   Background  #ECEEFC  → page background
+ *   Dark navy   #070C2D  → text, dark surfaces (sidebar, bands)
+ *   White       #FFFFFF  → cards
  * Use these names (bg-page, text-primary, bg-accent, border-line…) instead of raw hex values.
+ * Note: `primary` is the text colour (navy); the brand's primary blue is `accent`.
  */
 @theme {
-  /* Ink: text and dark surfaces */
-  --color-primary: #212721; /* headings, body text */
-  --color-primary-hover: #c2410c; /* links, focus rings, accent text on light backgrounds (AA on cream) */
-  --color-muted: rgb(33 39 33 / 0.72); /* secondary text */
-  --color-ink: #1b1f1b; /* dark surfaces: sidebar, impact band */
-  --color-ink-soft: #2a2f2a; /* raised elements on dark surfaces */
+  /* Navy: text and dark surfaces */
+  --color-primary: #070c2d; /* headings, body text */
+  --color-primary-hover: #1a49e0; /* links, focus rings, accent text on light backgrounds */
+  --color-muted: rgb(7 12 45 / 0.72); /* secondary text */
+  --color-ink: #070c2d; /* dark surfaces: sidebar, impact band */
+  --color-ink-soft: #1a49e0; /* hover on dark buttons, glows on dark surfaces */
 
-  /* Brand orange */
-  --color-accent: #ff6b1a; /* primary buttons, active items, brand mark */
-  --color-accent-hover: #ff8540; /* hover on orange fills */
-  --color-accent-strong: #dd4f05; /* large orange headings/numbers on light backgrounds (3.5:1) */
-  --color-on-accent: #1b1f1b; /* text on orange (5.9:1); white on orange fails AA */
-  --color-tint: rgb(255 107 26 / 0.12); /* subtle orange tint */
-  --color-highlight: #ffe2cf; /* badges, tags, selected states */
+  /* Brand blue */
+  --color-accent: #1a49e0; /* primary buttons, active items, brand mark */
+  --color-accent-hover: #004bff; /* hover on blue fills */
+  --color-accent-strong: #1a49e0; /* large headings/numbers, unread dots on light backgrounds */
+  --color-accent-bright: #4e7ff6; /* accents on dark surfaces (accent is too dark there), chart bars */
+  --color-accent-light: #a6bcf5; /* small accent text on dark surfaces */
+  --color-logo: #0839f6; /* the logo artwork only */
+  --color-on-accent: #ffffff; /* text on blue */
+  --color-tint: rgb(26 73 224 / 0.1); /* subtle blue tint */
+  --color-highlight: #d2dbfa; /* badges, tags, selected states */
 
-  /* Warm neutrals */
-  --color-page: #f3f1ec; /* page background */
-  --color-surface: #fbfaf7; /* cards, panels */
-  --color-soft: #ebe7df; /* soft sections, hovers */
-  --color-line: #dcd7cc; /* borders */
-  --color-line-soft: #e6e2d9; /* dividers, secondary buttons */
+  /* Blue-tinted neutrals */
+  --color-page: #eceefc; /* page background */
+  --color-surface: #ffffff; /* cards, panels */
+  --color-soft: #e2e7fc; /* soft sections, hovers */
+  --color-line: #d2dbfa; /* borders */
+  --color-line-soft: #dae1fb; /* dividers, secondary buttons */
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-newsreader), ui-serif, Georgia, serif; /* quoted research text only */
 
-  --shadow-soft: 0 1px 3px rgb(33 39 33 / 0.08);
-  --shadow-lift: 0 8px 24px rgb(33 39 33 / 0.12);
+  --shadow-soft: 0 1px 3px rgb(7 12 45 / 0.08);
+  --shadow-lift: 0 8px 24px rgb(7 12 45 / 0.12);
   --radius-lg: 8px;
   --radius-xl: 12px;
   --default-transition-duration: 150ms;
@@ -91,7 +100,7 @@ body {
 }
 
 /*
- * Keyboard focus: a clear orange outline on anything focusable that doesn't
+ * Keyboard focus: a clear blue outline on anything focusable that doesn't
  * draw its own ring (components that use focus-visible:ring-* still win).
  */
 @layer base {

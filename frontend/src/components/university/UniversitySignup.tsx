@@ -524,7 +524,7 @@ function PaymentStep({
           setMode(value);
           setError(null);
         }}
-        className="mt-1 size-4 accent-[#c2410c]"
+        className="mt-1 size-4 accent-primary-hover"
       />
       <span>
         <span className="block font-display text-lg font-semibold">{title}</span>
