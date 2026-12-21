@@ -125,7 +125,7 @@ export default function ChatPage() {
                   key={s}
                   type="button"
                   onClick={() => send(s)}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 text-start text-sm shadow-soft transition-colors hover:border-accent/50 hover:bg-highlight/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 text-start text-sm shadow-soft transition-colors hover:border-accent/50 hover:bg-highlight/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
                 >
                   <span>{s}</span>
                   <ArrowRightIcon className="size-4 shrink-0 text-muted transition-colors group-hover:text-primary-hover rtl:-scale-x-100" />

@@ -191,8 +191,8 @@ export default function AccountPage() {
         {/* Summary */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <Card className="relative overflow-hidden p-6 text-center">
-            <div aria-hidden className="absolute inset-x-0 top-0 h-20 bg-ink">
-              <div className="absolute -top-10 end-0 size-32 rounded-full bg-accent/30 blur-2xl" />
+            <div aria-hidden className="absolute inset-x-0 top-0 h-20 overflow-hidden bg-ink">
+              <div className="absolute -top-10 end-0 size-32 rounded-full bg-ink-soft/50 blur-2xl" />
             </div>
             <span className="relative mx-auto mt-6 grid size-20 place-items-center rounded-full border-4 border-white bg-accent font-display text-2xl font-bold text-on-accent shadow-soft">
               {initials(base.full_name)}
@@ -380,7 +380,7 @@ export default function AccountPage() {
                 {LOCALES.map((l) => (
                   <label
                     key={l}
-                    className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
+                    className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover ${
                       form.locale === l
                         ? "border-accent bg-highlight/60 text-primary"
                         : "border-line bg-white text-muted hover:border-primary/30 hover:text-primary"

@@ -2,8 +2,8 @@
 
 // One-series daily column chart (dataviz rules): bars <= 24px with a 4px rounded top and a
 // square baseline, 2px gaps, hairline grid, one direct label (the peak), a hover/focus tooltip,
-// and a table view so no value depends on hovering. Bars use accent-strong (#dd4f05), which
-// passes 3:1 against the card surface; the lighter brand orange does not.
+// and a table view so no value depends on hovering. Bars use accent-bright (#4e7ff6), which
+// passes 3:1 against the card surface; the hovered bar uses the darker accent.
 
 import { useId, useState } from "react";
 import type { DailyPoint } from "@/lib/reports-api";
@@ -94,7 +94,7 @@ export function DailyBars({
                     >
                       <span
                         className={`block w-full rounded-t-[4px] transition-colors ${
-                          active === i ? "bg-accent" : "bg-accent-strong"
+                          active === i ? "bg-accent" : "bg-accent-bright"
                         }`}
                         style={{ height: p.count ? `max(2px, ${(p.count / top) * 100}%)` : 0 }}
                       />

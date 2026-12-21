@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, Q, Sum
 from django.utils import timezone
 from django_filters import rest_framework as df
-from rest_framework import filters, mixins, status, viewsets
+from rest_framework import filters, mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -23,9 +23,11 @@ from . import services
 from .models import Payment, Plan, Subscription
 from .serializers import (
     ChangePlanSerializer,
+    ChoosePlanSerializer,
     PaymentSerializer,
     PaymentStatusSerializer,
     PlanSerializer,
+    PublicPlanSerializer,
     SubscriptionCreateSerializer,
     SubscriptionSerializer,
     plans_queryset,
@@ -223,12 +225,14 @@ class AdminPaymentViewSet(
 
     def perform_create(self, serializer):
         paid = serializer.validated_data.get("status") == Payment.Status.PAID
-        payment = serializer.save(recorded_by=self.request.user, paid_at=timezone.now() if paid else None)
-        log_action(
-            self.request.user, "payment.recorded", payment, request=self.request,
-            amount=str(payment.amount), currency=payment.currency, provider=payment.provider,
-            status=payment.status, owner=serializer.get_subscription_label(payment)["owner"],
-        )
+        with transaction.atomic():
+            payment = serializer.save(recorded_by=self.request.user, paid_at=timezone.now() if paid else None)
+            log_action(
+                self.request.user, "payment.recorded", payment, request=self.request,
+                amount=str(payment.amount), currency=payment.currency, provider=payment.provider,
+                status=payment.status, owner=serializer.get_subscription_label(payment)["owner"],
+            )
+            services.activate_if_awaiting(payment, actor=self.request.user, request=self.request)
 
     @action(detail=True, methods=["patch"], url_path="status")
     def set_status(self, request, pk=None):
@@ -252,6 +256,7 @@ class AdminPaymentViewSet(
                 owner=self.get_serializer(payment).get_subscription_label(payment)["owner"],
                 **{"from": previous, "to": new},
             )
+            services.activate_if_awaiting(payment, actor=request.user, request=request)
         return Response(self.get_serializer(payment).data)
 
 
@@ -282,3 +287,42 @@ class BillingSummaryView(APIView):
                 ],
             }
         )
+
+
+# -------------------------------------------------------------- self-service (onboarding)
+class MyPlansView(APIView):
+    """GET billing/plans — qorshayaasha shakhsiga ah ee firfircoon (magac, qiime, xad) + hababka lacag-bixinta."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        from core.registry import get_setting
+
+        plans = Plan.objects.filter(audience=Plan.Audience.INDIVIDUAL, is_active=True).exclude(price__isnull=True)
+        return Response({
+            "plans": PublicPlanSerializer(plans.order_by("price", "name"), many=True).data,
+            "payment_methods": [
+                {"value": p.value, "label": p.label} for p in services.SELF_SERVICE_PROVIDERS
+            ],
+            "payment_instructions": get_setting("payment_instructions"),
+        })
+
+
+class MySubscriptionView(APIView):
+    """GET billing/me — qorshahayga · POST billing/me {plan, provider?, reference?} — dooro (onboarding)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response({"subscription": services.my_subscription_summary(request.user)})
+
+    @extend_schema(request=ChoosePlanSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        body = ChoosePlanSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        services.choose_plan(request.user, body.validated_data["plan"], provider=body.validated_data["provider"],
+                             reference=body.validated_data["reference"], request=request)
+        return Response({"subscription": services.my_subscription_summary(request.user)},
+                        status=status.HTTP_201_CREATED)

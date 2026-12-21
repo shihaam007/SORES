@@ -9,7 +9,7 @@ import { REPO_STATUSES, formatDate, type RepoInput, type RepoStatus, type Reposi
 
 const BADGE: Record<RepoStatus, string> = {
   active: "bg-emerald-50 text-emerald-800 ring-emerald-200",
-  draft: "bg-highlight/70 text-primary-hover ring-accent/30",
+  draft: "bg-highlight/70 text-primary ring-accent/30",
   archived: "bg-soft text-muted ring-line",
 };
 
@@ -34,13 +34,13 @@ export function RepoCard({ repo }: { repo: Repository }) {
         <StatusBadge status={repo.status} />
       </div>
       <h3 className="mt-4 line-clamp-1 font-display text-lg">
-        <Link href={`/repositories/${repo.id}`} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent">
+        <Link href={`/repositories/${repo.id}`} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-primary-hover">
           {repo.name}
         </Link>
       </h3>
       <p className="mt-1 line-clamp-2 min-h-10 text-sm text-muted">{repo.description || t.repos.noDescription}</p>
       <div className="mt-5 flex items-center justify-between gap-3 border-t border-line-soft pt-4">
-        <p className="text-xs text-muted">{t.overview.updated(formatDate(repo.updated_at, locale))}</p>
+        <p className="text-xs text-muted">{t.home.updated(formatDate(repo.updated_at, locale))}</p>
         <span aria-hidden className={buttonClass("outline", "sm", "relative group-hover:border-accent/50")}>
           {t.repos.view}
         </span>

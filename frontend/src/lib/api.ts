@@ -6,6 +6,8 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000
 
 const ACCESS = "sores.access";
 const REFRESH = "sores.refresh";
+/** localStorage keys of the session; other tabs watch them (see lib/auth.tsx). */
+export const TOKEN_KEYS = [ACCESS, REFRESH];
 
 // Sent as Accept-Language so the backend returns errors in the UI language.
 let requestLocale: Locale = "en";
@@ -29,6 +31,10 @@ export interface User {
   organization?: string;
   research_interests?: string;
   bio?: string;
+  /** What the person chose at sign-up; "lecturer" is a request until a university or admin grants the role. */
+  signup_type?: "" | "student" | "researcher" | "lecturer";
+  /** Their own (individual) plan; null until chosen. See lib/billing-api.ts. */
+  subscription?: import("./billing-api").MySubscription | null;
 }
 
 export class ApiError extends Error {

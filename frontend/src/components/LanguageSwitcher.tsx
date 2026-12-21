@@ -28,7 +28,12 @@ function Flag({ locale }: { locale: Locale }) {
   );
 }
 
-export function LanguageSwitcher() {
+/** `placement="up"` opens the menu above the button (e.g. in a footer). */
+/** `compact`: below the sm breakpoint only the flag shows (the name stays in the aria-label). */
+export function LanguageSwitcher({
+  placement = "down",
+  compact = false,
+}: { placement?: "down" | "up"; compact?: boolean } = {}) {
   const { locale, t, setLocale } = useLocale();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -94,10 +99,10 @@ export function LanguageSwitcher() {
             setOpen(true);
           }
         }}
-        className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-primary transition-colors duration-150 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
+        className={`inline-flex items-center gap-2 rounded-lg border border-line bg-white ${compact ? "px-2.5 sm:px-3" : "px-3"} py-2 text-sm font-medium text-primary transition-colors duration-150 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover`}
       >
         <Flag locale={locale} />
-        <span lang={locale}>{LANGUAGES[locale].name}</span>
+          <span lang={locale} className={compact ? "max-sm:sr-only" : "max-[379px]:sr-only"}>{LANGUAGES[locale].name}</span>
         <svg
           aria-hidden
           viewBox="0 0 20 20"
@@ -114,7 +119,7 @@ export function LanguageSwitcher() {
           role="list"
           aria-label={t.language.label}
           onKeyDown={onMenuKeyDown}
-          className="absolute end-0 top-full z-50 mt-2 min-w-44 rounded-xl border border-line bg-white p-1 shadow-lift"
+          className={`absolute end-0 z-50 min-w-44 ${placement === "up" ? "bottom-full mb-2" : "top-full mt-2"} rounded-xl border border-line bg-white p-1 shadow-lift`}
         >
           {LOCALES.map((l, i) => {
             const current = l === locale;

@@ -17,6 +17,8 @@ export interface AdminUser {
   status_changed_by: { id: string; full_name: string; email: string } | null;
   date_joined: string;
   last_login: string | null;
+  /** "lecturer" + a role other than lecturer = an open lecturer request from sign-up. */
+  signup_type?: string;
 }
 
 export interface Paginated<T> {
@@ -70,7 +72,9 @@ export function fetchOverview() {
 export function fetchUsers(q: UserQuery) {
   const p = new URLSearchParams({ page: String(q.page), page_size: String(PAGE_SIZE), ordering: q.ordering });
   if (q.search.trim()) p.set("search", q.search.trim());
-  if (q.role) p.set("role", q.role);
+  // "lecturer_requested" is not a role: it lists sign-ups waiting to be made lecturers.
+  if (q.role === "lecturer_requested") p.set("lecturer_requested", "true");
+  else if (q.role) p.set("role", q.role);
   if (q.status) p.set("status", q.status);
   if (q.joinedAfter) p.set("joined_after", q.joinedAfter);
   if (q.joinedBefore) p.set("joined_before", q.joinedBefore);

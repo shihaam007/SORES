@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
+import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { afterSignIn } from "@/lib/chat";
 import { useLocale } from "@/lib/locale";
 
 export default function LoginPage() {
@@ -17,10 +19,6 @@ export default function LoginPage() {
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  useEffect(() => {
-    if (user && !success) router.replace(user.role === "super_admin" ? "/admin" : "/dashboard");
-  }, [user, success, router]);
-
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -29,7 +27,7 @@ export default function LoginPage() {
     try {
       setSuccess(true);
       const me = await login(String(form.get("email")).trim(), String(form.get("password")));
-      setTimeout(() => router.replace(me.role === "super_admin" ? "/admin" : "/dashboard"), 600);
+      setTimeout(() => router.replace(afterSignIn(me.role)), 600);
     } catch (err) {
       setSuccess(false);
       setError(
@@ -43,6 +41,9 @@ export default function LoginPage() {
       setPending(false);
     }
   }
+
+  // Still signed in: offer to continue or sign out first (switch account) instead of redirecting.
+  if (user && !success) return <SignedInNotice mode="login" />;
 
   return (
     <>

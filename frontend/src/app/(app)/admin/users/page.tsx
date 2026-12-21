@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { UserActionDialog, type UserAction } from "@/components/admin/UserActionDialog";
 import { Button, Card, ErrorNote, Input } from "@/components/ui";
 import { PAGE_SIZE, fetchUsers, type AdminUser, type UserQuery, type UserStatus } from "@/lib/admin-api";
@@ -92,10 +91,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-display text-[32px] leading-tight">{u.title}</h1>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <h1 className="mb-8 font-display text-[32px] leading-tight">{u.title}</h1>
 
       <Card className="p-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -115,6 +111,7 @@ export default function AdminUsersPage() {
                   {t.roles[r]}
                 </option>
               ))}
+              <option value="lecturer_requested">{u.lecturerRequests}</option>
             </select>
           </label>
           <label className="block">
@@ -194,7 +191,14 @@ export default function AdminUsersPage() {
                   <td className="px-4 py-3" dir="ltr">
                     {row.email}
                   </td>
-                  <td className="px-4 py-3">{t.roles[row.role]}</td>
+                  <td className="px-4 py-3">
+                    {t.roles[row.role]}
+                    {row.signup_type === "lecturer" && row.role !== "lecturer" && (
+                      <span className="ms-2 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                        {u.lecturerRequested}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${BADGE[row.status]}`}>
                       {a.status[row.status]}

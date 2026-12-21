@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { errorText } from "@/components/admin/AdminKit";
 import { RangePicker, UsageReport } from "@/components/reports/UsageReport";
 import { Button, Card, ErrorNote } from "@/components/ui";
@@ -53,10 +52,7 @@ export default function AdminReportsPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-display text-[32px] leading-tight">{r.title}</h1>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <h1 className="mb-8 font-display text-[32px] leading-tight">{r.title}</h1>
 
       <div className="mb-8">
         <RangePicker value={range} onChange={setRange} />

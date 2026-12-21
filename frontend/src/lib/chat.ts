@@ -1,6 +1,6 @@
 // AI chat: history is kept in localStorage per user; replies come from /api/v1/chat.
 
-import { api, ApiError } from "./api";
+import { api, ApiError, type Role } from "./api";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -37,8 +37,14 @@ export function clearHistory(userId: string) {
   localStorage.removeItem(key(userId));
 }
 
-/** Pending question handed from the dashboard quick-ask box to the chat page. */
+/** Pending question handed from the dashboard quick-ask box or the landing page to the chat page. */
 export const PENDING_QUESTION = "sores.chat.pending";
+
+/** Where to go after signing in: straight to the chat when a question is waiting there. */
+export function afterSignIn(role?: Role) {
+  if (sessionStorage.getItem(PENDING_QUESTION)) return "/chat";
+  return role === "super_admin" ? "/admin" : "/dashboard";
+}
 
 export async function sendChat(messages: ChatMessage[]) {
   try {

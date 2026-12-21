@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Button, Card, ErrorNote, Input } from "@/components/ui";
 import { describeActivity } from "@/lib/admin-activity";
 import {
@@ -65,10 +64,7 @@ export default function AdminActivityPage() {
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
       <h1 className="font-display text-[32px] leading-tight">{l.title}</h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted">{l.intro}</p>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <p className="mb-8 mt-2 max-w-2xl text-sm text-muted">{l.intro}</p>
 
       <Card className="p-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -141,7 +137,7 @@ export default function AdminActivityPage() {
           <thead className="border-b border-line text-muted">
             <tr>
               {[l.when, l.who, l.what, l.target, l.ip, l.details].map((h) => (
-                <th key={h} className="px-4 py-3 text-start font-medium">
+                <th key={h} className="whitespace-nowrap px-4 py-3 text-start font-medium">
                   {h}
                 </th>
               ))}
@@ -205,6 +201,7 @@ export default function AdminActivityPage() {
                       {hasMeta && (
                         <Button
                           variant="ghost"
+                          className="whitespace-nowrap"
                           aria-expanded={expanded}
                           aria-controls={`meta-${row.id}`}
                           onClick={() => setOpen(expanded ? null : row.id)}

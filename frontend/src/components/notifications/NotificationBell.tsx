@@ -138,7 +138,7 @@ export function NotificationBell() {
           <Link
             href="/notifications"
             onClick={() => setOpen(false)}
-            className="block border-t border-line px-4 py-3 text-center text-sm font-medium text-primary-hover hover:bg-soft"
+            className="block border-t border-line px-4 py-3 text-center text-sm font-medium text-primary-hover hover:bg-soft hover:text-primary"
           >
             {n.seeAll}
           </Link>

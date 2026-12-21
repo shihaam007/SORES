@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.apps import apps
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django_filters import rest_framework as df
@@ -150,10 +150,16 @@ class AdminUserFilter(df.FilterSet):
     locale = df.ChoiceFilter(choices=User.Locale.choices)
     joined_after = df.DateFilter(field_name="date_joined", lookup_expr="date__gte")
     joined_before = df.DateFilter(field_name="date_joined", lookup_expr="date__lte")
+    # Codsiyada macallinka ee weli furan: is-diiwaangeliyay "lecturer" laakiin aan weli la siin doorka.
+    lecturer_requested = df.BooleanFilter(method="filter_lecturer_requested")
+
+    def filter_lecturer_requested(self, qs, name, value):
+        pending = Q(signup_type=User.SignupType.LECTURER) & ~Q(role=User.Role.LECTURER)
+        return qs.filter(pending) if value else qs.exclude(pending)
 
     class Meta:
         model = User
-        fields = ["role", "status", "locale", "joined_after", "joined_before"]
+        fields = ["role", "status", "locale", "joined_after", "joined_before", "lecturer_requested"]
 
 
 class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):

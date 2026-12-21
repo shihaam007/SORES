@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Badge, Dialog, Field, Notice, PAY_TONE, Pager, SUB_TONE, Select, TextArea, errorText } from "@/components/admin/AdminKit";
 import { Button, Card, ErrorNote } from "@/components/ui";
 import { PAGE_SIZE } from "@/lib/admin-api";
@@ -67,10 +66,7 @@ export default function AdminSubscriptionsPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="font-display text-[32px] leading-tight">{b.title}</h1>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <h1 className="mb-8 font-display text-[32px] leading-tight">{b.title}</h1>
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {cards.map((c) => (
