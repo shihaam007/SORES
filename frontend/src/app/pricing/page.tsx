@@ -4,15 +4,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { SiteFooter } from "@/components/landing/SiteFooter";
-import { PricingTable } from "@/components/pricing/PricingTable";
+import { NoPlans, PricingTable, SegmentSelect, type Segment } from "@/components/pricing/PricingTable";
 import { ErrorNote, buttonClass } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { useAuth } from "@/lib/auth";
 import { billingApi, choosesOwnPlan, recommendedPlan, type PublicPricing } from "@/lib/billing-api";
 import { useLocale } from "@/lib/locale";
 import { PRICING_TEXT } from "@/lib/pricing-text";
-
-type Segment = "academic" | "industry";
 
 /** Public pricing: every active plan from the Super Admin, for individuals and for universities. */
 export default function PricingPage() {
@@ -51,36 +49,14 @@ export default function PricingPage() {
           period={period}
           onPeriod={setPeriod}
           recommended={recommended}
-          controls={
-            <label className="relative inline-flex items-center">
-              <span className="sr-only">{p.audience}</span>
-              <select
-                value={segment}
-                onChange={(e) => setSegment(e.target.value as Segment)}
-                className="appearance-none rounded-full border border-line bg-white py-2.5 ps-4 pe-10 text-sm font-semibold text-primary shadow-soft outline-none transition-colors hover:border-primary/30 focus-visible:ring-2 focus-visible:ring-primary-hover"
-              >
-                <option value="academic">{p.segments.academic}</option>
-                <option value="industry">{p.segments.industry}</option>
-              </select>
-              <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className="pointer-events-none absolute end-3.5 size-4 text-muted">
-                <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
-              </svg>
-            </label>
-          }
+          controls={<SegmentSelect value={segment} onChange={setSegment} />}
           before={
             <>
               <div className="mt-4">
                 <ErrorNote message={error} />
               </div>
               {!data && !error && <p className="mt-16 text-center text-muted">…</p>}
-              {data && plans.length === 0 && (
-                <div className="mt-8 rounded-3xl border border-dashed border-line bg-white p-10 text-center">
-                  <p className="mx-auto max-w-lg text-muted">{segment === "industry" ? p.noIndustry : p.noPlans}</p>
-                  <Link href="/#contact" className={buttonClass("primary", "lg", "mt-6")}>
-                    {p.cta.contact}
-                  </Link>
-                </div>
-              )}
+              {data && plans.length === 0 && <NoPlans segment={segment} />}
             </>
           }
           cta={(plan, { payable, recommended: rec, dense }) => {

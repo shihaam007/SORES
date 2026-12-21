@@ -95,9 +95,9 @@ export function UniversitySignup({
   if (step === 1)
     return (
       <PlanStep
+        picked={initialPlan}
         options={options}
         loadError={loadError}
-        plan={plan}
         period={period}
         onPlan={setPlan}
         onPeriod={setPeriod}
@@ -266,18 +266,19 @@ function DetailsStep({
 /* -------------------------------------------------------------------- step: plan */
 
 function PlanStep({
+  picked,
   options,
   loadError,
-  plan,
   period,
   onPlan,
   onPeriod,
   onBack,
   onNext,
 }: {
+  /** Plan chosen on /pricing, marked "Your choice". */
+  picked: string;
   options: PaymentOptions | null;
   loadError: string | null;
-  plan: string;
   period: Interval;
   onPlan: (slug: string) => void;
   onPeriod: (p: Interval) => void;
@@ -298,7 +299,8 @@ function PlanStep({
         plans={options?.plans ?? []}
         period={period}
         onPeriod={onPeriod}
-        recommended={options && options.plans.length > 1 ? plan : null}
+        recommended={options?.plans.some((p) => p.slug === picked) ? picked : null}
+        badge={pt.selected}
         before={
           <>
             <div className="mt-4">

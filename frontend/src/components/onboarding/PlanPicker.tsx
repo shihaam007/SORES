@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { errorText } from "@/components/admin/AdminKit";
 import { CheckIcon } from "@/components/icons";
-import { PricingTable, periodAmount } from "@/components/pricing/PricingTable";
+import { NoPlans, PricingTable, SegmentSelect, periodAmount, type Segment } from "@/components/pricing/PricingTable";
 import { Button, ErrorNote, buttonClass } from "@/components/ui";
 import { formatMoney, type Interval } from "@/lib/admin-org-api";
 import { ORG_TEXT } from "@/lib/admin-org-text";
@@ -38,6 +38,7 @@ export function PlanPicker({
   const [loadError, setLoadError] = useState<string | null>(null);
   const pt = PRICING_TEXT[locale];
   const [period, setPeriod] = useState<Interval>(initialPeriod);
+  const [segmentChoice, setSegment] = useState<Segment | null>(null);
   const [paying, setPaying] = useState<PublicPlan | null>(null);
   const [method, setMethod] = useState<PayMethod | "">("");
   const [reference, setReference] = useState("");
@@ -196,18 +197,16 @@ export function PlanPicker({
     );
   }
 
-  // Students and researchers see the Academic plans; Industry plans when one was picked on /pricing
-  // or the account is already on one.
-  const wantedSegment =
+  // Same layout as /pricing: Academic / Industry and Monthly / Yearly. It opens on the section of the
+  // plan picked on /pricing (or the account's plan), with that plan marked "Your choice".
+  const segment: Segment =
+    segmentChoice ??
     data?.plans.find((p) => p.slug === initialPlan)?.segment ??
     data?.plans.find((p) => p.slug === user?.subscription?.plan.slug)?.segment ??
     "academic";
-  const plans = data?.plans.filter((p) => (p.segment ?? "academic") === wantedSegment) ?? [];
-  const recommended = data
-    ? plans.some((p) => p.slug === initialPlan)
-      ? initialPlan
-      : recommendedPlan(plans, user?.signup_type)
-    : null;
+  const plans = data?.plans.filter((p) => (p.segment ?? "academic") === segment) ?? [];
+  const picked = plans.some((p) => p.slug === initialPlan);
+  const recommended = data ? (picked ? initialPlan : recommendedPlan(plans, user?.signup_type)) : null;
   return (
     <div className="step-enter">
       <PricingTable
@@ -218,6 +217,8 @@ export function PlanPicker({
         period={period}
         onPeriod={setPeriod}
         recommended={recommended}
+        badge={picked ? pt.selected : undefined}
+        controls={<SegmentSelect value={segment} onChange={setSegment} />}
         before={
           <>
             {user?.signup_type === "lecturer" && user.role !== "lecturer" && (
@@ -226,7 +227,7 @@ export function PlanPicker({
             <div className="mt-4">
               <ErrorNote message={loadError ?? error} />
             </div>
-            {data && plans.length === 0 && <p className="mt-8 text-center text-muted">{o.plan.noPlans}</p>}
+            {data && plans.length === 0 && <NoPlans segment={segment} />}
             {!data && !loadError && <p className="mt-10 text-center text-muted">…</p>}
           </>
         }
