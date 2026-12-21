@@ -18,6 +18,7 @@ export interface PricedPlan {
   trial_days: number;
   is_free?: boolean;
   custom?: boolean;
+  audience?: "individual" | "institution";
   limits: Partial<Record<string, number | null>>;
   features: Record<string, boolean>;
 }
@@ -28,10 +29,13 @@ export interface PublicPlan extends PricedPlan {
   interval: Interval;
   is_free: boolean;
   audience: "individual" | "institution";
+  segment: "academic" | "industry";
 }
 
 /** GET public/plans — the public pricing page (no sign-in). */
 export interface PublicPricing {
+  academic: PublicPlan[];
+  industry: PublicPlan[];
   individual: PublicPlan[];
   institution: PublicPlan[];
   trial_days: number;

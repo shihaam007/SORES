@@ -580,7 +580,10 @@ function PlansView({ o, locale, plans, onChanged }: { o: OrgText; locale: string
                   <p className="font-medium">{p.name}</p>
                   {!p.is_active && <Badge tone="gray">{b.plans.inactive}</Badge>}
                 </td>
-                <td className="px-4 py-3">{b.audience[p.audience]}</td>
+                <td className="px-4 py-3">
+                  <p>{b.audience[p.audience]}</p>
+                  <p className="text-xs text-muted">{b.segment[p.segment]}</p>
+                </td>
                 <td className="whitespace-nowrap px-4 py-3">
                   {p.price !== null && (p.audience === "institution" || p.yearly_price) ? (
                     <>
@@ -670,6 +673,7 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
     name: plan?.name ?? "",
     description: plan?.description ?? "",
     audience: plan?.audience ?? "individual",
+    segment: plan?.segment ?? "academic",
     price: plan ? (plan.price ?? "") : "0",
     currency: plan?.currency ?? "USD",
     interval: plan?.interval ?? "month",
@@ -696,6 +700,7 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
       name: form.name.trim(),
       description: form.description.trim(),
       audience: form.audience,
+      segment: form.segment,
       price: form.price.trim() === "" ? null : form.price.trim(),
       yearly_price: offersYearly && form.yearly_price.trim() !== "" ? form.yearly_price.trim() : null,
       trial_enabled: uni && form.trial_enabled,
@@ -740,6 +745,15 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
         >
           <option value="individual">{b.audience.individual}</option>
           <option value="institution">{b.audience.institution}</option>
+        </Select>
+        <Select
+          label={p.segment}
+          hint={p.segmentHint}
+          value={form.segment}
+          onChange={(e) => setForm({ ...form, segment: e.target.value as Plan["segment"] })}
+        >
+          <option value="academic">{b.segment.academic}</option>
+          <option value="industry">{b.segment.industry}</option>
         </Select>
         <Field
           label={uni ? up.monthlyPrice : p.price}

@@ -344,7 +344,12 @@ export default function RegisterPage() {
         )}
 
         {stage === "plan" && user && (
-          <PlanPicker finishHref={afterSignIn()} onLater={() => router.replace(afterSignIn())} initialPeriod={wanted.period} />
+          <PlanPicker
+            finishHref={afterSignIn()}
+            onLater={() => router.replace(afterSignIn())}
+            initialPeriod={wanted.period}
+            initialPlan={wanted.plan}
+          />
         )}
         {stage === "plan" && !user && <p className="text-center text-muted">…</p>}
 

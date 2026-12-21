@@ -73,3 +73,30 @@ class PricingTests(RBACBase):
         res = self.patch(f"admin/plans/{self.res.id}", {"trial_enabled": True})
         self.assertEqual(res.status_code, 400)
         self.assertEqual(self.patch(f"admin/plans/{self.res.id}", {"yearly_price": "0"}).status_code, 400)
+
+
+class SegmentTests(RBACBase):
+    def setUp(self):
+        super().setUp()
+        Plan.objects.create(name="Free", slug="free", price=0)
+        Plan.objects.create(name="Student Pro", slug="student-pro", price=4)
+        Plan.objects.create(name="Team", slug="team", price=29, segment="industry")
+        Plan.objects.create(name="Company", slug="company", price=None, audience="institution", segment="industry")
+
+    def test_public_plans_split_by_segment(self):
+        res = APIClient().get("/api/v1/public/plans")
+        academic = [p["slug"] for p in res.data["academic"]]
+        # Existing plans are academic by default; individuals first, then universities.
+        self.assertEqual(academic, ["free", "student-pro", "university-pro"])
+        self.assertEqual([p["slug"] for p in res.data["industry"]], ["team", "company"])
+        self.assertEqual(res.data["industry"][1]["segment"], "industry")
+        self.assertTrue(res.data["industry"][1]["custom"])
+
+    def test_admin_sets_segment(self):
+        self.as_(self.root)
+        res = self.post("admin/plans", {"name": "Lab", "slug": "lab", "price": "50", "segment": "industry"})
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Plan.objects.get(slug="lab").segment, "industry")
+        industry = {p["slug"] for p in self.get("admin/plans", segment="industry").data["results"]}
+        self.assertEqual(industry, {"company", "lab", "team"})
+        self.assertEqual(self.patch(f"admin/plans/{Plan.objects.get(slug='lab').id}", {"segment": "nope"}).status_code, 400)
