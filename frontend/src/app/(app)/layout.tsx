@@ -20,13 +20,14 @@ import {
   UniversityIcon,
   UserIcon,
 } from "@/components/icons";
+import { AccountMenu } from "@/components/auth/AccountMenu";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PlanBanner } from "@/components/onboarding/PlanBanner";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
 import { adminNav } from "@/lib/admin-nav";
-import { useAuth } from "@/lib/auth";
+import { takeLogoutTarget, useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
 import { canManageUniversity } from "@/lib/reports-api";
@@ -69,7 +70,6 @@ const RS_NAV = [
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
   const { t, locale } = useLocale();
-  const router = useRouter();
   const pathname = usePathname();
   const superAdmin = user?.role === "super_admin";
   const rsNav = RS_NAV.filter(
@@ -184,10 +184,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </div>
           <button
             type="button"
-            onClick={() => {
-              logout();
-              router.replace("/login");
-            }}
+            onClick={() => logout("/")}
             className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/65 transition-colors hover:bg-white/[0.05] hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <LogoutIcon className="size-[18px] rtl:-scale-x-100" />
@@ -206,7 +203,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
+    // replace(): the signed-in page leaves the history, so Back cannot bring it back.
+    if (!loading && !user) router.replace(takeLogoutTarget() ?? "/login");
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -244,7 +242,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-page/90 px-4 py-3 backdrop-blur sm:px-8 print:hidden">
+        <header className="sticky top-0 z-30 flex items-center gap-2 border-b sm:gap-3 border-line bg-page/90 px-4 py-3 backdrop-blur sm:px-8 print:hidden">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -258,9 +256,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="lg:hidden">
             <Logo href={user.role === "super_admin" ? "/admin" : "/dashboard"} />
           </div>
-          <div className="ms-auto flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
             <NotificationBell />
-            <LanguageSwitcher />
+            <LanguageSwitcher compact />
+            <AccountMenu />
           </div>
         </header>
         <PlanBanner />
