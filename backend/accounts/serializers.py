@@ -12,14 +12,15 @@ class UserSerializer(serializers.ModelSerializer):
     # Frontend-ku wuxuu u isticmaalaa UI qarin oo keliya; backend-ka ayaa go'aamiya.
     permissions = serializers.SerializerMethodField()
     institution = serializers.SerializerMethodField()
+    subscription = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution",
-            "phone", "organization", "research_interests", "bio",
+            "phone", "organization", "research_interests", "bio", "signup_type", "subscription",
         ]
-        read_only_fields = ["id", "email", "role", "date_joined"]
+        read_only_fields = ["id", "email", "role", "date_joined", "signup_type"]
 
     def get_permissions(self, obj) -> list[str]:
         return sorted(permissions_for(obj))
@@ -29,6 +30,12 @@ class UserSerializer(serializers.ModelSerializer):
         if m is None:
             return None
         return {"id": str(m.institution_id), "name": m.institution.name, "role": m.role}
+
+    def get_subscription(self, obj) -> dict | None:
+        """Qorshaha qofka (individual) — onboarding-ka iyo banner-ka 'dooro qorshe'."""
+        from billing.services import my_subscription_summary
+
+        return my_subscription_summary(obj)
 
 
 PHONE_RE = re.compile(r"^\+?[0-9][0-9\s\-()]{5,28}$")
@@ -91,12 +98,14 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
 
 
 class RegisterSerializer(serializers.ModelSerializer):
-    """Is-diiwaangelinta dadweynaha: arday ama cilmi-baare madax-bannaan oo keliya."""
+    """
+    Is-diiwaangelinta dadweynaha: arday, cilmi-baare madax-bannaan, ama codsi macallin.
+    Macallinku wuxuu helayaa awoodda cilmi-baaraha ilaa jaamacaddu / Super Admin-ku siiyaan doorka.
+    Jaamacadaha waxay maraan public/institutions/register (ansixin); Super Admin weligii lama diiwaangeliyo.
+    """
 
     password = serializers.CharField(write_only=True, min_length=8)
-    account_type = serializers.ChoiceField(
-        choices=[User.Role.STUDENT, User.Role.RESEARCHER], default=User.Role.STUDENT, write_only=True
-    )
+    account_type = serializers.ChoiceField(choices=User.SignupType.choices, default=User.Role.STUDENT, write_only=True)
 
     class Meta:
         model = User
@@ -117,8 +126,9 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         # `role` laftiisa lama aqbalo; lecturer / inst_admin / super_admin waxaa bixiya admin oo keliya.
-        role = validated_data.pop("account_type", User.Role.STUDENT)
-        return User.objects.create_user(**validated_data, role=role)
+        signup_type = validated_data.pop("account_type", User.SignupType.STUDENT)
+        role = User.Role.STUDENT if signup_type == User.SignupType.STUDENT else User.Role.RESEARCHER
+        return User.objects.create_user(**validated_data, role=role, signup_type=signup_type)
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
@@ -127,7 +137,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            "id", "email", "full_name", "role", "locale",
+            "id", "email", "full_name", "role", "signup_type", "locale",
             "is_active", "status", "status_reason", "status_changed_at", "status_changed_by",
             "date_joined", "last_login",
         ]

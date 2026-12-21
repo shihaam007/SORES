@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { usePathname } from "next/navigation";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { useLocale } from "@/lib/locale";
@@ -15,6 +16,8 @@ function CheckIcon() {
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   const { t } = useLocale();
   const p = t.authPanel;
+  // Sign-up onboarding needs room for its cards and plans: full width, no brand panel.
+  const wide = usePathname() === "/register";
 
   return (
     <div className="flex min-h-screen bg-page">
@@ -25,14 +28,16 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <LanguageSwitcher />
         </header>
         <main className="flex flex-1 items-start justify-center px-4 pt-4 pb-16 sm:items-center sm:px-8 sm:pt-0">
-          <div className="w-full max-w-[440px] rounded-2xl border border-line bg-white p-6 shadow-lift sm:p-10">
+          <div
+            className={`w-full rounded-2xl border border-line bg-white p-6 shadow-lift sm:p-10 ${wide ? "max-w-[960px]" : "max-w-[440px]"}`}
+          >
             {children}
           </div>
         </main>
       </div>
 
       {/* Brand side (large screens) */}
-      <aside className="relative hidden w-[44%] max-w-[640px] shrink-0 overflow-hidden bg-ink text-white lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
+      <aside className={`relative ${wide ? "hidden" : "hidden lg:flex"} w-[44%] max-w-[640px] shrink-0 overflow-hidden bg-ink text-white lg:flex-col lg:justify-between lg:p-12 xl:p-16`}>
         <div aria-hidden className="pointer-events-none absolute -top-32 -end-32 size-[420px] rounded-full bg-accent/25 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute -bottom-40 -start-24 size-[360px] rounded-full bg-accent/10 blur-3xl" />
         <div
