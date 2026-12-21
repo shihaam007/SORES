@@ -144,7 +144,12 @@ class MaintenanceAndRegistrationTests(RBACBase):
         self.assertIn("research.own", res.data["user"]["permissions"])
         self.assertNotIn("platform.admin", res.data["user"]["permissions"])
         # Doorar maamul lama dooran karo.
-        self.assertEqual(self.post("auth/register", {**data, "email": "n2@x.test", "account_type": "lecturer"}).status_code, 400)
+        for role in ("inst_admin", "super_admin"):
+            self.assertEqual(self.post("auth/register", {**data, "email": "n2@x.test", "account_type": role}).status_code, 400)
+        # "lecturer" waa codsi keliya: awoodda kormeerka lama siinayo ilaa jaamacad / admin u xaqiijiyo.
+        res = self.post("auth/register", {**data, "email": "n2@x.test", "account_type": "lecturer"})
+        self.assertEqual((res.status_code, res.data["user"]["role"]), (201, "researcher"))
+        self.assertNotIn("research.supervise", res.data["user"]["permissions"])
 
         SystemSetting.objects.create(key="allow_registration", value=False)
         self.assertEqual(self.post("auth/register", {**data, "email": "n3@x.test"}).status_code, 403)
