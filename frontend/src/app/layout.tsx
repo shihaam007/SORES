@@ -36,6 +36,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang={locale}
       dir={dirOf(locale)}
+      data-scroll-behavior="smooth"
       className={`${inter.variable} ${jakarta.variable} ${newsreader.variable} ${notoArabic.variable} ${notoNaskh.variable} h-full antialiased`}
     >
       <body className="min-h-full font-sans">

@@ -27,66 +27,68 @@ export function LandingNav() {
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/80 bg-page/90 backdrop-blur">
-      <div className="mx-auto flex max-w-[1200px] items-center gap-4 px-4 py-4 sm:px-6">
-        <Logo />
+    <header className="sticky top-0 z-40 h-20 px-2 pt-3 sm:px-4">
+      <div className="mx-auto max-w-[1200px] rounded-[28px] border border-line bg-white/90 shadow-[0_8px_30px_rgb(26_73_224/0.12)] backdrop-blur-md">
+        <div className="flex h-16 items-center gap-2 ps-4 pe-2.5 sm:gap-4 sm:ps-6 sm:pe-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+          <Logo />
 
-        <nav aria-label="Main" className="ms-6 hidden items-center gap-1 lg:flex">
-          {links.map((l) => (
-            <a key={l.href} href={l.href} className="rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-soft hover:text-primary">
-              {l.label}
-            </a>
-          ))}
-        </nav>
-
-        <div className="ms-auto flex items-center gap-2">
-          <LanguageSwitcher />
-          {/* Wrapped so "hidden" isn't overridden by the button's own inline-flex. */}
-          <div className="hidden items-center gap-2 sm:flex">
-            <Link href="/login" className={buttonClass("secondary")}>
-              {t.landingNav.signIn}
-            </Link>
-            <Link href="/register" className={buttonClass("primary")}>
-              {t.landingNav.signUp}
-            </Link>
-          </div>
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            aria-controls="landing-menu"
-            aria-label={open ? t.common.closeMenu : t.common.openMenu}
-            className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-white text-primary transition-colors hover:bg-soft lg:hidden"
-          >
-            {open ? <CloseIcon /> : <MenuIcon />}
-          </button>
-        </div>
-      </div>
-
-      {open && (
-        <div id="landing-menu" className="border-t border-line bg-page lg:hidden">
-          <nav aria-label="Main" className="mx-auto flex max-w-[1200px] flex-col px-4 py-3 sm:px-6">
+          <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
             {links.map((l) => (
-              <a
-                key={l.href}
-                href={l.href}
-                onClick={() => setOpen(false)}
-                className="rounded-lg px-3 py-3 text-primary transition-colors hover:bg-soft"
-              >
+              <a key={l.href} href={l.href} className="rounded-full px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-highlight/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover">
                 {l.label}
               </a>
             ))}
-            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-4 sm:hidden">
-              <Link href="/login" className={buttonClass("secondary")}>
+          </nav>
+
+          <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
+            <LanguageSwitcher />
+            {/* Wrapped so "hidden" isn't overridden by the button's own inline-flex. */}
+            <div className="hidden items-center gap-2 sm:flex">
+              <Link href="/login" className={buttonClass("ghost", "md", "rounded-full!")}>
                 {t.landingNav.signIn}
               </Link>
-              <Link href="/register" className={buttonClass("primary")}>
+              <Link href="/register" className={buttonClass("primary", "md", "rounded-full!")}>
                 {t.landingNav.signUp}
               </Link>
             </div>
-          </nav>
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              aria-controls="landing-menu"
+              aria-label={open ? t.common.closeMenu : t.common.openMenu}
+              className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-white text-primary transition-colors hover:bg-soft lg:hidden"
+            >
+              {open ? <CloseIcon /> : <MenuIcon />}
+            </button>
+          </div>
         </div>
-      )}
+
+        {open && (
+          <div id="landing-menu" className="border-t border-line lg:hidden">
+            <nav aria-label="Main" className="flex flex-col px-3 py-3">
+              {links.map((l) => (
+                <a
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  className="rounded-lg px-3 py-3 text-primary transition-colors hover:bg-soft"
+                >
+                  {l.label}
+                </a>
+              ))}
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-4 sm:hidden">
+                <Link href="/login" className={buttonClass("secondary")}>
+                  {t.landingNav.signIn}
+                </Link>
+                <Link href="/register" className={buttonClass("primary")}>
+                  {t.landingNav.signUp}
+                </Link>
+              </div>
+            </nav>
+          </div>
+        )}
+      </div>
     </header>
   );
 }

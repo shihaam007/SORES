@@ -1,4 +1,4 @@
-/** Consistent page title block: small orange eyebrow, title, subtitle and optional actions. */
+/** Consistent page title block: small blue eyebrow, title, subtitle and optional actions. */
 export function PageHeader({
   eyebrow,
   title,

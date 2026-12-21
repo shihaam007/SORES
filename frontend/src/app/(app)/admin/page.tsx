@@ -66,7 +66,7 @@ export default function AdminOverviewPage() {
               <div
                 key={d.date}
                 title={`${d.date}: ${d.count}`}
-                className="flex-1 rounded-t bg-accent-strong transition-colors hover:bg-accent"
+                className="flex-1 rounded-t bg-accent-bright transition-colors hover:bg-accent"
                 style={{ height: `${Math.max(d.count ? 8 : 2, (d.count / max) * 100)}%` }}
               />
             ))}

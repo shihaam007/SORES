@@ -14,8 +14,6 @@ export interface Repository {
   updated_at: string;
 }
 
-export type RepoStats = { total: number } & Record<RepoStatus, number>;
-
 export type RepoInput = Pick<Repository, "name" | "description" | "status">;
 
 export function listRepositories(params: { search?: string; status?: RepoStatus | "" } = {}) {
@@ -27,7 +25,6 @@ export function listRepositories(params: { search?: string; status?: RepoStatus 
 }
 
 export const getRepository = (id: string) => api<Repository>(`/repositories/${encodeURIComponent(id)}`);
-export const getRepoStats = () => api<RepoStats>("/repositories/stats");
 
 export const createRepository = (data: RepoInput) =>
   api<Repository>("/repositories", { method: "POST", body: JSON.stringify(data) });

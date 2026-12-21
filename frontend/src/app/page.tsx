@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { FormSection } from "@/components/landing/FormSection";
+import { Hero } from "@/components/landing/Hero";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { UseCaseTabs } from "@/components/landing/UseCaseTabs";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
 import { useLocale } from "@/lib/locale";
-import { CONTACT_EMAIL, RESEARCHER_COUNT } from "@/lib/site";
+import { CONTACT_EMAIL } from "@/lib/site";
 
 const NUMERALS = ["01", "02", "03"];
 
@@ -27,28 +29,9 @@ export default function Home() {
       <LandingNav />
 
       <main>
-        {/* Hero */}
-        <section className="mx-auto max-w-[1200px] px-4 pt-16 pb-20 text-center sm:px-6 sm:pt-24 sm:pb-28">
-          <p className="inline-flex items-center gap-2 rounded-full border border-line bg-white py-1 ps-1 pe-3 text-sm shadow-soft">
-            <span className="rounded-full bg-highlight px-2 py-0.5 text-xs font-semibold">{t.hero.badgeNew}</span>
-            <span className="text-muted">{t.hero.badgeText}</span>
-          </p>
-          <h1 className="mx-auto mt-6 max-w-4xl font-display text-[40px] leading-[1.05] font-extrabold tracking-[-0.03em] sm:text-[60px]">
-            {t.hero.titleLine1}
-            <br />
-            <span className="text-accent-strong">{t.hero.titleLine2}</span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted">{t.hero.subtitle}</p>
-          <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <Link href="/register" className={buttonClass("primary", "lg")}>
-              {t.hero.signUp}
-            </Link>
-            <a href="#contact" className={buttonClass("secondary", "lg")}>
-              {t.hero.contact}
-            </a>
-          </div>
-          <p className="mt-10 text-sm text-muted">{t.hero.trusted(RESEARCHER_COUNT)}</p>
-        </section>
+        <Hero />
+
+        <FormSection />
 
         {/* Use cases by field */}
         <section id="use-cases" className="scroll-mt-20 border-y border-line-soft bg-soft">
@@ -84,7 +67,7 @@ export default function Home() {
               {t.impact.stats.map((s) => (
                 <div key={s.label} className="border-t border-white/15 pt-6">
                   <dt className="sr-only">{s.label}</dt>
-                  <dd className="font-display text-6xl leading-none font-extrabold text-accent" dir="ltr">
+                  <dd className="font-display text-6xl leading-none font-extrabold text-accent-bright" dir="ltr">
                     {s.value}
                   </dd>
                   <dd className="mt-3 text-white/75">{s.label}</dd>

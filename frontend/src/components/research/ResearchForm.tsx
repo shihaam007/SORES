@@ -128,7 +128,7 @@ function TagInput({
             type="button"
             onClick={() => onChange(values.filter((x) => x !== v))}
             aria-label={removeLabel(v)}
-            className="grid size-5 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-accent hover:text-on-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="grid size-5 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-accent hover:text-on-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
           >
             <CloseIcon className="size-3" />
           </button>
@@ -430,7 +430,7 @@ export function ResearchForm({
             onClick={requestClose}
             disabled={busy}
             aria-label={f.close}
-            className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-white text-muted transition-colors hover:bg-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+            className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-white text-muted transition-colors hover:bg-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover disabled:opacity-50"
           >
             <CloseIcon className="size-5" />
           </button>
@@ -546,7 +546,7 @@ export function ResearchForm({
                 {RESEARCH_LANGUAGES.map((l) => (
                   <label
                     key={l}
-                    className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
+                    className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover ${
                       language === l
                         ? "border-accent bg-highlight/60 text-primary"
                         : "border-line bg-white text-muted hover:border-primary/30 hover:text-primary"
@@ -681,7 +681,7 @@ export function ResearchForm({
                     e.preventDefault();
                     pickFile(e.dataTransfer.files?.[0]);
                   }}
-                  className={`flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-7 text-center transition-colors hover:border-accent/60 hover:bg-highlight/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  className={`flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-7 text-center transition-colors hover:border-accent/60 hover:bg-highlight/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
                     errors.file ? "border-red-300 bg-red-50/40" : "border-line bg-white"
                   }`}
                 >

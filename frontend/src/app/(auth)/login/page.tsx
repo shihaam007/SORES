@@ -7,6 +7,7 @@ import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts"
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { afterSignIn } from "@/lib/chat";
 import { useLocale } from "@/lib/locale";
 
 export default function LoginPage() {
@@ -18,7 +19,7 @@ export default function LoginPage() {
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    if (user && !success) router.replace(user.role === "super_admin" ? "/admin" : "/dashboard");
+    if (user && !success) router.replace(afterSignIn(user.role));
   }, [user, success, router]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -29,7 +30,7 @@ export default function LoginPage() {
     try {
       setSuccess(true);
       const me = await login(String(form.get("email")).trim(), String(form.get("password")));
-      setTimeout(() => router.replace(me.role === "super_admin" ? "/admin" : "/dashboard"), 600);
+      setTimeout(() => router.replace(afterSignIn(me.role)), 600);
     } catch (err) {
       setSuccess(false);
       setError(

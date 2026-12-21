@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import { afterSignIn } from "@/lib/chat";
 import { MESSAGES } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
 
@@ -33,7 +34,7 @@ export default function RegisterPage() {
   const [accountType, setAccountType] = useState<"student" | "researcher">("student");
 
   useEffect(() => {
-    if (user && !success) router.replace("/dashboard");
+    if (user && !success) router.replace(afterSignIn());
   }, [user, success, router]);
 
   function validate(v: Record<Field, string>) {
@@ -63,7 +64,7 @@ export default function RegisterPage() {
         locale,
         account_type: accountType,
       });
-      setTimeout(() => router.replace("/dashboard"), 900);
+      setTimeout(() => router.replace(afterSignIn()), 900);
     } catch (err) {
       const message = err instanceof Error ? err.message : t.common.error;
       // Django translates its built-in errors; this SORES message only exists in English there.
@@ -103,7 +104,7 @@ export default function RegisterPage() {
             {(["student", "researcher"] as const).map((type) => (
               <label
                 key={type}
-                className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2.5 text-center text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
+                className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2.5 text-center text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover ${
                   accountType === type
                     ? "border-accent bg-highlight/60 text-primary"
                     : "border-line bg-white text-muted hover:border-primary/30 hover:text-primary"

@@ -233,7 +233,7 @@ function ProjectCard({ project: p, mine, onAction }: { project: Project; mine: b
         <button
           type="button"
           onClick={() => researchApi.downloadAttachment(p).catch(() => {})}
-          className="mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:border-accent/50 hover:bg-highlight/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:border-accent/50 hover:bg-highlight/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
           aria-label={`${r.form.download}: ${p.attachment.name}`}
         >
           <FileIcon className="size-4 shrink-0 text-primary-hover" />

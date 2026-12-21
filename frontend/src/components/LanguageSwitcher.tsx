@@ -97,7 +97,7 @@ export function LanguageSwitcher() {
         className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-primary transition-colors duration-150 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
       >
         <Flag locale={locale} />
-        <span lang={locale}>{LANGUAGES[locale].name}</span>
+        <span lang={locale} className="max-[379px]:sr-only">{LANGUAGES[locale].name}</span>
         <svg
           aria-hidden
           viewBox="0 0 20 20"
