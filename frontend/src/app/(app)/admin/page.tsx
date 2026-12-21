@@ -1,25 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Card, ErrorNote } from "@/components/ui";
 import { describeActivity as describe } from "@/lib/admin-activity";
-import { fetchOverview, type Overview } from "@/lib/admin-api";
+import { useOverview } from "@/lib/admin-hooks";
 import { ADMIN_TEXT } from "@/lib/admin-text";
 import { useLocale } from "@/lib/locale";
 
 export default function AdminOverviewPage() {
   const { locale, t } = useLocale();
   const a = ADMIN_TEXT[locale];
-  const [data, setData] = useState<Overview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchOverview()
-      .then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : t.common.error));
-  }, [t.common.error]);
+  const { data, error } = useOverview();
 
   const o = a.overview;
   const totals = data?.totals;

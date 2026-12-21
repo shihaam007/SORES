@@ -1,17 +1,17 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Button, Card, ErrorNote, Input } from "@/components/ui";
 import { describeActivity } from "@/lib/admin-activity";
 import {
   ACTIVITY_GROUPS,
   PAGE_SIZE,
-  fetchActivities,
   type Activity,
   type ActivityGroup,
   type ActivityQuery,
 } from "@/lib/admin-api";
+import { useActivities } from "@/lib/admin-hooks";
 import { ADMIN_TEXT } from "@/lib/admin-text";
 import { useLocale } from "@/lib/locale";
 
@@ -52,28 +52,10 @@ export default function AdminActivityPage() {
   const l = a.log;
 
   const [query, setQuery] = useState<ActivityQuery>(EMPTY);
-  const [rows, setRows] = useState<Activity[]>([]);
-  const [count, setCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    fetchActivities(query)
-      .then((d) => {
-        setRows(d.results);
-        setCount(d.count);
-        setError(null);
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : l.loadError))
-      .finally(() => setLoading(false));
-  }, [query, l.loadError]);
-
-  useEffect(() => {
-    const id = setTimeout(load, query.search ? 250 : 0); // debounce typing only
-    return () => clearTimeout(id);
-  }, [load, query.search]);
+  const { data, error, loading } = useActivities(query);
+  const rows: Activity[] = data?.results ?? [];
+  const count = data?.count ?? 0;
 
   const set = (patch: Partial<ActivityQuery>) => setQuery((q) => ({ ...q, ...patch, page: patch.page ?? 1 }));
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
