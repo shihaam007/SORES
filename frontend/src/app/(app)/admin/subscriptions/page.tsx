@@ -13,6 +13,7 @@ import {
   billingApi,
   formatMoney,
   formatPrice,
+  formatSubPrice,
   type BillingSummary,
   type PayStatus,
   type Payment,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/admin-org-api";
 import { ORG_TEXT, type OrgText } from "@/lib/admin-org-text";
 import { useLocale } from "@/lib/locale";
+import { uniText, type UniText } from "@/lib/uni-text";
 
 type View = "subscriptions" | "plans" | "payments";
 
@@ -58,9 +60,9 @@ export default function AdminSubscriptionsPage() {
   const cards = summary
     ? [
         { label: b.summary.active, value: String(summary.subscriptions.active) },
-        { label: b.summary.suspended, value: String(summary.subscriptions.suspended) },
+        { label: uniText(locale).admin.summary.trial, value: String(summary.subscriptions.trial ?? 0) },
+        { label: uniText(locale).admin.summary.pendingVerification, value: String(summary.payments.pending.count) },
         { label: b.summary.revenue, value: money(summary.revenue_paid, locale) },
-        { label: b.summary.pendingPayments, value: String(summary.payments.pending.count) },
       ]
     : [];
 
@@ -109,19 +111,55 @@ export default function AdminSubscriptionsPage() {
 
 /* ------------------------------------------------------------------ subscriptions */
 
-type SubAction = "suspend" | "activate" | "cancel" | "changePlan" | "recordPayment";
+type SubAction =
+  | "suspend"
+  | "activate"
+  | "cancel"
+  | "changePlan"
+  | "recordPayment"
+  | "approvePayment"
+  | "rejectPayment"
+  | "grantTrial"
+  | "endTrial";
 
-function subActions(s: SubStatus): SubAction[] {
-  switch (s) {
-    case "active":
-      return ["suspend", "cancel", "changePlan", "recordPayment"];
-    case "suspended":
-      return ["activate", "cancel", "changePlan", "recordPayment"];
-    case "expired":
-      return ["activate", "cancel", "recordPayment"];
-    case "cancelled":
-      return [];
-  }
+function subActions(sub: Subscription): SubAction[] {
+  const uni = sub.owner.type === "institution";
+  const verify: SubAction[] = sub.pending_payment ? ["approvePayment", "rejectPayment"] : [];
+  const byStatus: Record<SubStatus, SubAction[]> = {
+    trial: ["suspend", "endTrial", "cancel"],
+    pending_payment: ["grantTrial", "recordPayment", "changePlan", "cancel"],
+    pending_verification: ["cancel"],
+    active: ["suspend", "cancel", "changePlan", "recordPayment"],
+    rejected: ["grantTrial", "recordPayment", "cancel"],
+    suspended: ["activate", "cancel", "changePlan", "recordPayment"],
+    expired: uni ? ["grantTrial", "recordPayment", "cancel"] : ["activate", "cancel", "recordPayment"],
+    cancelled: [],
+  };
+  const list = [...verify, ...byStatus[sub.status]];
+  return uni ? list : list.filter((a) => a !== "grantTrial" && a !== "endTrial");
+}
+
+/** "Monthly" / "Yearly" plus the start, end and trial dates of a subscription. */
+function PeriodCell({ sub, u, locale, none }: { sub: Subscription; u: UniText; locale: string; none: string }) {
+  const fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const d = (iso: string | null) => (iso ? fmt.format(new Date(iso)) : none);
+  return (
+    <div className="space-y-0.5 whitespace-nowrap text-xs">
+      <p className="text-sm">{u.admin.periods[sub.billing_period]}</p>
+      <p>
+        <span className="text-muted">{u.admin.started}:</span> {d(sub.started_at)}
+      </p>
+      {sub.status === "trial" && sub.trial_ends_at ? (
+        <p>
+          <span className="text-muted">{u.admin.trialEnds}:</span> {d(sub.trial_ends_at)}
+        </p>
+      ) : (
+        <p>
+          <span className="text-muted">{u.admin.ends}:</span> {d(sub.current_period_end)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function SubscriptionsView({
@@ -138,7 +176,8 @@ function SubscriptionsView({
   onChanged: (m: string) => void;
 }) {
   const b = o.billing;
-  const [filters, setFilters] = useState({ status: "", owner_type: "", search: "", page: 1 });
+  const u = uniText(locale);
+  const [filters, setFilters] = useState({ status: "", owner_type: "", billing_period: "", search: "", page: 1 });
   const [rows, setRows] = useState<Subscription[]>([]);
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -164,11 +203,10 @@ function SubscriptionsView({
   }, [load, filters.search, version]);
 
   const set = (patch: Partial<typeof filters>) => setFilters((f) => ({ ...f, ...patch, page: patch.page ?? 1 }));
-  const fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label={o.common.search} value={filters.search} placeholder={b.searchPlaceholder} onChange={(e) => set({ search: e.target.value })} />
         <Select label={b.cols.status} value={filters.status} onChange={(e) => set({ status: e.target.value })}>
           <option value="">{b.allStatuses}</option>
@@ -183,6 +221,11 @@ function SubscriptionsView({
           <option value="institution">{b.owner.institution}</option>
           <option value="user">{b.owner.user}</option>
         </Select>
+        <Select label={u.billing.period} value={filters.billing_period} onChange={(e) => set({ billing_period: e.target.value })}>
+          <option value="">{u.admin.allPeriods}</option>
+          <option value="month">{u.admin.periods.month}</option>
+          <option value="year">{u.admin.periods.year}</option>
+        </Select>
       </div>
       <div className="mt-3">
         <ErrorNote message={error} />
@@ -192,7 +235,7 @@ function SubscriptionsView({
         <table className="w-full text-sm">
           <thead className="border-b border-line text-muted">
             <tr>
-              {[b.cols.owner, b.cols.plan, b.cols.status, b.cols.periodEnd, b.cols.lastPayment, o.common.actions].map((h) => (
+              {[b.cols.owner, b.cols.plan, b.cols.status, u.billing.period, b.cols.lastPayment, o.common.actions].map((h) => (
                 <th key={h} className="px-4 py-3 text-start font-medium">
                   {h}
                 </th>
@@ -211,14 +254,14 @@ function SubscriptionsView({
                 </td>
                 <td className="px-4 py-3">
                   <p>{s.plan.name}</p>
-                  <p className="text-xs text-muted">{formatPrice(s.plan, locale, { ...o.common, interval: b.interval })}</p>
+                  <p className="text-xs text-muted">{formatSubPrice(s.plan, s.billing_period, locale, { ...o.common, interval: b.interval })}</p>
                 </td>
                 <td className="px-4 py-3">
                   <Badge tone={SUB_TONE[s.status]}>{b.subStatus[s.status]}</Badge>
                   {s.status_reason && s.status !== "active" && <p className="mt-1 max-w-[14rem] text-xs text-muted">{s.status_reason}</p>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  {s.current_period_end ? fmt.format(new Date(s.current_period_end)) : o.common.none}
+                <td className="px-4 py-3">
+                  <PeriodCell sub={s} u={u} locale={locale} none={o.common.none} />
                   {s.period_expired && (
                     <p className="mt-1">
                       <Badge tone="red">{b.expired}</Badge>
@@ -226,10 +269,32 @@ function SubscriptionsView({
                   )}
                 </td>
                 <td className="px-4 py-3">
-                  {s.latest_payment_status ? <Badge tone={PAY_TONE[s.latest_payment_status]}>{b.payStatus[s.latest_payment_status]}</Badge> : o.common.none}
+                  {s.pending_payment ? (
+                    <div className="space-y-1.5">
+                      <Badge tone="amber">{u.admin.toVerify}</Badge>
+                      <p className="whitespace-nowrap text-xs tabular-nums">
+                        {formatMoney(s.pending_payment.amount, s.pending_payment.currency, locale)} · {b.provider[s.pending_payment.provider]}
+                      </p>
+                      <p className="text-xs text-muted" dir="ltr">
+                        {s.pending_payment.reference}
+                      </p>
+                      <div className="flex gap-1.5">
+                        <Button size="sm" onClick={() => setDialog({ action: "approvePayment", sub: s })}>
+                          {u.admin.approve}
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setDialog({ action: "rejectPayment", sub: s })}>
+                          {u.admin.reject}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : s.latest_payment_status ? (
+                    <Badge tone={PAY_TONE[s.latest_payment_status]}>{b.payStatus[s.latest_payment_status]}</Badge>
+                  ) : (
+                    o.common.none
+                  )}
                 </td>
                 <td className="px-4 py-3">
-                  {subActions(s.status).length > 0 && (
+                  {subActions(s).length > 0 && (
                     <select
                       aria-label={`${o.common.actions}: ${s.owner.name}`}
                       value=""
@@ -237,9 +302,9 @@ function SubscriptionsView({
                       className={actionSelect}
                     >
                       <option value="">{o.common.choose}</option>
-                      {subActions(s.status).map((a) => (
+                      {subActions(s).map((a) => (
                         <option key={a} value={a}>
-                          {b.actions[a]}
+                          {actionLabel(a, b, u)}
                         </option>
                       ))}
                     </select>
@@ -277,6 +342,21 @@ function SubscriptionsView({
   );
 }
 
+function actionLabel(a: SubAction, b: OrgText["billing"], u: UniText) {
+  switch (a) {
+    case "approvePayment":
+      return u.admin.approve;
+    case "rejectPayment":
+      return u.admin.reject;
+    case "grantTrial":
+      return u.admin.grantTrial;
+    case "endTrial":
+      return u.admin.endTrial;
+    default:
+      return b.actions[a];
+  }
+}
+
 function SubscriptionDialog({
   action,
   sub,
@@ -302,7 +382,8 @@ function SubscriptionDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const owner = sub.owner.name;
-  const needsReason = action === "suspend" || action === "cancel";
+  const u = uniText(locale);
+  const needsReason = action === "suspend" || action === "cancel" || action === "rejectPayment";
   const audience = sub.owner.type === "institution" ? "institution" : "individual";
   const choices = plans.filter((p) => p.audience === audience && p.is_active && p.id !== sub.plan.id);
 
@@ -320,6 +401,18 @@ function SubscriptionDialog({
         case "cancel":
           await billingApi.subscriptionAction(sub.id, action, reason.trim());
           return onDone(b.done[action === "suspend" ? "suspended" : action === "activate" ? "activated" : "cancelled"]);
+        case "approvePayment":
+          await billingApi.approvePayment(sub.pending_payment!.id);
+          return onDone(u.admin.done.approved);
+        case "rejectPayment":
+          await billingApi.rejectPayment(sub.pending_payment!.id, reason.trim());
+          return onDone(u.admin.done.rejected);
+        case "grantTrial":
+          await billingApi.subscriptionAction(sub.id, "grant-trial", reason.trim());
+          return onDone(u.admin.done.trialGranted);
+        case "endTrial":
+          await billingApi.subscriptionAction(sub.id, "end-trial", reason.trim());
+          return onDone(u.admin.done.trialEnded);
         case "changePlan":
           await billingApi.changePlan(sub.id, plan);
           return onDone(b.done.planChanged);
@@ -398,6 +491,50 @@ function SubscriptionDialog({
       </Dialog>
     );
   }
+  if (action === "approvePayment" || action === "rejectPayment") {
+    const p = sub.pending_payment!;
+    const approve = action === "approvePayment";
+    return (
+      <Dialog
+        {...common}
+        title={approve ? u.admin.approveTitle(owner) : u.admin.rejectTitle(owner)}
+        body={approve ? u.admin.approveBody : u.admin.rejectBody}
+        danger={!approve}
+      >
+        <dl className="grid grid-cols-3 gap-3 rounded-lg border border-line bg-surface p-3 text-sm">
+          <div>
+            <dt className="text-xs text-muted">{u.admin.amount}</dt>
+            <dd className="font-semibold tabular-nums">{formatMoney(p.amount, p.currency, locale)}</dd>
+            <dd className="text-xs text-muted">{u.admin.periods[sub.billing_period]}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">{u.admin.method}</dt>
+            <dd>{b.provider[p.provider]}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">{u.admin.reference}</dt>
+            <dd dir="ltr" className="break-all">{p.reference || o.common.none}</dd>
+          </div>
+        </dl>
+        {!approve && (
+          <TextArea label={o.common.reason} value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus />
+        )}
+      </Dialog>
+    );
+  }
+  if (action === "grantTrial" || action === "endTrial") {
+    const grant = action === "grantTrial";
+    return (
+      <Dialog
+        {...common}
+        title={grant ? u.admin.grantTrialTitle(owner) : u.admin.endTrialTitle(owner)}
+        body={grant ? u.admin.grantTrialBody : u.admin.endTrialBody}
+        danger={!grant}
+      >
+        <TextArea label={o.common.reasonOptional} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+      </Dialog>
+    );
+  }
   const title = { suspend: d.suspendTitle, activate: d.activateTitle, cancel: d.cancelTitle }[action](owner);
   const body = { suspend: d.suspendBody, activate: undefined, cancel: d.cancelBody }[action];
   return (
@@ -444,7 +581,23 @@ function PlansView({ o, locale, plans, onChanged }: { o: OrgText; locale: string
                   {!p.is_active && <Badge tone="gray">{b.plans.inactive}</Badge>}
                 </td>
                 <td className="px-4 py-3">{b.audience[p.audience]}</td>
-                <td className="whitespace-nowrap px-4 py-3">{formatPrice(p, locale, { ...o.common, interval: b.interval })}</td>
+                <td className="whitespace-nowrap px-4 py-3">
+                  {p.audience === "institution" && p.price !== null ? (
+                    <>
+                      <p>
+                        {formatMoney(p.price, p.currency, locale)} {uniText(locale).plan.perMonth}
+                      </p>
+                      {p.yearly_price && (
+                        <p>
+                          {formatMoney(p.yearly_price, p.currency, locale)} {uniText(locale).plan.perYear}
+                        </p>
+                      )}
+                      {p.trial_enabled && <Badge tone="blue">{uniText(locale).admin.plan.trialBadge}</Badge>}
+                    </>
+                  ) : (
+                    formatPrice(p, locale, { ...o.common, interval: b.interval })
+                  )}
+                </td>
                 <td className="px-4 py-3">
                   <ul className="space-y-0.5 text-xs">
                     {LIMIT_KEYS.filter((k) => k in p.limits).map((k) => (
@@ -511,6 +664,8 @@ function PlansView({ o, locale, plans, onChanged }: { o: OrgText; locale: string
 function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgText; onClose: () => void; onDone: () => void }) {
   const b = o.billing;
   const p = b.plans;
+  const { locale } = useLocale();
+  const up = uniText(locale).admin.plan;
   const [form, setForm] = useState({
     name: plan?.name ?? "",
     description: plan?.description ?? "",
@@ -519,7 +674,10 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
     currency: plan?.currency ?? "USD",
     interval: plan?.interval ?? "month",
     is_active: plan?.is_active ?? true,
+    yearly_price: plan?.yearly_price ?? "",
+    trial_enabled: plan?.trial_enabled ?? false,
   });
+  const uni = form.audience === "institution";
   const [limits, setLimits] = useState<Record<string, string>>(() =>
     Object.fromEntries(LIMIT_KEYS.map((k) => [k, plan?.limits[k] == null ? "" : String(plan.limits[k])])),
   );
@@ -537,6 +695,8 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
       description: form.description.trim(),
       audience: form.audience,
       price: form.price.trim() === "" ? null : form.price.trim(),
+      yearly_price: uni && form.yearly_price.trim() !== "" ? form.yearly_price.trim() : null,
+      trial_enabled: uni && form.trial_enabled,
       currency: form.currency.trim().toUpperCase(),
       interval: form.interval,
       limits: Object.fromEntries(LIMIT_KEYS.map((k) => [k, limits[k].trim() === "" ? null : Number(limits[k])])),
@@ -580,8 +740,8 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
           <option value="institution">{b.audience.institution}</option>
         </Select>
         <Field
-          label={p.price}
-          hint={p.priceHint}
+          label={uni ? up.monthlyPrice : p.price}
+          hint={uni ? up.noFree : p.priceHint}
           inputMode="decimal"
           value={form.price}
           onChange={(e) => setForm({ ...form, price: e.target.value })}
@@ -595,6 +755,30 @@ function PlanDialog({ plan, o, onClose, onDone }: { plan: Plan | null; o: OrgTex
           </Select>
         </div>
       </div>
+      {uni && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label={up.yearlyPrice}
+            hint={up.yearlyHint}
+            inputMode="decimal"
+            value={form.yearly_price}
+            onChange={(e) => setForm({ ...form, yearly_price: e.target.value })}
+            dir="ltr"
+          />
+          <label className="flex items-start gap-2.5 pt-7 text-sm">
+            <input
+              type="checkbox"
+              checked={form.trial_enabled}
+              onChange={(e) => setForm({ ...form, trial_enabled: e.target.checked })}
+              className="mt-0.5 size-4 accent-primary-hover"
+            />
+            <span>
+              <span className="font-medium">{up.trial}</span>
+              <span className="block text-xs text-muted">{up.trialHint}</span>
+            </span>
+          </label>
+        </div>
+      )}
       <TextArea label={p.description} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
 
       <fieldset>
@@ -684,6 +868,7 @@ function PaymentsView({ o, locale, version, onChanged }: { o: OrgText; locale: s
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Payment | null>(null);
+  const [verifying, setVerifying] = useState<{ payment: Payment; approve: boolean } | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -760,9 +945,21 @@ function PaymentsView({ o, locale, version, onChanged }: { o: OrgText; locale: s
                   <Badge tone={PAY_TONE[p.status]}>{b.payStatus[p.status]}</Badge>
                 </td>
                 <td className="px-4 py-3">
-                  <Button size="sm" variant="outline" onClick={() => setEditing(p)}>
-                    {b.actions.setStatus}
-                  </Button>
+                  <div className="flex flex-wrap gap-1.5">
+                    {p.status === "pending" && (
+                      <>
+                        <Button size="sm" onClick={() => setVerifying({ payment: p, approve: true })}>
+                          {uniText(locale).admin.approve}
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setVerifying({ payment: p, approve: false })}>
+                          {uniText(locale).admin.reject}
+                        </Button>
+                      </>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
+                      {b.actions.setStatus}
+                    </Button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -778,6 +975,18 @@ function PaymentsView({ o, locale, version, onChanged }: { o: OrgText; locale: s
       </Card>
       <Pager page={filters.page} count={count} pageSize={PAGE_SIZE} onPage={(page) => set({ page })} labels={o.common} />
 
+      {verifying && (
+        <VerifyPaymentDialog
+          {...verifying}
+          o={o}
+          locale={locale}
+          onClose={() => setVerifying(null)}
+          onDone={(m) => {
+            setVerifying(null);
+            onChanged(m);
+          }}
+        />
+      )}
       {editing && (
         <PaymentStatusDialog
           payment={editing}
@@ -829,6 +1038,56 @@ function PaymentStatusDialog({ payment, o, onClose, onDone }: { payment: Payment
         ))}
       </Select>
       <TextArea label={o.common.note} value={note} onChange={(e) => setNote(e.target.value)} />
+    </Dialog>
+  );
+}
+
+function VerifyPaymentDialog({
+  payment,
+  approve,
+  o,
+  locale,
+  onClose,
+  onDone,
+}: {
+  payment: Payment;
+  approve: boolean;
+  o: OrgText;
+  locale: string;
+  onClose: () => void;
+  onDone: (m: string) => void;
+}) {
+  const u = uniText(locale).admin;
+  const owner = payment.subscription_label.owner;
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  return (
+    <Dialog
+      title={approve ? u.approveTitle(owner) : u.rejectTitle(owner)}
+      subtitle={`${formatMoney(payment.amount, payment.currency, locale)} · ${o.billing.provider[payment.provider]} · ${payment.reference || o.common.none}`}
+      body={approve ? u.approveBody : u.rejectBody}
+      danger={!approve}
+      error={error}
+      pending={pending}
+      confirmLabel={approve ? u.approve : u.reject}
+      cancelLabel={o.common.cancel}
+      pendingLabel={o.common.saving}
+      onClose={onClose}
+      onSubmit={async () => {
+        if (!approve && reason.trim().length < 3) return setError(o.common.reasonRequired);
+        setPending(true);
+        try {
+          if (approve) await billingApi.approvePayment(payment.id);
+          else await billingApi.rejectPayment(payment.id, reason.trim());
+          onDone(approve ? u.done.approved : u.done.rejected);
+        } catch (e) {
+          setError(errorText(e, o.common.loadError));
+          setPending(false);
+        }
+      }}
+    >
+      {!approve && <TextArea label={o.common.reason} value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus />}
     </Dialog>
   );
 }
