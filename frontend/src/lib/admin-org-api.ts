@@ -178,9 +178,9 @@ export interface PlanInput {
   is_active: boolean;
 }
 
-type Params = Record<string, string | number | boolean | undefined | null>;
+export type Params = Record<string, string | number | boolean | undefined | null>;
 
-function qs(params: Params) {
+export function qs(params: Params) {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") p.set(k, String(v));
   return p.toString();

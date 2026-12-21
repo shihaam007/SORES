@@ -26,7 +26,7 @@ from rest_framework.exceptions import ValidationError
 from accounts.audit import log_action
 
 from .models import Payment, Plan, Subscription, TrialRecord
-from .services import SELF_SERVICE_PROVIDERS, _meta
+from .services import SELF_SERVICE_PROVIDERS, _meta, period_price
 
 S = Subscription.Status
 TRIAL_DAYS = 3  # go'aan ganacsi: tijaabadu waa 3 maalmood oo keliya
@@ -69,7 +69,7 @@ def current_for(institution, *, lock=False):
 
 
 def amount_for(plan, period):
-    price = plan.yearly_price if period == Plan.Interval.YEAR else plan.price
+    price = period_price(plan, period)
     if price is None or price <= 0:
         raise ValidationError({"billing_period": "This billing option is not available for this plan."})
     return price
@@ -81,7 +81,9 @@ def institution_plans():
 
 
 def plan_payload(plan):
-    monthly, yearly = plan.price, plan.yearly_price
+    """Qorshe sida bogga qiimayaasha loo tuso (shakhsi iyo jaamacad): bil / sannad, qiimo-dhimis, tijaabo."""
+    monthly = period_price(plan, Plan.Interval.MONTH)
+    yearly = period_price(plan, Plan.Interval.YEAR)
     saving = None
     if monthly and yearly and monthly > 0:
         full = monthly * 12
@@ -91,6 +93,7 @@ def plan_payload(plan):
         "id": str(plan.id), "slug": plan.slug, "name": plan.name, "description": plan.description,
         "currency": plan.currency, "monthly_price": None if monthly is None else str(monthly), "yearly_price": None if yearly is None else str(yearly),
         "yearly_saving_percent": saving, "trial_enabled": plan.trial_enabled, "trial_days": TRIAL_DAYS,
+        "audience": plan.audience, "is_free": plan.is_free, "custom": plan.price is None,
         "limits": plan.limits, "features": plan.features,
     }
 
