@@ -33,7 +33,7 @@ const en = {
       lecturer:
         "Lecturer access is given by your university. We create your account now; your university admin or the SORES team then confirms you as a lecturer.",
       institution:
-        "Universities apply first. The SORES team reviews your request and sets up your university’s account and plan.",
+        "Register your university and its admin account now. Start with a 3-day free trial or pay to activate University Pro; the SORES team reviews every registration.",
     } as Partial<Record<AccountChoice, string>>,
   },
   details: {
@@ -135,7 +135,7 @@ const so: OnboardText = {
       lecturer:
         "Doorka macallinka waxaa bixisa jaamacaddaada. Hadda akoonkaaga ayaan sameyneynaa; kadib admin-ka jaamacaddaada ama kooxda SORES ayaa kuu xaqiijinaya macallin ahaan.",
       institution:
-        "Jaamacadaha marka hore codsi ayay soo diraan. Kooxda SORES ayaa dib u eegaysa codsigaaga, kadibna u furaysa akoonka iyo qorshaha jaamacaddaada.",
+        "Hadda diiwaangeli jaamacaddaada iyo akoonka maamulaheeda. Ku bilow tijaabo bilaash ah oo 3 maalmood ah ama bixi si aad u furto University Pro; kooxda SORES ayaa dib u eegta diiwaangelin kasta.",
     },
   },
   details: {
@@ -225,7 +225,7 @@ const ar: OnboardText = {
     notes: {
       lecturer:
         "صلاحية المحاضر تمنحها جامعتك. سننشئ حسابك الآن، ثم يؤكد مسؤول جامعتك أو فريق SORES صفتك كمحاضر.",
-      institution: "تتقدم الجامعات بطلب أولًا. يراجع فريق SORES طلبك ثم يُنشئ حساب جامعتك وخطتها.",
+      institution: "سجّل جامعتك وحساب مسؤولها الآن. ابدأ بتجربة مجانية لمدة 3 أيام أو ادفع لتفعيل University Pro، ويراجع فريق SORES كل تسجيل.",
     },
   },
   details: {

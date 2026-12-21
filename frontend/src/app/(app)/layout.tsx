@@ -25,6 +25,7 @@ import { AccountMenu } from "@/components/auth/AccountMenu";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PlanBanner } from "@/components/onboarding/PlanBanner";
+import { UniversityBanner } from "@/components/university/UniversityBanner";
 import { Logo, RobotMark } from "@/components/Logo";
 import { adminNav } from "@/lib/admin-nav";
 import { takeLogoutTarget, useAuth } from "@/lib/auth";
@@ -113,7 +114,7 @@ function SidebarContent({
       id: "account",
       label: null,
       items: [
-        ...(canManageUniversity(user)
+        ...(canManageUniversity(user) || (user?.role === "inst_admin" && user.university)
           ? [{ href: "/university", label: RN_TEXT[locale].nav.university, Icon: UniversityIcon }]
           : []),
         { href: "/notifications", label: RN_TEXT[locale].nav.notifications, Icon: BellIcon },
@@ -302,6 +303,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <PlanBanner />
+        <UniversityBanner />
         <main>{children}</main>
       </div>
     </div>

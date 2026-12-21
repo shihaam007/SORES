@@ -14,6 +14,13 @@ PLANS = [
          limits=dict(max_forms=None, max_responses_per_form=10000, ai_searches_per_month=1000, pdf_chats=None),
          features={"auto_analysis_descriptive": True, "auto_analysis_crosstab": True,
                    "auto_analysis_inferential": True, "ai_report": True, "groups": True}),
+    # Jaamacadaha: University Pro (bil / sannad + tijaabo 3 maalmood). Qiimayaasha Super Admin ayaa beddela.
+    dict(slug="university-pro", name="University Pro", audience="institution", price=150, yearly_price=1500,
+         trial_enabled=True, interval="month",
+         description="Everything your university needs: unlimited research, AI and reports for all members.",
+         limits=dict(max_forms=None, max_responses_per_form=None, ai_searches_per_month=None, pdf_chats=None, seats=None),
+         features={"auto_analysis_descriptive": True, "auto_analysis_crosstab": True,
+                   "auto_analysis_inferential": True, "ai_report": True, "groups": True, "repository": True}),
     dict(slug="institution", name="Institution", audience="institution", price=None, interval="year",
          limits=dict(max_forms=None, max_responses_per_form=None, ai_searches_per_month=None, pdf_chats=None, seats=None),
          features={"auto_analysis_descriptive": True, "auto_analysis_crosstab": True,

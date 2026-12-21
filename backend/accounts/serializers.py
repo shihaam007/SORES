@@ -5,7 +5,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from .models import AuditLog, LoginAttempt, User, UserSession
-from .rbac import active_membership, permissions_for
+from .rbac import active_membership, billing_membership, permissions_for
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -13,12 +13,13 @@ class UserSerializer(serializers.ModelSerializer):
     permissions = serializers.SerializerMethodField()
     institution = serializers.SerializerMethodField()
     subscription = serializers.SerializerMethodField()
+    university = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution",
-            "phone", "organization", "research_interests", "bio", "signup_type", "subscription",
+            "phone", "organization", "research_interests", "bio", "signup_type", "subscription", "university",
         ]
         read_only_fields = ["id", "email", "role", "date_joined", "signup_type"]
 
@@ -36,6 +37,25 @@ class UserSerializer(serializers.ModelSerializer):
         from billing.services import my_subscription_summary
 
         return my_subscription_summary(obj)
+
+    def get_university(self, obj) -> dict | None:
+        """Maamulaha jaamacadda: xaaladda jaamacadda iyo subscription-ka (banner-ka iyo bogga lacag-bixinta)."""
+        m = billing_membership(obj)
+        if m is None:
+            return None
+        from billing.university import current_for, is_entitled
+
+        inst, sub = m.institution, current_for(m.institution)
+        return {
+            "id": str(inst.id), "name": inst.name, "status": inst.status,
+            "subscription_status": sub.status if sub else None,
+            "billing_period": (sub.billing_period or sub.plan.interval) if sub else None,
+            "trial_ends_at": sub.trial_ends_at.isoformat() if sub and sub.trial_ends_at else None,
+            "current_period_end": sub.current_period_end.isoformat() if sub and sub.current_period_end else None,
+            "entitled": inst.status in ("approved", "pending") and (
+                is_entitled(sub) if sub else inst.status == "approved"
+            ),
+        }
 
 
 PHONE_RE = re.compile(r"^\+?[0-9][0-9\s\-()]{5,28}$")

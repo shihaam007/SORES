@@ -35,6 +35,18 @@ export interface User {
   signup_type?: "" | "student" | "researcher" | "lecturer";
   /** Their own (individual) plan; null until chosen. See lib/billing-api.ts. */
   subscription?: import("./billing-api").MySubscription | null;
+  /** University admins: their university and its subscription (also while University Pro is locked). */
+  university?: {
+    id: string;
+    name: string;
+    status: import("./admin-org-api").InstitutionStatus;
+    subscription_status: import("./admin-org-api").SubStatus | null;
+    billing_period: "month" | "year" | null;
+    trial_ends_at: string | null;
+    current_period_end: string | null;
+    /** University Pro is open right now (trial running or paid and not expired). */
+    entitled: boolean;
+  } | null;
 }
 
 export class ApiError extends Error {

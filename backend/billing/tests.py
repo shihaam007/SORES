@@ -42,7 +42,7 @@ class PlanTests(BillingBase):
         paid = self.client.post("/api/v1/admin/plans", {"name": "Pro", "price": "4.00", "limits": {"max_forms": None, "pdf_chats": 50}, "features": {"ai_report": True}}, format="json")
         self.assertEqual((paid.status_code, paid.data["is_free"]), (201, False))
         self.assertEqual(self.client.get("/api/v1/admin/plans?free=true").data["count"], 1)
-        self.assertEqual(self.client.get("/api/v1/admin/plans?free=false").data["count"], 1)
+        self.assertEqual(self.client.get("/api/v1/admin/plans?free=false&audience=individual").data["count"], 1)
         self.assertTrue(AuditLog.objects.filter(action="plan.created", meta__name="Free").exists())
 
     def test_validation(self):
@@ -77,14 +77,14 @@ class PlanTests(BillingBase):
 
     def test_seed_is_idempotent_and_keeps_edits(self):
         call_command("seed_plans", stdout=io.StringIO())
-        self.assertEqual(Plan.objects.count(), 4)
+        self.assertEqual(Plan.objects.count(), 5)  # + University Pro (migration)
         Plan.objects.filter(slug="free").update(price=Decimal("1.00"))
         call_command("seed_plans", stdout=io.StringIO())
-        self.assertEqual(Plan.objects.count(), 4)
+        self.assertEqual(Plan.objects.count(), 5)  # + University Pro (migration)
         self.assertEqual(Plan.objects.get(slug="free").price, Decimal("1.00"))
         self.assertTrue(Plan.objects.get(slug="institution").price is None)
         names = [p["name"] for p in self.client.get("/api/v1/admin/plans").data["results"]]
-        self.assertEqual(names, ["Free", "Student Pro", "Researcher", "Institution"])
+        self.assertEqual(names, ["Free", "Student Pro", "Researcher", "Institution", "University Pro"])
 
 
 class SubscriptionTests(BillingBase):
