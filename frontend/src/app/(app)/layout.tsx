@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useAdminNav } from "@/components/admin/useAdminNav";
 import {
   BellIcon,
   BookIcon,
@@ -15,7 +16,7 @@ import {
   PlusIcon,
   RepoIcon,
   SearchIcon,
-  ShieldIcon,
+  SettingsIcon,
   SidebarIcon,
   SparkIcon,
   UniversityIcon,
@@ -33,6 +34,8 @@ import { RN_TEXT } from "@/lib/rn-text";
 import { RS_TEXT } from "@/lib/rs-text";
 
 type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode };
+
+type NavGroup = { id: string; label: string | null; items: NavLink[] };
 
 const COLLAPSED_KEY = "sores.sidebar.collapsed";
 
@@ -77,10 +80,16 @@ function SidebarContent({
   const { t, locale } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
-  const rsNav = RS_NAV.filter(
-    (item) => item.key !== "reviews" || (canReview(user?.permissions) && user?.role !== "super_admin"),
-  ).map((item) => ({ ...item, label: RS_TEXT[locale].nav[item.key] }));
-  const groups: { id: string; label: string | null; items: NavLink[] }[] = [
+  const isAdmin = user?.role === "super_admin";
+  const home = isAdmin ? "/admin" : "/dashboard";
+  const adminNav = useAdminNav();
+  const rsNav = RS_NAV.filter((item) => item.key !== "reviews" || canReview(user?.permissions)).map((item) => ({ ...item, label: RS_TEXT[locale].nav[item.key] }));
+  // The super admin runs the platform and sees only that; everyone else gets the research workspace.
+  const adminGroups: NavGroup[] = [
+    { id: "admin", label: null, items: adminNav },
+    { id: "account", label: null, items: [{ href: "/account", label: t.appNav.profile, Icon: SettingsIcon }] },
+  ];
+  const workspaceGroups: NavGroup[] = [
     {
       id: "workspace",
       label: null,
@@ -113,6 +122,8 @@ function SidebarContent({
     },
   ];
 
+  const groups = isAdmin ? adminGroups : workspaceGroups;
+
   const labelClass = collapsed ? "sr-only" : "truncate";
   const tip = (label: string) => (collapsed ? label : undefined);
   const toggleLabel = collapsed ? t.appNav.expandSidebar : t.appNav.collapseSidebar;
@@ -122,14 +133,14 @@ function SidebarContent({
       <div className={`flex items-center gap-2 ${collapsed ? "flex-col" : "justify-between ps-2"}`}>
         {collapsed ? (
           <Link
-            href="/dashboard"
+            href={home}
             aria-label="SORES"
             className="grid size-10 place-items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
           >
             <RobotMark className="w-8 text-logo" />
           </Link>
         ) : (
-          <Logo href="/dashboard" />
+          <Logo href={home} />
         )}
         {onToggle && (
           <button
@@ -146,18 +157,6 @@ function SidebarContent({
       </div>
 
       <nav className="mt-6 flex-1 space-y-5 overflow-x-hidden overflow-y-auto">
-        {user?.role === "super_admin" && (
-          <Link
-            href="/admin"
-            onClick={onNavigate}
-            aria-current={pathname.startsWith("/admin") ? "page" : undefined}
-            title={tip(t.appNav.admin)}
-            className={linkClass(pathname.startsWith("/admin"), collapsed)}
-          >
-            <ShieldIcon className="size-[18px] shrink-0" />
-            <span className={labelClass}>{t.appNav.admin}</span>
-          </Link>
-        )}
         {groups.map((group) => (
           <div key={group.id}>
             {group.label && collapsed && <hr className="mx-2 mb-3 border-line" />}
@@ -168,7 +167,7 @@ function SidebarContent({
             )}
             <div className="space-y-0.5">
               {group.items.map(({ href, label, Icon }) => {
-                const active = pathname === href || pathname.startsWith(`${href}/`);
+                const active = pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
                 return (
                   <Link
                     key={href}
@@ -296,7 +295,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <MenuIcon />
           </button>
           <div className="lg:hidden">
-            <Logo href="/dashboard" />
+            <Logo href={user.role === "super_admin" ? "/admin" : "/dashboard"} />
           </div>
           <div className="ms-auto flex items-center gap-2">
             <NotificationBell />

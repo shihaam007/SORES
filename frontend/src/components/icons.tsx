@@ -37,6 +37,16 @@ export const LogoutIcon = (p: P) => (
 export const ShieldIcon = (p: P) => (
   <Icon {...p}><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6z" /><path d="m9 12 2 2 4-4" /></Icon>
 );
+export const HomeIcon = (p: P) => (
+  <Icon {...p}><path d="M4 11 12 4.500l8 6.500v7a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18z" /><path d="M9.500 19.500v-5h5v5" /></Icon>
+);
+export const CardIcon = (p: P) => (
+  <Icon {...p}><rect x="3.5" y="5.5" width="17" height="13" rx="2" /><path d="M3.500 10h17M7 15h3" /></Icon>
+);
+export const ChartIcon = (p: P) => <Icon {...p}><path d="M4.500 4.500v15h15M9 16v-4M13 16V8M17 16v-6" /></Icon>;
+export const ClockIcon = (p: P) => (
+  <Icon {...p}><circle cx="12" cy="12" r="8" /><path d="M12 7.500V12l3 2" /></Icon>
+);
 export const SidebarIcon = (p: P) => (
   <Icon {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9 4.5v15" /></Icon>
 );

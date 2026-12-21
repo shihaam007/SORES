@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { AdminTabs } from "@/components/admin/AdminTabs";
 import { Button, Card, ErrorNote, Input } from "@/components/ui";
 import { describeActivity } from "@/lib/admin-activity";
 import {
@@ -83,10 +82,7 @@ export default function AdminActivityPage() {
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
       <h1 className="font-display text-[32px] leading-tight">{l.title}</h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted">{l.intro}</p>
-      <div className="mt-6">
-        <AdminTabs />
-      </div>
+      <p className="mt-2 mb-8 max-w-2xl text-sm text-muted">{l.intro}</p>
 
       <Card className="p-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

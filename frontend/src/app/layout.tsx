@@ -39,7 +39,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-scroll-behavior="smooth"
       className={`${inter.variable} ${jakarta.variable} ${newsreader.variable} ${notoArabic.variable} ${notoNaskh.variable} h-full antialiased`}
     >
-      <body className="min-h-full font-sans">
+      {/* Browser extensions add attributes to <body>; that is not a hydration bug. */}
+      <body className="min-h-full font-sans" suppressHydrationWarning>
         <LocaleProvider initialLocale={locale}>
           <AuthProvider>{children}</AuthProvider>
         </LocaleProvider>
