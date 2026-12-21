@@ -4,6 +4,7 @@ import type { Locale } from "./i18n";
 
 const en = {
   tab: "Quota requests",
+  nav: "Quota",
   title: "Quota requests",
   intro:
     "Form owners ask here for more responses or collectors than their quota allows. You approve or decline each request.",
@@ -38,6 +39,7 @@ export type QuotaText = typeof en;
 
 const so: QuotaText = {
   tab: "Codsiyada quota",
+  nav: "Quota",
   title: "Codsiyada quota",
   intro:
     "Milkiilayaasha foomamka halkan ayay ka codsadaan jawaabo ama collectors ka badan inta quota-gooda u oggol yahay. Adiga ayaa ansixinaya ama diidaya codsi kasta.",
@@ -69,6 +71,7 @@ const so: QuotaText = {
 
 const ar: QuotaText = {
   tab: "طلبات الحصة",
+  nav: "الحصص",
   title: "طلبات الحصة",
   intro: "يطلب أصحاب النماذج هنا ردودًا أو جامعي بيانات أكثر مما تسمح به حصتهم. أنت توافق على كل طلب أو ترفضه.",
   phase: "يأتي مع النسخة الأولى من النماذج (المرحلة 1)",
