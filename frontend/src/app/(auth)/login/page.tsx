@@ -27,7 +27,7 @@ export default function LoginPage() {
     try {
       setSuccess(true);
       const me = await login(String(form.get("email")).trim(), String(form.get("password")));
-      setTimeout(() => router.replace(afterSignIn(me.role)), 600);
+      setTimeout(() => router.replace(afterSignIn(me)), 600);
     } catch (err) {
       setSuccess(false);
       setError(

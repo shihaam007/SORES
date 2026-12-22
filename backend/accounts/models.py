@@ -40,6 +40,14 @@ class UserManager(BaseUserManager):
         return self._create_user(email, password, **extra)
 
 
+def avatar_path(instance, filename):
+    """avatars/<random>.<ext>: the name is unguessable, so the public image URL reveals nothing."""
+    import uuid
+    from pathlib import PurePosixPath
+
+    return f"avatars/{uuid.uuid4().hex}{PurePosixPath(filename).suffix.lower()}"
+
+
 class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     class Role(models.TextChoices):
         STUDENT = "student", "Student"
@@ -72,6 +80,18 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     # Nooca akoonka uu qofku doortay markuu is-diiwaangeliyay. "lecturer" waa codsi keliya:
     # doorka lecturer waxaa bixiya jaamacadda ama Super Admin (role-ka ayaa awoodda go'aamiya).
     signup_type = models.CharField(max_length=12, choices=SignupType.choices, blank=True, default="", db_default="")
+
+    class AccountType(models.TextChoices):
+        ACADEMIC = "academic", "Academic"
+        INDUSTRY = "industry", "Industry"
+
+    # Account type, role and plan are three separate things: academic/industry only decides which plans
+    # are offered (billing/catalog.py); it never grants permissions. Chosen on /onboarding.
+    account_type = models.CharField(max_length=10, choices=AccountType.choices, blank=True, default="", db_default="")
+    # False only for people who signed themselves up and have not finished /onboarding yet. Accounts made
+    # any other way (admin, university, invitation, createsuperuser) and older accounts never see it.
+    onboarding_completed = models.BooleanField(default=True, db_default=True)
+    avatar = models.FileField(upload_to=avatar_path, blank=True, default="", db_default="", max_length=200)
     # plan_id waxaa lagu darayaa marka billing app-ka la dhiso (Marxaladda 5)
 
     class Status(models.TextChoices):

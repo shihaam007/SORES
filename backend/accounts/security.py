@@ -16,7 +16,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth.models import update_last_login
 from django.db.models import Max
 from django.utils import timezone
-from rest_framework import exceptions, status
+from rest_framework import exceptions, permissions, status
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -148,5 +148,22 @@ class SoresJWTAuthentication(JWTAuthentication):
         if (timezone.now() - session.last_seen_at).total_seconds() > SESSION_TOUCH_SECONDS:
             UserSession.objects.filter(pk=session.pk).update(last_seen_at=timezone.now())
         ensure_not_in_maintenance(user)
+        if not user.onboarding_completed and not onboarding_exempt(request):
+            raise exceptions.PermissionDenied(
+                "Finish setting up your account first.", code="onboarding_required"
+            )
         return user, token
+
+
+def onboarding_exempt(request):
+    """
+    Endpoints open to someone who has not finished /onboarding: those marked `onboarding_exempt`
+    (me, logout, onboarding/complete) and public ones (AllowAny). Everything else answers 403.
+    """
+    view = (getattr(request, "parser_context", None) or {}).get("view")
+    if view is None:
+        return False
+    if getattr(view, "onboarding_exempt", False):
+        return True
+    return any(p is permissions.AllowAny for p in getattr(view, "permission_classes", ()))
 

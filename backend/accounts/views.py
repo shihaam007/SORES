@@ -104,6 +104,8 @@ class RefreshView(NoAuthMixin, APIView):
 class LogoutView(APIView):
     """POST /api/v1/auth/logout — xir session-kan (token-yadiisu mar dambe ma shaqeeyaan)."""
 
+    onboarding_exempt = True
+
     @extend_schema(request=None, responses={204: None})
     def post(self, request):
         session = security.session_from_token(request.auth)
@@ -118,6 +120,7 @@ class MeView(generics.RetrieveUpdateAPIView):
 
     serializer_class = UserSerializer
     http_method_names = ["get", "patch", "head", "options"]
+    onboarding_exempt = True  # /onboarding reads the signed-in user before it is set up
     PROFILE_FIELDS = ("full_name", "email", "role", "locale", "phone", "organization", "research_interests", "bio")
 
     def get_object(self):

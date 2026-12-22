@@ -11,30 +11,26 @@ from .services import AWAITING_PAYMENT
 
 
 class SignupTypeTests(RBACBase):
+    """Sign-up no longer asks for a type: Academic / Industry is chosen on /onboarding (accounts/onboarding.py)."""
+
     def register(self, **extra):
-        data = {"email": "new@sores.test", "full_name": "New Person", "password": "Strong-Pass-2026", **extra}
+        data = {"email": "new@sores.test", "password": "Strong-Pass-2026", **extra}
         return APIClient().post("/api/v1/auth/register", data, format="json")
 
-    def test_lecturer_signup_is_a_request_not_the_role(self):
-        res = self.register(account_type="lecturer")
+    def test_email_and_password_are_enough(self):
+        res = self.register()
         self.assertEqual(res.status_code, 201, res.data)
-        user = User.objects.get(email="new@sores.test")
-        self.assertEqual((user.role, user.signup_type), ("researcher", "lecturer"))
-        self.assertNotIn("research.supervise", res.data["user"]["permissions"])
+        self.assertEqual(res.data["user"]["full_name"], "")
+        self.assertFalse(res.data["user"]["onboarding_completed"])
         self.assertIsNone(res.data["user"]["subscription"])
-        # Super Admin sees the open request and can filter on it.
-        self.as_(self.root)
-        emails = [u["email"] for u in self.get("admin/users", lecturer_requested="true").data["results"]]
-        self.assertEqual(emails, ["new@sores.test"])
 
-    def test_student_and_researcher_keep_their_role(self):
-        self.assertEqual(self.register(account_type="researcher").data["user"]["role"], "researcher")
-        self.assertEqual(User.objects.get(email="new@sores.test").signup_type, "researcher")
-
-    def test_privileged_roles_cannot_be_chosen(self):
-        for bad in ("super_admin", "inst_admin", "admin"):
-            self.assertEqual(self.register(account_type=bad).status_code, 400, bad)
-        self.assertEqual(self.register(account_type="student", role="super_admin").data["user"]["role"], "student")
+    def test_types_and_roles_sent_at_sign_up_are_ignored(self):
+        for bad in ("lecturer", "student", "super_admin", "inst_admin", "industry"):
+            User.objects.filter(email="new@sores.test").delete()
+            res = self.register(account_type=bad, role=bad, full_name="New Person")
+            self.assertEqual(res.status_code, 201, bad)
+            user = User.objects.get(email="new@sores.test")
+            self.assertEqual((user.role, user.signup_type, user.account_type), ("researcher", "", ""), bad)
 
 
 class ChoosePlanTests(RBACBase):

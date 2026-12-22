@@ -16,7 +16,7 @@ export function SignedInNotice({ mode }: { mode: "login" | "register" }) {
   const { locale } = useLocale();
   const a = ACCOUNT_TEXT[locale];
   if (!user) return null;
-  const home = user.role === "super_admin" ? "/admin" : "/dashboard";
+  const home = user.onboarding_completed === false ? "/onboarding" : user.role === "super_admin" ? "/admin" : "/dashboard";
   return (
     <div className="step-enter mx-auto max-w-md text-center">
       <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-full bg-accent font-display text-lg font-bold text-on-accent">

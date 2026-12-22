@@ -14,7 +14,8 @@ S = Subscription.Status
 
 # bartilmaameedka -> xaaladaha laga ogol yahay inay ka yimaadaan
 TRANSITIONS = {
-    S.ACTIVE: {S.SUSPENDED, S.EXPIRED},
+    # PENDING_PAYMENT -> ACTIVE: a plan picked on /onboarding, once its payment is confirmed.
+    S.ACTIVE: {S.SUSPENDED, S.EXPIRED, S.PENDING_PAYMENT},
     S.SUSPENDED: {S.ACTIVE, S.TRIAL},
     S.CANCELLED: {
         S.ACTIVE, S.SUSPENDED, S.EXPIRED, S.TRIAL, S.PENDING_PAYMENT, S.PENDING_VERIFICATION, S.REJECTED,
@@ -125,6 +126,10 @@ SELF_SERVICE_PROVIDERS = (Payment.Provider.WAAFI_EVC, Payment.Provider.ZAAD, Pay
 
 
 def is_awaiting_payment(sub):
+    """A person's paid plan that waits for payment: picked on /onboarding (pending_payment, nothing paid yet)
+    or picked on /plan with a payment reference (suspended + awaiting_payment). Universities have their own flow."""
+    if sub.user_id and sub.status == S.PENDING_PAYMENT:
+        return True
     return sub.status == S.SUSPENDED and sub.status_reason == AWAITING_PAYMENT
 
 
@@ -178,7 +183,10 @@ def choose_plan(user, plan, *, billing_period="", provider="", reference="", req
         if current is not None:
             if not is_awaiting_payment(current):
                 raise ValidationError({"detail": "You already have a plan. Contact support to change it."})
-            if current.plan_id == plan.id and (current.billing_period or plan.interval) == billing_period:
+            # (A plan picked on /onboarding has no payment yet: paying for that same plan is the next step.)
+            if current.status == S.SUSPENDED and current.plan_id == plan.id and (
+                current.billing_period or plan.interval
+            ) == billing_period:
                 raise ValidationError({"plan": "You have already requested this plan."})
             # Wuxuu beddelay go'aankiisa intii uu sugayay: codsigii hore waa la joojiyaa.
             current.payments.filter(status=Payment.Status.PENDING).update(
@@ -222,4 +230,37 @@ def activate_if_awaiting(payment, *, actor, request=None):
 
         notify(sub.user, f"Your {sub.plan.name} plan is active", "Thank you — your payment was confirmed.",
                kind=Notification.Kind.ACCOUNT, link="/account")
+    return sub
+
+
+def start_onboarding_plan(user, key, account_type, period, *, request=None):
+    """
+    The plan picked on /onboarding (key and price checked against billing/catalog.py, never the browser).
+    Free (Skip): active at once. Paid: pending_payment -- nothing is unlocked (is_entitled is False) and no
+    payment is taken; the person pays later on /plan and an admin confirms it (activate_if_awaiting).
+    """
+    from . import catalog
+
+    with transaction.atomic():
+        current = Subscription.objects.select_for_update().filter(user=user).exclude(status=S.CANCELLED).first()
+        if current is not None:
+            if not is_awaiting_payment(current):
+                return current  # already has a plan (e.g. given by an admin): keep it
+            current.payments.filter(status=Payment.Status.PENDING).update(
+                status=Payment.Status.FAILED, note="Replaced by another plan choice before payment."
+            )
+            set_status(current, S.CANCELLED, actor=user, reason="Changed plan before payment.", request=request)
+
+        if key == catalog.FREE_SLUG:
+            return create_subscription(actor=user, plan=catalog.free_plan(Plan), user=user, request=request)
+
+        plan = catalog.ensure_plan(Plan, key, account_type)
+        now = timezone.now()
+        sub = Subscription.objects.create(
+            plan=plan, user=user, status=S.PENDING_PAYMENT, billing_period=period,
+            started_at=now, current_period_start=now, current_period_end=None,
+        )
+        log_action(user, "subscription.requested", sub, request=request, **_meta(sub),
+                   amount=str(catalog.amount(key, account_type, period)), currency="USD",
+                   billing_period=period, source="onboarding")
     return sub

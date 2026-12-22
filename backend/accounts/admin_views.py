@@ -277,9 +277,15 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
             if getattr(target, field) != value:
                 changes[field] = {"from": getattr(target, field), "to": value}
                 setattr(target, field, value)
+        # The admin's Academic / Industry choice (signup_type) is also the account type plans follow.
+        if "signup_type" in changes:
+            target.account_type = (
+                User.AccountType.INDUSTRY if target.signup_type == User.SignupType.INDUSTRY else User.AccountType.ACADEMIC
+            )
         if changes:
             with transaction.atomic():
-                target.save(update_fields=[*changes, "updated_at"])
+                extra = ["account_type"] if "signup_type" in changes else []
+                target.save(update_fields=[*changes, *extra, "updated_at"])
                 log_action(request.user, "user.updated", target, request=request, email=target.email, changes=changes)
         return self._respond(target)
 

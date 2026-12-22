@@ -33,6 +33,12 @@ export interface User {
   bio?: string;
   /** What the person chose at sign-up; "lecturer" is a request until a university or admin grants the role. */
   signup_type?: "" | "student" | "researcher" | "lecturer" | "industry";
+  /** Academic or Industry, chosen on /onboarding ("" before that). Separate from the role and the plan. */
+  account_type?: "" | "academic" | "industry";
+  /** False only for people who signed themselves up and have not finished /onboarding yet. */
+  onboarding_completed?: boolean;
+  /** Profile photo path under API_URL (public/avatars/…), or null. */
+  avatar_url?: string | null;
   /** Their own (individual) plan; null until chosen. See lib/billing-api.ts. */
   subscription?: import("./billing-api").MySubscription | null;
   /** University admins: their university and its subscription (also while University Pro is locked). */
