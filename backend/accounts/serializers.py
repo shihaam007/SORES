@@ -157,7 +157,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            "id", "email", "full_name", "role", "signup_type", "locale",
+            "id", "email", "full_name", "phone", "organization", "role", "signup_type", "locale",
             "is_active", "status", "status_reason", "status_changed_at", "status_changed_by",
             "date_joined", "last_login",
         ]
@@ -166,6 +166,23 @@ class AdminUserSerializer(serializers.ModelSerializer):
     def get_status_changed_by(self, obj):
         by = obj.status_changed_by
         return {"id": str(by.id), "full_name": by.full_name, "email": by.email} if by else None
+
+
+class AdminProfileUpdateSerializer(serializers.Serializer):
+    """Super Admin wuxuu wax ka beddeli karaa xogta xiriirka iyo nooca macmiilka (Academic / Industry)."""
+
+    full_name = serializers.CharField(required=False, min_length=2, max_length=150, trim_whitespace=True)
+    email = serializers.EmailField(required=False)
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=30, trim_whitespace=True)
+    organization = serializers.CharField(required=False, allow_blank=True, max_length=200, trim_whitespace=True)
+    signup_type = serializers.ChoiceField(required=False, choices=User.SignupType.choices)
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        target = self.context["target"]
+        if User.objects.filter(email__iexact=value).exclude(pk=target.pk).exists():
+            raise serializers.ValidationError("Another account already uses this email.")
+        return value
 
 
 class ReasonSerializer(serializers.Serializer):

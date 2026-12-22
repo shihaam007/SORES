@@ -26,8 +26,7 @@ export function LandingNav() {
   const section = (id: string) => (home ? `#${id}` : `/#${id}`);
   const links = [
     { href: section("how-it-works"), label: t.landingNav.howItWorks },
-    { href: section("use-cases"), label: t.landingNav.useCases },
-    { href: section("impact"), label: t.landingNav.impact },
+    { href: section("features"), label: t.landingNav.features },
     { href: "/pricing", label: t.landingNav.pricing },
     { href: section("faq"), label: t.landingNav.faq },
     { href: section("contact"), label: t.landingNav.contact },
@@ -46,7 +45,7 @@ export function LandingNav() {
   const [visible, setActive] = useState("");
   const active = home ? visible : pathname;
   useEffect(() => {
-    const ids = ["how-it-works", "use-cases", "principles", "impact", "faq", "contact"];
+    const ids = ["how-it-works", "features", "faq", "contact"];
     const sections = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
     const observer = new IntersectionObserver(
       (entries) => {

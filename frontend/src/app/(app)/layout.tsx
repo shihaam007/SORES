@@ -9,6 +9,7 @@ import {
   BookmarkIcon,
   ChatIcon,
   CheckListIcon,
+  ChevronDownIcon,
   FolderIcon,
   FormIcon,
   LogoutIcon,
@@ -38,7 +39,13 @@ import { RN_TEXT } from "@/lib/rn-text";
 import { RS_TEXT } from "@/lib/rs-text";
 import { FORMS_TEXT } from "@/lib/forms-text";
 
-type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode };
+type NavLink = {
+  href: string;
+  label: string;
+  Icon: (p: { className?: string }) => React.ReactNode;
+  /** Sub-pages, listed under the link while one of them is open. */
+  children?: { href: string; label: string }[];
+};
 
 type NavGroup = { id: string; label: string | null; items: NavLink[] };
 
@@ -84,6 +91,10 @@ function SidebarContent({
   const { user, logout } = useAuth();
   const { t, locale } = useLocale();
   const pathname = usePathname();
+  // Sub-menus (e.g. Subscriptions) start closed; the arrow opens them.
+  const [openMenus, setOpenMenus] = useState<string[]>([]);
+  const toggleMenu = (href: string) =>
+    setOpenMenus((open) => (open.includes(href) ? open.filter((h) => h !== href) : [...open, href]));
   const isAdmin = user?.role === "super_admin";
   const home = isAdmin ? "/admin" : "/dashboard";
   const rsNav = RS_NAV.filter((item) => item.key !== "reviews" || canReview(user?.permissions)).map((item) => ({ ...item, label: RS_TEXT[locale].nav[item.key] }));
@@ -170,8 +181,48 @@ function SidebarContent({
               </p>
             )}
             <div className="space-y-0.5">
-              {group.items.map(({ href, label, Icon }) => {
+              {group.items.map(({ href, label, Icon, children }) => {
                 const active = pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
+                if (children && !collapsed) {
+                  const open = openMenus.includes(href);
+                  const menuId = `submenu-${href.replaceAll("/", "-")}`;
+                  return (
+                    <div key={href}>
+                      <button
+                        type="button"
+                        onClick={() => toggleMenu(href)}
+                        aria-expanded={open}
+                        aria-controls={menuId}
+                        className={`${linkClass(active, collapsed)} w-full text-start`}
+                      >
+                        <Icon className="size-[18px] shrink-0" />
+                        <span className={`${labelClass} flex-1`}>{label}</span>
+                        <ChevronDownIcon className={`size-4 shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+                      </button>
+                      {open && (
+                        <ul id={menuId} className="ms-[21px] mt-1 mb-1.5 space-y-0.5 border-s border-line ps-3">
+                          {children.map((child) => {
+                            const current = pathname === child.href;
+                            return (
+                              <li key={child.href}>
+                                <Link
+                                  href={child.href}
+                                  onClick={() => onNavigate?.()}
+                                  aria-current={current ? "page" : undefined}
+                                  className={`flex h-8 items-center rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
+                                    current ? "bg-white font-medium text-accent shadow-soft" : "text-muted hover:bg-highlight/40 hover:text-primary"
+                                  }`}
+                                >
+                                  {child.label}
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                }
                 return (
                   <Link
                     key={href}

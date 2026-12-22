@@ -281,3 +281,47 @@ class ActivityLogTests(AdminBase):
     def test_regular_user_403(self):
         self.login_as(self.make("s@example.com"))
         self.assertEqual(self.client.get("/api/v1/admin/activities").status_code, 403)
+
+
+class AdminProfileEditTests(AdminBase):
+    def setUp(self):
+        super().setUp()
+        self.target = self.make("client@example.com", "researcher", full_name="Old Name", signup_type="researcher")
+        self.url = f"/api/v1/admin/users/{self.target.id}/profile"
+
+    def test_edit_contact_details_and_type(self):
+        from .models import AuditLog
+
+        res = self.client.patch(
+            self.url,
+            {"full_name": "New Name", "email": "NEW@Example.com", "phone": "+252 61 000", "signup_type": "industry"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.data)
+        self.target.refresh_from_db()
+        self.assertEqual(
+            (self.target.full_name, self.target.email, self.target.phone, self.target.signup_type),
+            ("New Name", "new@example.com", "+252 61 000", "industry"),
+        )
+        log = AuditLog.objects.get(action="user.updated", target_id=str(self.target.id))
+        self.assertEqual(log.meta["changes"]["full_name"], {"from": "Old Name", "to": "New Name"})
+
+    def test_email_must_be_unique(self):
+        self.make("taken@example.com")
+        res = self.client.patch(self.url, {"email": "Taken@example.com"}, format="json")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("email", res.data)
+
+    def test_no_change_writes_no_log(self):
+        from .models import AuditLog
+
+        self.assertEqual(self.client.patch(self.url, {"full_name": "Old Name"}, format="json").status_code, 200)
+        self.assertFalse(AuditLog.objects.filter(action="user.updated").exists())
+
+    def test_deleted_account_cannot_be_edited(self):
+        self.client.delete(f"/api/v1/admin/users/{self.target.id}", {"reason": "spam account"}, format="json")
+        self.assertEqual(self.client.patch(self.url, {"full_name": "X Y"}, format="json").status_code, 400)
+
+    def test_only_super_admin(self):
+        self.login_as(self.make("s@example.com", "student"))
+        self.assertEqual(self.client.patch(self.url, {"full_name": "X Y"}, format="json").status_code, 403)

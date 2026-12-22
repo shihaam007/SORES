@@ -4,15 +4,12 @@ import Link from "next/link";
 import { FormSection } from "@/components/landing/FormSection";
 import { Hero } from "@/components/landing/Hero";
 import { ArrowRightIcon, PlusIcon } from "@/components/icons";
-import { CountUp } from "@/components/landing/CountUp";
+import { Features } from "@/components/landing/Features";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { SiteFooter } from "@/components/landing/SiteFooter";
-import { UseCaseTabs } from "@/components/landing/UseCaseTabs";
 import { buttonClass } from "@/components/ui";
 import { useLocale } from "@/lib/locale";
-
-const NUMERALS = ["01", "02", "03"];
 
 function SectionHeading({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
@@ -41,62 +38,16 @@ export default function Home() {
           <HowItWorks />
         </section>
 
-        {/* Use cases by field */}
-        <section id="use-cases" className="scroll-mt-20 border-y border-line-soft bg-soft">
-          <div className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6">
-            <SectionHeading title={t.useCases.title} subtitle={t.useCases.subtitle} />
-            <div className="reveal mt-10">
-              <UseCaseTabs />
-            </div>
+        {/* Features */}
+        <section id="features" className="scroll-mt-20 border-y border-line-soft bg-white">
+          <div className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6 sm:py-24">
+            <SectionHeading title={t.features.title} subtitle={t.features.subtitle} />
+            <Features />
           </div>
-        </section>
-
-        {/* Three principles */}
-        <section id="principles" className="mx-auto max-w-[1200px] scroll-mt-20 px-4 py-20 sm:px-6 sm:py-24">
-          <SectionHeading title={t.principles.title} subtitle={t.principles.subtitle} />
-          <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
-            {t.principles.items.map((item, i) => (
-              <li key={item.name} className="reveal group border-t-2 border-primary pt-6 transition-colors duration-300 hover:border-accent">
-                <span aria-hidden className="inline-block font-display text-5xl leading-none font-extrabold text-accent-strong transition-transform duration-300 group-hover:-translate-y-1">
-                  {NUMERALS[i]}
-                </span>
-                <h3 className="mt-3 font-display text-2xl leading-tight">{item.name}</h3>
-                <p className="mt-3 leading-relaxed text-muted">{item.body}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        {/* Stats */}
-        <section id="impact" className="scroll-mt-20 bg-ink text-white">
-          <div className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6">
-            <h2 className="reveal font-display text-[28px] leading-[1.1] sm:text-[36px]">{t.impact.title}</h2>
-            <dl className="mt-12 grid gap-10 sm:grid-cols-3">
-              {t.impact.stats.map((s) => (
-                <div key={s.label} className="reveal border-t border-white/15 pt-6">
-                  <dt className="sr-only">{s.label}</dt>
-                  <dd className="font-display text-6xl leading-none font-extrabold text-accent-bright" dir="ltr">
-                    <CountUp value={s.value} />
-                  </dd>
-                  <dd className="mt-3 text-white/75">{s.label}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </section>
-
-        {/* Testimonial (placeholder: replace with a real quote and permission) */}
-        <section className="mx-auto max-w-[1200px] px-4 py-20 sm:px-6 sm:py-28">
-          <figure className="reveal mx-auto max-w-3xl text-center">
-            <blockquote className="font-display text-[26px] leading-snug font-semibold sm:text-[32px] sm:leading-[1.25]">
-              “{t.testimonial.quote}”
-            </blockquote>
-            <figcaption className="mt-6 text-sm text-muted">— {t.testimonial.attribution}</figcaption>
-          </figure>
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="scroll-mt-20 border-t border-line-soft bg-soft">
+        <section id="faq" className="scroll-mt-20 bg-soft">
           <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-20 sm:px-6 sm:py-24 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
             <div className="reveal">
               <h2 className="font-display text-[28px] leading-[1.1] sm:text-[36px]">{t.faq.title}</h2>

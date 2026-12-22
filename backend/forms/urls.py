@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 
+from . import admin_views as admin
 from . import public_views as public
 from . import views
 
@@ -16,6 +17,13 @@ urlpatterns = [
     path("forms/<uuid:pk>/responses/<uuid:rid>", views.ResponseDetailView.as_view(), name="form-response"),
     path("forms/<uuid:pk>/responses/<uuid:rid>/files/<uuid:aid>", views.ResponseFileView.as_view(), name="form-response-file"),
     path("forms/<uuid:pk>/export.csv", views.ExportView.as_view(), name="form-export"),
+    # Super Admin: every form on SORES
+    path("admin/forms", admin.AdminFormListView.as_view(), name="admin-forms"),
+    path("admin/forms/<uuid:pk>", admin.AdminFormDetailView.as_view(), name="admin-form"),
+    path("admin/forms/<uuid:pk>/close", admin.AdminFormCloseView.as_view(), name="admin-form-close"),
+    path("admin/forms/<uuid:pk>/reopen", admin.AdminFormReopenView.as_view(), name="admin-form-reopen"),
+    path("admin/forms/<uuid:pk>/release-held", admin.AdminFormReleaseHeldView.as_view(), name="admin-form-release"),
+    path("admin/forms/<uuid:pk>/export.csv", admin.AdminFormExportView.as_view(), name="admin-form-export"),
     # Public (no account needed)
     path("public/forms/<str:slug>", public.PublicFormView.as_view(), name="public-form"),
     path("public/forms/<str:slug>/responses", public.PublicSubmitView.as_view(), name="public-form-submit"),

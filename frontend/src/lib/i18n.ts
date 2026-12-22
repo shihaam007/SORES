@@ -35,6 +35,7 @@ const en = {
     howItWorks: "How it works",
     faq: "FAQ",
     useCases: "Use cases",
+    features: "Features",
     pricing: "Pricing",
     principles: "Principles",
     impact: "Impact",
@@ -49,6 +50,44 @@ const en = {
     subtitle: "Write a topic or question and start with the AI assistant.",
     submit: "Ask AI",
     signInNote: "You'll sign in first. Your question is kept.",
+    preview: {
+      label: "Example answer",
+      summary:
+        "Studies point to three things: trained community health workers, a nearby clinic with a skilled birth attendant, and fast transport in emergencies.",
+      evidenceTitle: "What the evidence shows",
+      cols: { evidence: "Evidence", setting: "Setting", finding: "Finding" },
+      rows: [
+        { evidence: "Community health workers", setting: "Rural districts", finding: "More births with a skilled attendant" },
+        { evidence: "Maternity waiting homes", setting: "Remote villages", finding: "Fewer delays in reaching care" },
+        { evidence: "Emergency transport", setting: "Pastoral areas", finding: "Faster referral for complications" },
+      ],
+      note: "An example of what the AI assistant can give you.",
+    },
+  },
+  features: {
+    title: "Everything your research needs, in one place",
+    subtitle: "From the first question to the data you collect.",
+    assistant: {
+      title: "Ask in plain words",
+      body: "Chat with an AI assistant that knows research. Ask a question, follow up, and keep every conversation.",
+      reply: "Here is what recent studies say, in three points.",
+    },
+    forms: {
+      title: "Build forms in seconds",
+      body: "Describe your study and get a ready survey. Share the link and collect the answers in one place.",
+      responses: "Responses",
+      week: "This week",
+    },
+    languages: {
+      title: "English, Arabic and Somali",
+      body: "Use SORES in the language you think in. Arabic reads right to left.",
+    },
+    universities: {
+      title: "Made for universities",
+      body: "Bring your whole department onto one plan and manage members from one dashboard.",
+      seats: "Seats in use",
+      members: "Members",
+    },
   },
   formSection: {
     title1: "Create a",
@@ -536,6 +575,7 @@ const ar: Messages = {
     howItWorks: "كيف تعمل",
     faq: "الأسئلة الشائعة",
     useCases: "حالات الاستخدام",
+    features: "المزايا",
     pricing: "الأسعار",
     principles: "المبادئ",
     impact: "الأثر",
@@ -550,6 +590,44 @@ const ar: Messages = {
     subtitle: "اكتب موضوعًا أو سؤالًا وابدأ مع المساعد الذكي.",
     submit: "اسأل المساعد الذكي",
     signInNote: "ستسجّل الدخول أولًا، وسيُحفظ سؤالك.",
+    preview: {
+      label: "مثال على إجابة",
+      summary:
+        "تشير الدراسات إلى ثلاثة عوامل: عاملو صحة مجتمعيون مدرَّبون، وعيادة قريبة فيها قابلة ماهرة، ونقل سريع في حالات الطوارئ.",
+      evidenceTitle: "ما تُظهره الأدلة",
+      cols: { evidence: "الدليل", setting: "السياق", finding: "النتيجة" },
+      rows: [
+        { evidence: "عاملو الصحة المجتمعيون", setting: "المناطق الريفية", finding: "ولادات أكثر بحضور قابلة ماهرة" },
+        { evidence: "دور انتظار الأمهات", setting: "القرى النائية", finding: "تأخر أقل في الوصول إلى الرعاية" },
+        { evidence: "النقل الإسعافي", setting: "مناطق الرعاة", finding: "إحالة أسرع عند حدوث مضاعفات" },
+      ],
+      note: "مثال على ما يمكن أن يقدّمه لك المساعد الذكي.",
+    },
+  },
+  features: {
+    title: "كل ما يحتاجه بحثك في مكان واحد",
+    subtitle: "من السؤال الأول إلى البيانات التي تجمعها.",
+    assistant: {
+      title: "اسأل بكلمات بسيطة",
+      body: "تحدّث مع مساعد ذكي يفهم البحث العلمي. اطرح سؤالك، وتابع بأسئلة أخرى، واحتفظ بكل محادثة.",
+      reply: "إليك ما تقوله الدراسات الحديثة في ثلاث نقاط.",
+    },
+    forms: {
+      title: "أنشئ استبيانًا في ثوانٍ",
+      body: "صِف دراستك واحصل على استبيان جاهز. شارك الرابط واجمع الإجابات في مكان واحد.",
+      responses: "الإجابات",
+      week: "هذا الأسبوع",
+    },
+    languages: {
+      title: "الإنجليزية والعربية والصومالية",
+      body: "استخدم SORES باللغة التي تفكر بها. العربية تُعرض من اليمين إلى اليسار.",
+    },
+    universities: {
+      title: "مصمَّم للجامعات",
+      body: "اجمع قسمك كله في خطة واحدة، وأدِر الأعضاء من لوحة تحكم واحدة.",
+      seats: "المقاعد المستخدمة",
+      members: "الأعضاء",
+    },
   },
   formSection: {
     title1: "أنشئ",
@@ -1031,6 +1109,7 @@ const so: Messages = {
     howItWorks: "Sida ay u shaqeyso",
     faq: "Su'aalaha",
     useCases: "Isticmaalka",
+    features: "Astaamaha",
     pricing: "Qiimayaasha",
     principles: "Mabaadi'da",
     impact: "Saameynta",
@@ -1045,6 +1124,44 @@ const so: Messages = {
     subtitle: "Qor mowduuc ama su'aal, kana bilow kaaliyaha AI.",
     submit: "Weydii AI",
     signInNote: "Marka hore waad geli doontaa. Su'aashaadu way kuu kaydsan tahay.",
+    preview: {
+      label: "Tusaale jawaab",
+      summary:
+        "Daraasaduhu waxay tilmaamayaan saddex arrimood: shaqaale caafimaad bulsho oo tababaran, rug caafimaad oo u dhow oo leh umuliso xirfad leh, iyo gaadiid degdeg ah marka xaalad halis ah timaado.",
+      evidenceTitle: "Waxa caddaymuhu muujinayaan",
+      cols: { evidence: "Caddayn", setting: "Goob", finding: "Natiijo" },
+      rows: [
+        { evidence: "Shaqaalaha caafimaadka bulshada", setting: "Degmooyinka miyiga", finding: "Dhalmo badan oo umuliso xirfad leh joogto" },
+        { evidence: "Guryaha sugitaanka hooyooyinka", setting: "Tuulooyinka fog", finding: "Dib-u-dhac yar oo daryeelka la gaaro" },
+        { evidence: "Gaadiidka degdegga", setting: "Deegaannada xoolo-dhaqatada", finding: "Gudbin dhakhso ah marka dhibaato timaado" },
+      ],
+      note: "Tusaale ka mid ah waxa kaaliyaha AI kuu siin karo.",
+    },
+  },
+  features: {
+    title: "Wax kasta oo cilmi-baaristaadu u baahan tahay, hal meel",
+    subtitle: "Laga bilaabo su'aasha ugu horreysa ilaa xogta aad ururiso.",
+    assistant: {
+      title: "Ku weydii erayo fudud",
+      body: "La sheekayso kaaliye AI ah oo garanaya cilmi-baarista. Weydii su'aal, raaci su'aalo kale, sheeko kastana way kuu kaydsan tahay.",
+      reply: "Waa kan waxa daraasadihii dhowaa sheegayaan, saddex qodob.",
+    },
+    forms: {
+      title: "Foom ku samee ilbiriqsiyo",
+      body: "Sharax daraasaddaada oo hel sahan diyaar ah. La wadaag linkiga, jawaabahana hal meel ku ururi.",
+      responses: "Jawaabaha",
+      week: "Toddobaadkan",
+    },
+    languages: {
+      title: "Ingiriis, Carabi iyo Soomaali",
+      body: "SORES ku isticmaal luqadda aad ku fikirto. Carabigu wuxuu ka akhrimaa midig ilaa bidix.",
+    },
+    universities: {
+      title: "Loogu talagalay jaamacadaha",
+      body: "Ku dar waaxdaada oo dhan hal qorshe, xubnahana ka maamul hal dashboard.",
+      seats: "Kuraasta la isticmaalayo",
+      members: "Xubnaha",
+    },
   },
   formSection: {
     title1: "Samee",

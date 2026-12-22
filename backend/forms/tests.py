@@ -445,3 +445,76 @@ class ResultsTests(FormsBase):
         self.assertEqual(self.client.delete(f"{API}forms/{form['id']}/responses/{rid}").status_code, 204)
         self.assertEqual(self.client.delete(f"{API}forms/{form['id']}").status_code, 204)
         self.assertFalse(Form.objects.filter(pk=form["id"]).exists())
+
+
+class AdminFormsTests(FormsBase):
+    def setUp(self):
+        super().setUp()
+        SystemSetting.objects.create(key="default_form_response_quota", value=2)
+        self.full = self.build([{"id": uid(), "questions": [text_q()]}])
+        for _ in range(3):
+            self.assertEqual(self.submit(self.full, {}).status_code, 201)  # 2 valid + 1 held
+        self.empty = self.new_form(self.other)  # draft, nothing in it
+        self.as_(self.root)
+
+    def rows(self, **params):
+        res = self.get("admin/forms", **params)
+        self.assertEqual(res.status_code, 200, res.data)
+        return {r["id"]: r for r in res.data["results"]}, res.data["summary"]
+
+    def test_list_flags_limits_and_problems(self):
+        rows, summary = self.rows()
+        full = rows[self.full["id"]]
+        self.assertEqual((full["responses"], full["held"], full["quota"]), (2, 1, 2))
+        self.assertEqual(set(full["issues"]), {"limit_reached", "held"})
+        self.assertEqual(rows[self.empty["id"]]["issues"], [])
+        self.assertEqual((summary["forms"], summary["limit_reached"], summary["held"], summary["with_issues"]), (2, 1, 1, 1))
+        self.assertEqual(set(self.rows(health="limit_reached")[0]), {self.full["id"]})
+        self.assertEqual(set(self.rows(health="ok")[0]), {self.empty["id"]})
+        self.assertEqual(set(self.rows(search=self.other.email)[0]), {self.empty["id"]})
+        self.assertEqual(self.get("admin/forms", health="bogus").status_code, 400)
+
+    def test_close_reopen_release_export_delete(self):
+        fid = self.full["id"]
+        self.assertEqual(self.post(f"admin/forms/{fid}/close", {}).status_code, 400)  # reason required
+        res = self.post(f"admin/forms/{fid}/close", {"reason": "Spam form"})
+        self.assertEqual((res.status_code, res.data["status"]), (200, "closed"))
+        self.assertEqual(self.post(f"admin/forms/{fid}/reopen").data["status"], "published")
+
+        SystemSetting.objects.filter(key="default_form_response_quota").update(value=5)
+        res = self.post(f"admin/forms/{fid}/release-held")
+        self.assertEqual((res.data["released"], res.data["form"]["held"]), (1, 0))
+
+        res = self.client.get(f"{API}admin/forms/{fid}/export.csv")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.content.decode().count("\n"), 4)  # header + 3 responses
+
+        detail = self.get(f"admin/forms/{fid}").data
+        self.assertEqual((detail["questions"], len(detail["responses_by_day"])), (1, 14))
+
+        self.assertEqual(self.delete(f"admin/forms/{fid}", {"reason": "Breaks the rules"}).status_code, 204)
+        self.assertFalse(Form.objects.filter(pk=fid).exists())
+        from notifications.models import Notification
+
+        self.assertTrue(Notification.objects.filter(recipient=self.owner, title__contains="removed").exists())
+
+    def test_only_super_admin(self):
+        self.as_(self.owner)
+        self.assertEqual(self.get("admin/forms").status_code, 403)
+        self.assertEqual(self.post(f"admin/forms/{self.full['id']}/close", {"reason": "x y z"}).status_code, 403)
+
+
+class AdminPreviewTests(FormsBase):
+    def test_super_admin_can_preview_any_form_but_not_submit(self):
+        from accounts.models import AuditLog
+
+        draft = self.new_form()  # draft: hidden from everyone else
+        url = f"public/forms/{draft['share_slug']}"
+        self.as_(self.other)
+        self.assertEqual(self.get(url, preview="1").status_code, 404)
+        self.as_(self.root)
+        res = self.get(url, preview="1")
+        self.assertEqual((res.status_code, res.data["state"], res.data["preview"]), (200, "open", True))
+        self.assertTrue(AuditLog.objects.filter(action="form.viewed_by_admin", target_id=draft["id"]).exists())
+        self.assertEqual(self.post(f"{url}/responses", {"answers": {}}).status_code, 404)
+        self.assertEqual(self.get("admin/forms").data["results"][0]["share_slug"], draft["share_slug"])

@@ -21,6 +21,7 @@ from .models import AuditLog, User, UserSession
 from .pagination import AdminPagination
 from .permissions import IsSuperAdmin
 from .serializers import (
+    AdminProfileUpdateSerializer,
     AdminUserSerializer,
     AuditLogSerializer,
     OptionalReasonSerializer,
@@ -170,6 +171,7 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
     POST   admin/users/{id}/deactivate      {reason?}   -> deactivated
     POST   admin/users/{id}/suspend         {reason}    -> suspended (sabab waa lagama maarmaan)
     PATCH  admin/users/{id}/role            {role, reason?}
+    PATCH  admin/users/{id}/profile         {full_name?, email?, phone?, organization?, signup_type?}
     DELETE admin/users/{id}                 {reason}    -> deleted (soft delete; dib loo soo celin karo activate)
     """
 
@@ -260,6 +262,25 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
                 request.user, "user.role_changed", target, request=request,
                 email=target.email, reason=reason, **{"from": previous, "to": new_role},
             )
+        return self._respond(target)
+
+    @extend_schema(request=AdminProfileUpdateSerializer, responses=AdminUserSerializer)
+    @action(detail=True, methods=["patch"])
+    def profile(self, request, pk=None):
+        target = self.get_object()
+        if target.status == User.Status.DELETED:
+            raise ValidationError({"detail": "Restore this account before editing it."})
+        data = AdminProfileUpdateSerializer(data=request.data, context={"target": target})
+        data.is_valid(raise_exception=True)
+        changes = {}
+        for field, value in data.validated_data.items():
+            if getattr(target, field) != value:
+                changes[field] = {"from": getattr(target, field), "to": value}
+                setattr(target, field, value)
+        if changes:
+            with transaction.atomic():
+                target.save(update_fields=[*changes, "updated_at"])
+                log_action(request.user, "user.updated", target, request=request, email=target.email, changes=changes)
         return self._respond(target)
 
     @extend_schema(request=OptionalReasonSerializer, responses=OpenApiTypes.OBJECT)

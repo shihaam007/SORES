@@ -5,6 +5,8 @@ import { qs, type Params } from "./admin-org-api";
 import { api, type Role } from "./api";
 
 export type ClientKind = "individual" | "university";
+/** Academic (students, researchers, lecturers, universities) or Industry (companies, organizations). */
+export type ClientSegment = "academic" | "industry";
 type Money = Record<string, string>;
 
 export interface ClientSubscription {
@@ -12,6 +14,8 @@ export interface ClientSubscription {
   status: SubStatus;
   plan: { id: string; name: string; slug: string; is_free: boolean };
   billing_period: Interval;
+  started_at: string | null;
+  current_period_start: string | null;
   current_period_end: string | null;
   trial_ends_at: string | null;
 }
@@ -23,6 +27,9 @@ export interface ClientRow {
   email: string;
   phone: string;
   location: string;
+  segment: ClientSegment;
+  /** How an individual signed up (student, researcher, lecturer, industry); empty for universities. */
+  signup_type: string;
   /** User status for individuals, university status for universities. */
   account_status: string;
   role: Role | null;
@@ -125,7 +132,30 @@ export interface UniversityDetail extends DetailBase {
 
 export type ClientDetail = IndividualDetail | UniversityDetail;
 
+export interface IndividualEdit {
+  full_name: string;
+  email: string;
+  phone: string;
+  organization: string;
+  signup_type: string;
+}
+
+export interface UniversityEdit {
+  name: string;
+  contact_name: string;
+  contact_email: string;
+  contact_phone: string;
+  city: string;
+  country: string;
+}
+
+const patch = (path: string, body: unknown) => api<unknown>(path, { method: "PATCH", body: JSON.stringify(body) });
+
 export const clientsApi = {
   list: (p: Params) => api<ClientsPage>(`/admin/clients?${qs(p)}`),
   detail: (kind: ClientKind, id: string) => api<ClientDetail>(`/admin/clients/${kind}/${id}`),
+  /** PATCH admin/users/{id}/profile */
+  editIndividual: (id: string, body: Partial<IndividualEdit>) => patch(`/admin/users/${id}/profile`, body),
+  /** PATCH admin/institutions/{id} */
+  editUniversity: (id: string, body: Partial<UniversityEdit>) => patch(`/admin/institutions/${id}`, body),
 };

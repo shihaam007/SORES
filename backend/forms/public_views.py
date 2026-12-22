@@ -30,6 +30,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from accounts.audit import log_action
 from accounts.security import SoresJWTAuthentication, ensure_not_in_maintenance
 from notifications.services import notify
 
@@ -167,9 +168,13 @@ class PublicFormView(PublicBase):
         form = self.get_form(slug)
         settings = full_settings(form.settings_json)
         # The builder's "Preview" (?preview=1) shows the form to its owner and collaborators
-        # whatever its state; nothing can be submitted from a preview.
-        if request.query_params.get("preview") == "1" and form_role(request.user, form):
+        # whatever its state; nothing can be submitted from a preview. The Super Admin may
+        # preview any form (Admin → Forms → View form); that view is recorded in the activity log.
+        admin_view = getattr(request.user, "role", None) == "super_admin" and not form_role(request.user, form)
+        if request.query_params.get("preview") == "1" and (form_role(request.user, form) or admin_view):
             state = "preview"
+            if admin_view:
+                log_action(request.user, "form.viewed_by_admin", form, request=request, title=form.title)
         else:
             state = self.gate(request, form, settings)
         base = {"title": form.title, "theme": theme_out(form, settings)}

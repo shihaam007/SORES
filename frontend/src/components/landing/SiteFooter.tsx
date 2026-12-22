@@ -54,8 +54,7 @@ export function SiteFooter() {
           title={f.product}
           links={[
             { href: "/#how-it-works", label: t.landingNav.howItWorks },
-            { href: "/#use-cases", label: t.landingNav.useCases },
-            { href: "/#impact", label: t.landingNav.impact },
+            { href: "/#features", label: t.landingNav.features },
             { href: "/pricing", label: t.landingNav.pricing },
             { href: "/#faq", label: t.landingNav.faq },
           ]}

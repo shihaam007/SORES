@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Dialog, Field, Notice, PAY_TONE, Pager, SUB_TONE, Select, TextArea, errorText } from "@/components/admin/AdminKit";
 import { Button, Card, ErrorNote } from "@/components/ui";
@@ -41,7 +42,9 @@ export default function AdminSubscriptionsPage() {
   const { locale } = useLocale();
   const o = ORG_TEXT[locale];
   const b = o.billing;
-  const [view, setView] = useState<View>("subscriptions");
+  // Each view has its own address (listed under Subscriptions in the sidebar).
+  const pathname = usePathname();
+  const view: View = pathname.endsWith("/plans") ? "plans" : pathname.endsWith("/payments") ? "payments" : "subscriptions";
   const [summary, setSummary] = useState<BillingSummary | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -68,7 +71,7 @@ export default function AdminSubscriptionsPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="mb-8 font-display text-[32px] leading-tight">{b.title}</h1>
+      <h1 className="mb-8 font-display text-[32px] leading-tight">{view === "subscriptions" ? b.title : b.views[view]}</h1>
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {cards.map((c) => (
@@ -79,24 +82,7 @@ export default function AdminSubscriptionsPage() {
         ))}
       </section>
 
-      <div role="tablist" className="mt-8 flex gap-2">
-        {(Object.keys(b.views) as View[]).map((v) => (
-          <button
-            key={v}
-            type="button"
-            role="tab"
-            aria-selected={view === v}
-            onClick={() => setView(v)}
-            className={`rounded-full border px-4 py-1.5 text-sm transition-colors ${
-              view === v ? "border-primary bg-primary text-white" : "border-line bg-white hover:bg-soft"
-            }`}
-          >
-            {b.views[v]}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-4" aria-live="polite">
+      <div className="mt-8" aria-live="polite">
         <Notice message={notice} />
       </div>
 

@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Field, INST_TONE, PAY_TONE, Pager, SUB_TONE, Select, errorText, type Tone } from "@/components/admin/AdminKit";
+import { Badge, Dialog, Field, INST_TONE, Notice, PAY_TONE, Pager, SUB_TONE, Select, TextArea, errorText, type Tone } from "@/components/admin/AdminKit";
+import { RowMenu } from "@/components/admin/RowMenu";
 import { CloseIcon } from "@/components/icons";
 import { ErrorNote, buttonClass } from "@/components/ui";
-import { billingApi, formatMoney, SUB_STATUSES, type Plan } from "@/lib/admin-org-api";
+import { billingApi, formatMoney, institutionsApi, SUB_STATUSES, type Plan } from "@/lib/admin-org-api";
 import { ORG_TEXT } from "@/lib/admin-org-text";
 import { ADMIN_TEXT } from "@/lib/admin-text";
+import { userActions } from "@/lib/admin-api";
 import { CLIENTS_TEXT } from "@/lib/clients-text";
-import { clientsApi, type ClientDetail, type ClientKind, type ClientRow, type ClientsPage } from "@/lib/clients-api";
+import { clientsApi, type ClientDetail, type ClientRow, type ClientSegment, type ClientsPage } from "@/lib/clients-api";
 import { useLocale } from "@/lib/locale";
 
 const PAGE_SIZE = 20;
@@ -25,7 +27,7 @@ export default function ClientsPage() {
   const { locale } = useLocale();
   const ct = CLIENTS_TEXT[locale];
   const o = ORG_TEXT[locale];
-  const [kind, setKind] = useState<ClientKind | "">("");
+  const [segment, setSegment] = useState<ClientSegment | "">("");
   const [status, setStatus] = useState("");
   const [plan, setPlan] = useState("");
   const [search, setSearch] = useState("");
@@ -35,18 +37,20 @@ export default function ClientsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<ClientRow | null>(null);
+  const [task, setTask] = useState<{ action: Exclude<RowAction, "view">; row: ClientRow } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
     clientsApi
-      .list({ kind, status, plan, search: search.trim(), page, page_size: PAGE_SIZE })
+      .list({ segment, status, plan, search: search.trim(), page, page_size: PAGE_SIZE })
       .then((d) => {
         setData(d);
         setError(null);
       })
       .catch((e) => setError(errorText(e, o.common.loadError)))
       .finally(() => setLoading(false));
-  }, [kind, status, plan, search, page, o.common.loadError]);
+  }, [segment, status, plan, search, page, o.common.loadError]);
 
   useEffect(() => {
     const id = setTimeout(load, search ? 250 : 0);
@@ -95,24 +99,12 @@ export default function ClientsPage() {
         ))}
       </div>
 
-      <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
-        <div role="tablist" className="flex flex-wrap gap-2">
-          {(["", "individual", "university"] as const).map((k) => (
-            <button
-              key={k || "all"}
-              type="button"
-              role="tab"
-              aria-selected={kind === k}
-              onClick={() => reset(setKind)(k)}
-              className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${
-                kind === k ? "border-primary bg-primary text-white" : "border-line bg-white hover:bg-soft"
-              }`}
-            >
-              {ct.kinds[k || "all"]}
-            </button>
-          ))}
-        </div>
-        <div className="grid w-full gap-3 sm:grid-cols-3 lg:w-auto lg:grid-cols-[180px_180px_240px]">
+      <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-[170px_200px_200px_1fr]">
+          <Select label={ct.typeFilter} value={segment} onChange={(e) => reset(setSegment)(e.target.value as ClientSegment | "")}>
+            <option value="">{ct.anyType}</option>
+            <option value="academic">{ct.segment.academic}</option>
+            <option value="industry">{ct.segment.industry}</option>
+          </Select>
           <Select label={ct.filters.status} value={status} onChange={(e) => reset(setStatus)(e.target.value)}>
             <option value="">{ct.filters.anyStatus}</option>
             <option value="none">{ct.filters.noPlan}</option>
@@ -131,18 +123,18 @@ export default function ClientsPage() {
             ))}
           </Select>
           <Field label={o.common.search} value={search} placeholder={ct.filters.searchPlaceholder} onChange={(e) => reset(setSearch)(e.target.value)} />
-        </div>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 space-y-2" aria-live="polite">
         <ErrorNote message={error} />
+        <Notice message={notice} />
       </div>
 
       <div className="mt-4 overflow-x-auto rounded-xl border border-line bg-white">
-        <table className="w-full min-w-[920px] text-sm">
+        <table className="w-full min-w-[960px] text-sm">
           <thead className="border-b border-line bg-surface text-start text-xs uppercase tracking-wide text-muted">
             <tr>
-              {[ct.cols.client, ct.cols.contact, ct.cols.plan, ct.cols.paid, ct.cols.usage, ct.cols.joined, ""].map((h, i) => (
+              {[ct.cols.client, ct.cols.contact, ct.cols.plan, ct.started, ct.ends, ct.cols.paid, ""].map((h, i) => (
                 <th key={i} className="px-4 py-3 text-start font-semibold">
                   {h}
                 </th>
@@ -151,7 +143,16 @@ export default function ClientsPage() {
           </thead>
           <tbody className={loading ? "opacity-60" : ""}>
             {data?.results.map((row) => (
-              <ClientTableRow key={`${row.kind}-${row.id}`} row={row} fmt={fmt} onOpen={() => setOpen(row)} />
+              <ClientTableRow
+                key={`${row.kind}-${row.id}`}
+                row={row}
+                fmt={fmt}
+                onAction={(action) => {
+                  setNotice(null);
+                  if (action === "view") setOpen(row);
+                  else setTask({ action, row });
+                }}
+              />
             ))}
             {data && data.results.length === 0 && (
               <tr>
@@ -173,24 +174,58 @@ export default function ClientsPage() {
       <Pager page={page} count={data?.count ?? 0} pageSize={PAGE_SIZE} onPage={setPage} labels={o.common} />
 
       {open && <ClientDrawer row={open} onClose={() => setOpen(null)} />}
+      {task && (
+        <ClientActionDialog
+          action={task.action}
+          row={task.row}
+          onClose={() => setTask(null)}
+          onDone={(message) => {
+            setTask(null);
+            setNotice(message);
+            load();
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function ClientTableRow({ row, fmt, onOpen }: { row: ClientRow; fmt: Intl.DateTimeFormat; onOpen: () => void }) {
+type RowAction = "view" | "edit" | "suspendPlan" | "activatePlan" | "suspendAccount" | "activateAccount" | "delete";
+
+/** Which actions make sense for this client right now. */
+function rowActions(row: ClientRow): RowAction[] {
+  const uni = row.kind === "university";
+  const sub = row.subscription;
+  const out: RowAction[] = ["view", "edit"];
+  if (sub && sub.status === "suspended") out.push("activatePlan");
+  else if (sub && sub.status !== "cancelled" && sub.status !== "expired") out.push("suspendPlan");
+  if (uni) {
+    if (row.account_status === "suspended") out.push("activateAccount");
+    else if (row.account_status === "approved" || row.account_status === "pending") out.push("suspendAccount");
+  } else {
+    out.push(row.account_status === "active" ? "suspendAccount" : "activateAccount");
+    out.push("delete");
+  }
+  return out;
+}
+
+function ClientTableRow({ row, fmt, onAction }: { row: ClientRow; fmt: Intl.DateTimeFormat; onAction: (a: RowAction) => void }) {
   const { locale, t } = useLocale();
   const ct = CLIENTS_TEXT[locale];
   const o = ORG_TEXT[locale];
   const sub = row.subscription;
   const uni = row.kind === "university";
+  const date = (iso: string | null | undefined) => (iso ? fmt.format(new Date(iso)) : "—");
+  const ends = sub ? (sub.status === "trial" && sub.trial_ends_at ? sub.trial_ends_at : sub.current_period_end) : null;
   return (
     <tr className="border-b border-line last:border-0 hover:bg-soft/60">
       <td className="px-4 py-3">
-        <button type="button" onClick={onOpen} className="text-start font-medium text-primary hover:text-primary-hover hover:underline">
+        <button type="button" onClick={() => onAction("view")} className="text-start font-medium text-primary hover:text-primary-hover hover:underline">
           {row.name}
         </button>
-        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-          <Badge tone={uni ? "blue" : "gray"}>{uni ? ct.kind.university : row.role ? t.roles[row.role] : ct.kind.individual}</Badge>
+        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          <Badge tone={row.segment === "industry" ? "amber" : "blue"}>{ct.segment[row.segment]}</Badge>
+          <Badge tone="gray">{uni ? ct.kind.university : row.role ? t.roles[row.role] : ct.kind.individual}</Badge>
           {uni ? (
             <Badge tone={INST_TONE[row.account_status] ?? "gray"}>{o.inst.status[row.account_status as keyof typeof o.inst.status] ?? row.account_status}</Badge>
           ) : (
@@ -201,11 +236,16 @@ function ClientTableRow({ row, fmt, onOpen }: { row: ClientRow; fmt: Intl.DateTi
             )
           )}
         </p>
+        <p className="mt-1 text-xs text-muted">
+          {ct.cols.joined}: {date(row.joined_at)}
+        </p>
       </td>
       <td className="px-4 py-3">
-        <p dir="ltr" className="text-start">{row.email || "—"}</p>
-        <p className="text-xs text-muted" dir="ltr">
-          {row.phone}
+        <p dir="ltr" className="text-start">
+          {row.email || "—"}
+        </p>
+        <p className="text-xs text-muted text-start" dir="ltr">
+          {row.phone || "—"}
         </p>
         {row.location && <p className="text-xs text-muted">{row.location}</p>}
       </td>
@@ -220,29 +260,182 @@ function ClientTableRow({ row, fmt, onOpen }: { row: ClientRow; fmt: Intl.DateTi
               <Badge tone={SUB_TONE[sub.status] ?? "gray"}>{o.billing.subStatus[sub.status]}</Badge>
               {row.pending_payment && <Badge tone="amber">{ct.awaitingPayment}</Badge>}
             </div>
-            {sub.status === "trial" && sub.trial_ends_at ? (
-              <p className="mt-1 text-xs text-muted">{ct.trialUntil(fmt.format(new Date(sub.trial_ends_at)))}</p>
-            ) : sub.current_period_end ? (
-              <p className="mt-1 text-xs text-muted">{ct.until(fmt.format(new Date(sub.current_period_end)))}</p>
-            ) : null}
           </>
         ) : (
           <span className="text-muted">{ct.noPlan}</span>
         )}
       </td>
-      <td className="whitespace-nowrap px-4 py-3 tabular-nums">{money(row.paid, locale)}</td>
-      <td className="px-4 py-3 text-xs text-muted">
-        <p>{ct.usage.research(row.research)}</p>
-        {row.repositories !== null && <p>{ct.usage.repos(row.repositories)}</p>}
-        {row.members !== null && <p>{ct.usage.members(row.members)}</p>}
+      <td className="whitespace-nowrap px-4 py-3">{date(sub?.started_at)}</td>
+      <td className="whitespace-nowrap px-4 py-3">
+        {date(ends)}
+        {sub?.status === "trial" && sub.trial_ends_at && <p className="text-xs text-muted">{o.billing.subStatus.trial}</p>}
       </td>
-      <td className="whitespace-nowrap px-4 py-3 text-muted">{fmt.format(new Date(row.joined_at))}</td>
+      <td className="whitespace-nowrap px-4 py-3 tabular-nums">{money(row.paid, locale)}</td>
       <td className="px-4 py-3 text-end">
-        <button type="button" onClick={onOpen} className={buttonClass("outline", "sm")}>
-          {ct.view}
-        </button>
+        <RowMenu
+          label={ct.actions.menu}
+          items={rowActions(row).map((key) => ({
+            key,
+            label: ct.actions[key],
+            danger: key === "delete" || key.startsWith("suspend"),
+            separated: key === "delete",
+          }))}
+          onPick={onAction}
+        />
       </td>
     </tr>
+  );
+}
+
+/** Edit, suspend, reactivate or delete one client, then report back. */
+function ClientActionDialog({
+  action,
+  row,
+  onClose,
+  onDone,
+}: {
+  action: Exclude<RowAction, "view">;
+  row: ClientRow;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const { locale } = useLocale();
+  const ct = CLIENTS_TEXT[locale];
+  const dt = ct.dialogs;
+  const o = ORG_TEXT[locale];
+  const uni = row.kind === "university";
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(action !== "edit");
+  const [form, setForm] = useState<Record<string, string>>({});
+
+  // Edit starts from the full record, not the table row.
+  useEffect(() => {
+    if (action !== "edit") return;
+    clientsApi
+      .detail(row.kind, row.id)
+      .then((d) => {
+        setForm(
+          d.kind === "individual"
+            ? {
+                full_name: d.profile.full_name,
+                email: d.profile.email,
+                phone: d.profile.phone,
+                organization: d.profile.organization,
+                signup_type: d.profile.signup_type,
+              }
+            : {
+                name: row.name,
+                contact_name: d.profile.contact_name,
+                contact_email: d.profile.contact_email,
+                contact_phone: d.profile.contact_phone,
+                city: d.profile.city,
+                country: d.profile.country,
+              },
+        );
+        setLoaded(true);
+      })
+      .catch((e) => setError(errorText(e, o.common.loadError)));
+  }, [action, row.kind, row.id, row.name, o.common.loadError]);
+
+  const needsReason = action === "suspendPlan" || action === "suspendAccount" || action === "delete";
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  async function submit() {
+    setPending(true);
+    setError(null);
+    const r = reason.trim();
+    try {
+      let message: string = dt.done.saved;
+      if (action === "edit") {
+        if (uni) await clientsApi.editUniversity(row.id, form);
+        else await clientsApi.editIndividual(row.id, form);
+      } else if (action === "suspendPlan" || action === "activatePlan") {
+        const id = row.subscription!.id;
+        await billingApi.subscriptionAction(id, action === "suspendPlan" ? "suspend" : "activate", r);
+        message = action === "suspendPlan" ? dt.done.suspended : dt.done.activated;
+      } else if (action === "suspendAccount") {
+        await (uni ? institutionsApi.suspend(row.id, r) : userActions.suspend(row.id, r));
+        message = dt.done.suspended;
+      } else if (action === "activateAccount") {
+        await (uni ? institutionsApi.activate(row.id) : userActions.activate(row.id));
+        message = dt.done.activated;
+      } else {
+        await userActions.remove(row.id, r);
+        message = dt.done.deleted;
+      }
+      onDone(message);
+    } catch (e) {
+      setError(errorText(e, o.common.loadError));
+      setPending(false);
+    }
+  }
+
+  const copy: Record<Exclude<RowAction, "view" | "edit">, { title: string; body: string; confirm: string }> = {
+    suspendPlan: { title: dt.suspendPlanTitle, body: dt.suspendPlanBody, confirm: dt.confirm.suspend },
+    activatePlan: { title: dt.activatePlanTitle, body: dt.activatePlanBody, confirm: dt.confirm.activate },
+    suspendAccount: { title: dt.suspendAccountTitle, body: uni ? dt.suspendUniversityBody : dt.suspendAccountBody, confirm: dt.confirm.suspend },
+    activateAccount: { title: dt.activateAccountTitle, body: dt.activateAccountBody, confirm: dt.confirm.activate },
+    delete: { title: dt.deleteTitle, body: dt.deleteBody, confirm: dt.confirm.delete },
+  };
+  const c = action === "edit" ? { title: dt.editTitle(row.name), body: "", confirm: dt.save } : copy[action];
+  const f = dt.fields;
+
+  return (
+    <Dialog
+      title={c.title}
+      subtitle={action === "edit" ? undefined : `${row.name}${row.email ? ` · ${row.email}` : ""}`}
+      body={c.body || undefined}
+      error={error}
+      pending={pending}
+      danger={action === "delete" || action === "suspendPlan" || action === "suspendAccount"}
+      wide={action === "edit"}
+      confirmLabel={c.confirm}
+      cancelLabel={dt.cancel}
+      pendingLabel={dt.working}
+      confirmDisabled={!loaded || (needsReason && reason.trim().length < 3)}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      {action === "edit" && loaded && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {uni ? (
+            <>
+              <Field label={f.uniName} value={form.name ?? ""} onChange={set("name")} required />
+              <Field label={f.contactName} value={form.contact_name ?? ""} onChange={set("contact_name")} />
+              <Field label={f.email} type="email" dir="ltr" value={form.contact_email ?? ""} onChange={set("contact_email")} />
+              <Field label={f.phone} type="tel" dir="ltr" value={form.contact_phone ?? ""} onChange={set("contact_phone")} />
+              <Field label={f.city} value={form.city ?? ""} onChange={set("city")} />
+              <Field label={f.country} value={form.country ?? ""} onChange={set("country")} />
+            </>
+          ) : (
+            <>
+              <Field label={f.name} value={form.full_name ?? ""} onChange={set("full_name")} required minLength={2} />
+              <Field label={f.email} type="email" dir="ltr" value={form.email ?? ""} onChange={set("email")} required />
+              <Field label={f.phone} type="tel" dir="ltr" value={form.phone ?? ""} onChange={set("phone")} />
+              <Field label={f.organization} value={form.organization ?? ""} onChange={set("organization")} />
+              <div className="sm:col-span-2">
+                <Select label={f.type} value={form.signup_type ?? ""} onChange={set("signup_type")}>
+                  {!form.signup_type && <option value="">—</option>}
+                  {(["student", "researcher", "lecturer", "industry"] as const).map((k) => (
+                    <option key={k} value={k}>
+                      {dt.signupTypes[k]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {needsReason && (
+        <div>
+          <TextArea label={dt.reason} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} />
+          <p className="mt-1 text-xs text-muted">{dt.reasonHint}</p>
+        </div>
+      )}
+    </Dialog>
   );
 }
 

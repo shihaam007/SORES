@@ -407,7 +407,7 @@ class MySubscriptionView(APIView):
 
 # ---------------------------------------------------------------- clients
 class AdminClientsView(APIView):
-    """GET admin/clients?kind=individual|university&status=&plan=&search=&page= — macaamiisha oo dhan + soo koobid."""
+    """GET admin/clients?kind=individual|university&segment=academic|industry&status=&plan=&search=&page= — macaamiisha oo dhan + soo koobid."""
 
     permission_classes = [IsSuperAdmin]
 
@@ -428,7 +428,12 @@ class AdminClientsView(APIView):
         except ValueError:
             raise ValidationError({"page": "Must be a number."})
         university.sync_expired()
-        users, unis = clients.filtered(kind=kind, status=status_, plan=q.get("plan", ""), search=q.get("search", "").strip())
+        segment = q.get("segment", "")
+        if segment and segment not in clients.SEGMENTS:
+            raise ValidationError({"segment": "Use academic or industry."})
+        users, unis = clients.filtered(
+            kind=kind, status=status_, plan=q.get("plan", ""), search=q.get("search", "").strip(), segment=segment
+        )
         count, rows = clients.page_rows(users, unis, page, size)
         return Response({"count": count, "results": rows, "summary": clients.summary()})
 

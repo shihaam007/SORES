@@ -211,3 +211,23 @@ class PaymentTests(BillingBase):
         self.assertEqual(summary["payments"]["failed"]["count"], 1)
         self.assertEqual(summary["subscriptions"]["active"], 1)
         self.assertEqual(summary["plans"][0]["subscribers"], 1)
+
+
+class ClientSegmentTests(BillingBase):
+    def test_rows_show_segment_and_plan_dates(self):
+        industry = self.make("co@example.com", "researcher", signup_type="industry")
+        self.make("st@example.com", "student", signup_type="student")
+        self.inst("Uni A")
+        self.sub_for_user(industry, mkplan("biz", segment="industry"))
+
+        rows = {r["name"]: r for r in self.client.get("/api/v1/admin/clients").data["results"]}
+        self.assertEqual(rows["co@example.com"]["segment"], "industry")
+        self.assertEqual(rows["st@example.com"]["segment"], "academic")
+        self.assertEqual(rows["Uni A"]["segment"], "academic")
+        sub = rows["co@example.com"]["subscription"]
+        self.assertTrue(sub["started_at"] and sub["current_period_start"])
+
+        names = lambda q: {r["name"] for r in self.client.get(f"/api/v1/admin/clients?segment={q}").data["results"]}
+        self.assertEqual(names("industry"), {"co@example.com"})
+        self.assertEqual(names("academic"), {"st@example.com", "Uni A"})
+        self.assertEqual(self.client.get("/api/v1/admin/clients?segment=bogus").status_code, 400)

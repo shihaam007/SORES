@@ -13,11 +13,22 @@ import { RN_TEXT } from "./rn-text";
 export function adminNav(locale: Locale) {
   const a = ADMIN_TEXT[locale].tabs;
   const s = ADMIN_SECTIONS_TEXT[locale];
+  const v = ORG_TEXT[locale].billing.views;
   return [
     { href: "/admin", label: a.overview, Icon: HomeIcon },
     { href: "/admin/users", label: a.users, Icon: UsersIcon },
     { href: "/admin/clients", label: CLIENTS_TEXT[locale].nav, Icon: UserIcon },
-    { href: "/admin/subscriptions", label: ORG_TEXT[locale].tabs.billing, Icon: CardIcon },
+    {
+      href: "/admin/subscriptions",
+      label: ORG_TEXT[locale].tabs.billing,
+      Icon: CardIcon,
+      // Sub-menu, shown under Subscriptions while one of its pages is open.
+      children: [
+        { href: "/admin/subscriptions", label: v.subscriptions },
+        { href: "/admin/subscriptions/plans", label: v.plans },
+        { href: "/admin/subscriptions/payments", label: v.payments },
+      ],
+    },
     { href: "/admin/reports", label: RN_TEXT[locale].tabs.reports, Icon: ChartIcon },
     { href: "/admin/forms", label: s.forms.nav, Icon: FileIcon },
     { href: "/admin/repositories", label: s.repos.nav, Icon: RepoIcon },

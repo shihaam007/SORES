@@ -2,7 +2,7 @@
 Macaamiisha (Super Admin → Clients): qof kasta oo si toos ah u isticmaala SORES (arday, cilmi-baare,
 macallin aan jaamacad ku xirnayn) iyo jaamacad kasta — xogtooda oo dhan hal meel.
 
-Liiska: GET admin/clients?kind=&status=&plan=&search=&page=
+Liiska: GET admin/clients?kind=&segment=&status=&plan=&search=&page=
 Faahfaahin: GET admin/clients/{individual|university}/{id}
 """
 
@@ -22,6 +22,7 @@ from .models import Payment, Subscription
 S = Subscription.Status
 CLIENT_ROLES = [User.Role.STUDENT, User.Role.RESEARCHER, User.Role.LECTURER]
 KINDS = ("individual", "university")
+SEGMENTS = ("academic", "industry")
 OPEN_TICKETS = [SupportTicket.Status.OPEN, SupportTicket.Status.IN_PROGRESS, SupportTicket.Status.WAITING_USER]
 
 
@@ -58,9 +59,19 @@ def _plan_q(slug, field):
     return Exists(Subscription.objects.filter(**{field: OuterRef("pk"), "plan__slug": slug}).exclude(status=S.CANCELLED))
 
 
-def filtered(kind="", status="", plan="", search=""):
+def segment_of_user(user):
+    """Academic ama Industry: qofka is-diiwaangeliyay "industry" waa Industry, inta kale waa Academic."""
+    return "industry" if user.signup_type == User.SignupType.INDUSTRY else "academic"
+
+
+def filtered(kind="", status="", plan="", search="", segment=""):
     users = individuals_qs() if kind in ("", "individual") else User.objects.none()
-    unis = Institution.objects.all() if kind in ("", "university") else Institution.objects.none()
+    # Jaamacaduhu had iyo jeer waa Academic.
+    unis = Institution.objects.all() if kind in ("", "university") and segment != "industry" else Institution.objects.none()
+    if segment == "industry":
+        users = users.filter(signup_type=User.SignupType.INDUSTRY)
+    elif segment == "academic":
+        users = users.exclude(signup_type=User.SignupType.INDUSTRY)
     if search:
         users = users.filter(
             Q(full_name__icontains=search) | Q(email__icontains=search) | Q(phone__icontains=search) | Q(organization__icontains=search)
@@ -142,6 +153,8 @@ def _sub_brief(sub):
         "status": sub.status,
         "plan": {"id": str(sub.plan_id), "name": sub.plan.name, "slug": sub.plan.slug, "is_free": sub.plan.is_free},
         "billing_period": sub.billing_period or sub.plan.interval,
+        "started_at": _iso(sub.started_at),
+        "current_period_start": _iso(sub.current_period_start),
         "current_period_end": _iso(sub.current_period_end),
         "trial_ends_at": _iso(sub.trial_ends_at),
     }
@@ -179,6 +192,7 @@ def page_rows(users, unis, page, page_size):
             u = people[pk]
             rows.append({
                 "kind": kind, "id": str(u.pk), "name": u.full_name, "email": u.email, "phone": u.phone,
+                "segment": segment_of_user(u), "signup_type": u.signup_type,
                 "location": u.organization, "account_status": u.status, "role": u.role,
                 "subscription": _sub_brief(u_subs.get(pk)), "paid": u_paid.get(pk, {}),
                 "pending_payment": pk in u_pending, "research": u_research.get(pk, 0),
@@ -189,7 +203,7 @@ def page_rows(users, unis, page, page_size):
             i = schools[pk]
             admin = admins.get(pk)
             rows.append({
-                "kind": kind, "id": str(i.pk), "name": i.name,
+                "kind": kind, "id": str(i.pk), "name": i.name, "segment": "academic", "signup_type": "",
                 "email": admin.email if admin else i.contact_email, "phone": i.contact_phone or (admin.phone if admin else ""),
                 "location": ", ".join(x for x in (i.city, i.country) if x), "account_status": i.status, "role": None,
                 "subscription": _sub_brief(i_subs.get(pk)), "paid": i_paid.get(pk, {}),
