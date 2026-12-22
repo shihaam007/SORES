@@ -10,7 +10,7 @@ class AuthFlowTests(APITestCase):
         )
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(res.data["user"]["email"], "arday@example.com")
-        self.assertEqual(res.data["user"]["role"], "student")
+        self.assertEqual(res.data["user"]["role"], "researcher")
 
         res = self.client.post(
             "/api/v1/auth/login",
@@ -33,7 +33,7 @@ class AuthFlowTests(APITestCase):
             format="json",
         )
         self.assertEqual(res.status_code, 201)
-        self.assertEqual(res.data["user"]["role"], "student")
+        self.assertEqual(res.data["user"]["role"], "researcher")
 
     def test_duplicate_email_rejected(self):
         data = {"email": "d@example.com", "full_name": "D", "password": "Sores-Pass-2026"}

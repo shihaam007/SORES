@@ -295,6 +295,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // replace(): the signed-in page leaves the history, so Back cannot bring it back.
     if (!loading && !user) router.replace(takeLogoutTarget() ?? "/login");
+    // First-time accounts finish /onboarding first (the API also refuses them: 403 onboarding_required).
+    else if (user && user.onboarding_completed === false) router.replace("/onboarding");
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -304,7 +306,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  if (loading || !user) {
+  if (loading || !user || user.onboarding_completed === false) {
     return <div className="grid min-h-screen place-items-center text-sm text-muted">{t.common.loading}</div>;
   }
 

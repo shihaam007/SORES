@@ -14,14 +14,22 @@ class UserSerializer(serializers.ModelSerializer):
     institution = serializers.SerializerMethodField()
     subscription = serializers.SerializerMethodField()
     university = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution",
             "phone", "organization", "research_interests", "bio", "signup_type", "subscription", "university",
+            "account_type", "onboarding_completed", "avatar_url",
         ]
-        read_only_fields = ["id", "email", "role", "date_joined", "signup_type"]
+        read_only_fields = [
+            "id", "email", "role", "date_joined", "signup_type", "account_type", "onboarding_completed",
+        ]
+
+    def get_avatar_url(self, obj) -> str | None:
+        """Path under the API root (public/avatars/<random name>), or None without a photo."""
+        return avatar_url(obj)
 
     def get_permissions(self, obj) -> list[str]:
         return sorted(permissions_for(obj))
@@ -117,19 +125,24 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
         return attrs
 
 
+def avatar_url(user):
+    return f"public/avatars/{user.avatar.name.rsplit('/', 1)[-1]}" if user.avatar else None
+
+
 class RegisterSerializer(serializers.ModelSerializer):
     """
-    Is-diiwaangelinta dadweynaha: arday, cilmi-baare madax-bannaan, ama codsi macallin.
-    Macallinku wuxuu helayaa awoodda cilmi-baaraha ilaa jaamacaddu / Super Admin-ku siiyaan doorka.
-    Jaamacadaha waxay maraan public/institutions/register (ansixin); Super Admin weligii lama diiwaangeliyo.
+    Is-diiwaangelinta dadweynaha: email + password oo keliya (magaca waa ikhtiyaar).
+    Academic / Industry, magaca iyo qorshaha waxaa la doortaa /onboarding (onboarding/complete).
+    Doorku waa "researcher" (Independent Researcher); lecturer / student waxaa bixiya jaamacadda ama admin-ka.
+    Super Admin iyo maamulaha jaamacadda weligood halkan lagama diiwaangeliyo.
     """
 
     password = serializers.CharField(write_only=True, min_length=8)
-    account_type = serializers.ChoiceField(choices=User.SignupType.choices, default=User.Role.STUDENT, write_only=True)
+    full_name = serializers.CharField(required=False, allow_blank=True, max_length=150, default="")
 
     class Meta:
         model = User
-        fields = ["email", "full_name", "password", "locale", "account_type"]
+        fields = ["email", "full_name", "password", "locale"]
         # Drop the automatic unique check so validate_email's clearer message is used
         # (the database constraint still guarantees uniqueness).
         extra_kwargs = {"email": {"validators": []}}
@@ -145,10 +158,8 @@ class RegisterSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        # `role` laftiisa lama aqbalo; lecturer / inst_admin / super_admin waxaa bixiya admin oo keliya.
-        signup_type = validated_data.pop("account_type", User.SignupType.STUDENT)
-        role = User.Role.STUDENT if signup_type == User.SignupType.STUDENT else User.Role.RESEARCHER
-        return User.objects.create_user(**validated_data, role=role, signup_type=signup_type)
+        # `role` / account type lama aqbalo halkan; onboarding-ka ayaa dhammeystira akoonka.
+        return User.objects.create_user(**validated_data, role=User.Role.RESEARCHER, onboarding_completed=False)
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
@@ -157,8 +168,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            "id", "email", "full_name", "phone", "organization", "role", "signup_type", "locale",
-            "is_active", "status", "status_reason", "status_changed_at", "status_changed_by",
+            "id", "email", "full_name", "phone", "organization", "role", "signup_type", "account_type",
+            "onboarding_completed", "locale", "is_active", "status", "status_reason", "status_changed_at", "status_changed_by",
             "date_joined", "last_login",
         ]
         read_only_fields = fields

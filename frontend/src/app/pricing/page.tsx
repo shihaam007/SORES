@@ -4,32 +4,26 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { SiteFooter } from "@/components/landing/SiteFooter";
-import { NoPlans, PricingTable, SegmentSelect, type Segment } from "@/components/pricing/PricingTable";
+import { BillingToggle, CatalogPlanCards } from "@/components/onboarding/CatalogPlans";
+import { SegmentSelect, type Segment } from "@/components/pricing/PricingTable";
 import { ErrorNote, buttonClass } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { useAuth } from "@/lib/auth";
-import { billingApi, choosesOwnPlan, recommendedPlan, type PublicPricing } from "@/lib/billing-api";
+import { billingApi, choosesOwnPlan, type Catalog } from "@/lib/billing-api";
 import { useLocale } from "@/lib/locale";
+import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
 import { PRICING_TEXT } from "@/lib/pricing-text";
 
-/** Sign-up link: Industry opens an Industry account; a paid plan carries its slug and billing period. */
-function signupHref(segment: Segment, plan: string | null, period: Interval) {
-  const q = new URLSearchParams();
-  if (segment === "industry") q.set("type", "industry");
-  if (plan) {
-    q.set("plan", plan);
-    q.set("period", period);
-  }
-  const query = q.toString();
-  return query ? `/register?${query}` : "/register";
-}
-
-/** Public pricing: every active plan from the Super Admin, for individuals and for universities. */
+/**
+ * Public pricing: the same Plus / Pro / Scale plans as /onboarding (backend/billing/catalog.py).
+ * Sign-up asks nothing about plans: people pick Academic / Industry and a plan on /onboarding.
+ */
 export default function PricingPage() {
   const { locale } = useLocale();
   const p = PRICING_TEXT[locale];
+  const o = ONBOARDING_TEXT[locale];
   const { user } = useAuth();
-  const [data, setData] = useState<PublicPricing | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [segment, setSegment] = useState<Segment>("academic");
   const [period, setPeriod] = useState<Interval>("year");
@@ -40,74 +34,54 @@ export default function PricingPage() {
       if (new URLSearchParams(window.location.search).get("for") === "industry") setSegment("industry");
       billingApi
         .pricing()
-        .then(setData)
+        .then((d) => setCatalog(d.catalog))
         .catch(() => setError(p.loadError));
     }, 0);
     return () => clearTimeout(id);
   }, [p.loadError]);
 
-  const plans = data ? data[segment] : [];
-  const recommended = data ? recommendedPlan(plans.filter((pl) => pl.audience === "individual"), "researcher") : null;
   // Signed-in students and researchers change their plan inside the app.
-  const inApp = choosesOwnPlan(user);
+  const href = choosesOwnPlan(user) ? "/plan" : "/register";
 
   return (
     <div className="min-h-screen">
       <LandingNav />
       <main className="mx-auto max-w-[1200px] px-4 pb-24 pt-10 sm:px-6 sm:pt-16">
-        <PricingTable
-          heading="h1"
-          plans={plans}
-          period={period}
-          onPeriod={setPeriod}
-          recommended={recommended}
-          controls={<SegmentSelect value={segment} onChange={setSegment} />}
-          before={
-            <>
-              <div className="mt-4">
-                <ErrorNote message={error} />
-              </div>
-              {!data && !error && <p className="mt-16 text-center text-muted">…</p>}
-              {data && plans.length === 0 && <NoPlans segment={segment} />}
-            </>
-          }
-          cta={(plan, { payable, recommended: rec, dense }) => {
-            const size = dense ? "md" : "lg";
-            const style = buttonClass(rec ? "primary" : "outline", size, "w-full");
-            if (plan.custom || (!plan.is_free && !payable && !Number(plan.monthly_price)))
-              return (
-                <Link href="/#contact" className={style}>
-                  {p.cta.contact}
+        <div className="text-center">
+          <p className="text-sm font-semibold uppercase tracking-wider text-primary-hover">{p.eyebrow}</p>
+          <h1 className="mt-3 font-display text-[36px] leading-tight text-primary sm:text-[48px]">{p.title}</h1>
+          <p className="mx-auto mt-3 max-w-2xl text-muted">{p.subtitle}</p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <SegmentSelect value={segment} onChange={setSegment} />
+            <BillingToggle value={period} onChange={setPeriod} />
+          </div>
+          {segment === "academic" && <p className="mt-4 text-sm font-semibold text-emerald-800">{o.type.discounts}</p>}
+        </div>
+
+        <div className="mt-10">
+          <ErrorNote message={error} />
+          {!catalog && !error && <p className="mt-16 text-center text-muted">…</p>}
+          {catalog && (
+            <CatalogPlanCards
+              key={segment}
+              plans={catalog.plans[segment]}
+              period={period}
+              cta={(plan) => (
+                <Link href={href} className={buttonClass(plan.recommended ? "primary" : "outline", "lg", "w-full")}>
+                  {p.cta.choose(plan.name)}
                 </Link>
-              );
-            const usePeriod = payable ? period : "month";
-            if (plan.audience === "institution")
-              return (
-                <Link
-                  href={`/register?type=institution&plan=${encodeURIComponent(plan.slug)}&period=${usePeriod}`}
-                  className={buttonClass("primary", size, "w-full")}
-                >
-                  {plan.trial_enabled ? p.cta.trial(plan.trial_days) : p.cta.register}
-                </Link>
-              );
-            if (inApp)
-              return (
-                <Link href="/plan" className={style}>
-                  {user?.subscription?.plan.slug === plan.slug ? p.cta.current : plan.is_free ? p.cta.start : p.cta.choose(plan.name)}
-                </Link>
-              );
-            return (
-              <Link
-                href={signupHref(segment, plan.is_free ? null : plan.slug, usePeriod)}
-                className={style}
-              >
-                {plan.is_free ? p.cta.start : p.cta.choose(plan.name)}
-              </Link>
-            );
-          }}
-        />
+              )}
+            />
+          )}
+        </div>
 
         <div className="mt-10 flex flex-col items-center gap-2 text-center text-sm text-muted">
+          <p>
+            <Link href={href} className="font-semibold text-primary-hover underline-offset-2 hover:underline">
+              {p.cta.start}
+            </Link>{" "}
+            · {p.forever}
+          </p>
           <p className="max-w-2xl">{p.payNote}</p>
           <p>
             {p.questions}{" "}

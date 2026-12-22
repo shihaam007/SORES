@@ -4,12 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { TOKEN_KEYS, api, tokens, type Role, type User } from "./api";
 import type { Locale } from "./i18n";
 
+/** Sign-up is email + password: the name, Academic / Industry and the plan are chosen on /onboarding. */
 export interface RegisterData {
   email: string;
-  full_name: string;
+  full_name?: string;
   password: string;
   locale: Locale;
-  account_type?: Extract<Role, "student" | "researcher" | "lecturer"> | "industry";
 }
 
 export type ProfileUpdate = Partial<
@@ -20,7 +20,7 @@ interface AuthState {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (data: RegisterData) => Promise<void>;
+  register: (data: RegisterData) => Promise<User>;
   /** PATCH /me and keep the signed-in user in sync everywhere. */
   updateProfile: (data: ProfileUpdate) => Promise<User>;
   /** Reload GET /me (e.g. after choosing a plan). */
@@ -99,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       tokens.set(res.access, res.refresh);
       setUser(res.user);
+      return res.user;
     },
     [],
   );

@@ -19,7 +19,7 @@ from accounts.permissions import IsSuperAdmin
 from accounts.serializers import OptionalReasonSerializer, ReasonSerializer
 from institutions.models import Institution
 
-from . import services, university
+from . import catalog, services, university
 from .models import Payment, Plan, Subscription
 from .serializers import (
     ChangePlanSerializer,
@@ -382,6 +382,8 @@ class PublicPlansView(APIView):
             "individual": payload(active.filter(audience=Plan.Audience.INDIVIDUAL)),
             "institution": payload(active.filter(audience=Plan.Audience.INSTITUTION)),
             "trial_days": university.TRIAL_DAYS,
+            # Plus / Pro / Scale for Academic and Industry, straight from billing/catalog.py (/pricing, /onboarding).
+            "catalog": catalog.public_payload(),
         })
 
 

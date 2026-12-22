@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
 from .admin_views import AdminActivityListView, AdminOverviewView, AdminStatsView, AdminUserViewSet
+from .onboarding import AvatarView, OnboardingCompleteView
 from .security_views import AdminSessionViewSet, LoginAttemptListView, SecuritySummaryView, UnlockView
 from .views import LoginView, LogoutView, MeView, MySessionViewSet, RefreshView, RegisterView
 
@@ -16,6 +17,8 @@ urlpatterns = [
     path("auth/refresh", RefreshView.as_view(), name="auth-refresh"),
     path("auth/logout", LogoutView.as_view(), name="auth-logout"),
     path("me", MeView.as_view(), name="me"),
+    path("onboarding/complete", OnboardingCompleteView.as_view(), name="onboarding-complete"),
+    path("public/avatars/<str:name>", AvatarView.as_view(), name="public-avatar"),
     path("admin/stats", AdminStatsView.as_view(), name="admin-stats"),
     path("admin/overview", AdminOverviewView.as_view(), name="admin-overview"),
     path("admin/activities", AdminActivityListView.as_view(), name="admin-activities"),

@@ -138,22 +138,16 @@ class MaintenanceAndRegistrationTests(RBACBase):
 
     def test_registration_roles_and_switch(self):
         data = {"email": "new@x.test", "full_name": "New Person", "password": PW}
-        res = self.post("auth/register", {**data, "account_type": "researcher", "role": "super_admin"})
-        self.assertEqual(res.status_code, 201, res.data)
-        self.assertEqual(res.data["user"]["role"], "researcher")
-        self.assertIn("research.own", res.data["user"]["permissions"])
-        self.assertNotIn("platform.admin", res.data["user"]["permissions"])
-        # Doorar maamul lama dooran karo.
-        for role in ("inst_admin", "super_admin"):
-            self.assertEqual(self.post("auth/register", {**data, "email": "n2@x.test", "account_type": role}).status_code, 400)
-        # "lecturer" waa codsi keliya: awoodda kormeerka lama siinayo ilaa jaamacad / admin u xaqiijiyo.
-        res = self.post("auth/register", {**data, "email": "n2@x.test", "account_type": "lecturer"})
-        self.assertEqual((res.status_code, res.data["user"]["role"]), (201, "researcher"))
-        self.assertNotIn("research.supervise", res.data["user"]["permissions"])
-        # Industry: an independent account (researcher role) whose plans come from the Industry section.
-        res = self.post("auth/register", {**data, "email": "n4@x.test", "account_type": "industry"})
-        self.assertEqual((res.status_code, res.data["user"]["role"]), (201, "researcher"))
-        self.assertEqual(User.objects.get(email="n4@x.test").signup_type, "industry")
+        # Sign-up sets no role, account type or plan: everyone starts as an Independent Researcher and
+        # chooses Academic / Industry and a plan on /onboarding. Role / account type sent anyway are ignored.
+        for i, extra in enumerate(({"role": "super_admin"}, {"account_type": "lecturer"}, {"account_type": "industry"})):
+            res = self.post("auth/register", {**data, "email": f"n{i}@x.test", **extra})
+            self.assertEqual((res.status_code, res.data["user"]["role"]), (201, "researcher"), res.data)
+            self.assertIn("research.own", res.data["user"]["permissions"])
+            self.assertNotIn("platform.admin", res.data["user"]["permissions"])
+            self.assertNotIn("research.supervise", res.data["user"]["permissions"])
+            user = User.objects.get(email=f"n{i}@x.test")
+            self.assertEqual((user.signup_type, user.account_type, user.onboarding_completed), ("", "", False))
 
         SystemSetting.objects.create(key="allow_registration", value=False)
         self.assertEqual(self.post("auth/register", {**data, "email": "n3@x.test"}).status_code, 403)

@@ -44,7 +44,10 @@ export const PENDING_QUESTION = "sores.chat.pending";
 export const RETURN_TO = "sores.returnTo";
 
 /** Where to go after signing in: back to a public form, or the chat when a question is waiting there. */
-export function afterSignIn(role?: Role) {
+/** Where to go after signing in or up. People who have not finished /onboarding always go there first. */
+export function afterSignIn(user?: { role: Role; onboarding_completed?: boolean }) {
+  if (user && user.onboarding_completed === false) return "/onboarding";
+  const role = user?.role;
   const back = sessionStorage.getItem(RETURN_TO);
   if (back) {
     sessionStorage.removeItem(RETURN_TO);
