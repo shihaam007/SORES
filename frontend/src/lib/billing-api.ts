@@ -105,7 +105,8 @@ export interface PlanUsage {
 /** POST onboarding/complete — finish first-time set-up (JSON, or FormData when a photo is attached). */
 export interface OnboardingInput {
   full_name: string;
-  account_type: AccountType;
+  /** Plan pricing: academic (needs academic verification) or standard. Ignored for Free. */
+  pricing: Pricing;
   /** A catalog key, or the free slug (Skip). */
   plan: CatalogKey | "free";
   billing_period: Interval;
@@ -167,10 +168,51 @@ export interface CheckoutPayment {
   paid_at: string | null;
 }
 
+/** Academic prices need a verified academic status; standard prices do not. */
+export type Pricing = "academic" | "standard";
+/** The catalog's price list for a pricing choice. */
+export const PRICE_LIST: Record<Pricing, AccountType> = { academic: "academic", standard: "industry" };
+
+export type VerificationStatus = "" | "pending" | "verified" | "rejected";
+
+export interface AcademicVerification {
+  id: string;
+  institutional_email: string;
+  institution_name: string;
+  status: Exclude<VerificationStatus, "">;
+  review_note: string;
+  submitted_at: string;
+  reviewed_at: string | null;
+}
+
+/** One row of the Super Admin review queue (GET admin/verifications). */
+export interface AdminVerification extends AcademicVerification {
+  user: { id: string; email: string; full_name: string };
+  domain_match: string | null;
+  reviewed_by: string | null;
+}
+
+export const verificationAdminApi = {
+  list: (q: { status: VerificationStatus; page: number }) => {
+    const p = new URLSearchParams({ page: String(q.page) });
+    if (q.status) p.set("status", q.status);
+    return api<{ count: number; results: AdminVerification[] }>(`/admin/verifications?${p}`);
+  },
+  review: (id: string, decision: "verify" | "reject", reason = "") =>
+    api<{ verification: AcademicVerification }>(`/admin/verifications/${id}/${decision}`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+};
+
 export interface CheckoutSummary {
   subscription: string;
   plan: { key: CatalogKey | ""; name: string; slug: string; per_user: boolean };
   account_type: AccountType;
+  pricing: Pricing;
+  verification: { required: boolean; status: VerificationStatus } & Partial<Omit<AcademicVerification, "status">>;
+  /** Monthly list price (monthly billing), for the annual saving. */
+  list_monthly: string | null;
   billing_period: Interval;
   seats: number;
   max_seats: number;
@@ -191,11 +233,14 @@ export type PayResult =
 export const checkoutApi = {
   get: () => api<CheckoutSummary>("/billing/checkout"),
   /** Pick a plan: Free is active at once (next = /dashboard); paid plans wait for payment (next = /checkout). */
-  start: (body: { plan: PlanTier; billing_period: Interval; seats?: number }) =>
+  start: (body: { plan: PlanTier; billing_period: Interval; seats?: number; pricing?: Pricing }) =>
     api<{ status: string; next: string }>("/billing/checkout/start", { method: "POST", body: JSON.stringify(body) }),
   pay: (body: { method: CheckoutMethod; phone?: string; reference?: string; seats?: number }) =>
     api<PayResult>("/billing/checkout/pay", { method: "POST", body: JSON.stringify(body) }),
   cancel: () => api<{ detail: string }>("/billing/checkout/cancel", { method: "POST" }),
+  verification: () => api<{ verification: AcademicVerification | null }>("/billing/verification"),
+  verify: (body: { institutional_email: string; institution_name: string }) =>
+    api<{ verification: AcademicVerification }>("/billing/verification", { method: "POST", body: JSON.stringify(body) }),
   status: (reference: string) =>
     api<{ payment: CheckoutPayment; subscription_status: string }>(`/billing/payments/${encodeURIComponent(reference)}`),
 };

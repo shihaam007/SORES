@@ -1,9 +1,9 @@
 """
 First-time onboarding (/onboarding): after signing themselves up, people give their name (and an optional
-photo), choose Academic or Industry, and pick a plan. Until then the API answers 403 onboarding_required
+photo) and pick a plan (academic or standard pricing; academic prices need verification). Until then the API answers 403 onboarding_required
 (see security.SoresJWTAuthentication), except for the endpoints marked `onboarding_exempt`.
 
-POST onboarding/complete     {full_name, account_type, plan, billing_period, avatar?}  (JSON or multipart)
+POST onboarding/complete     {full_name, plan, pricing?, billing_period, avatar?}  (JSON or multipart)
 GET  public/avatars/<name>   a profile photo (random file name; images only, never served as HTML)
 """
 
@@ -33,7 +33,10 @@ AVATAR_NAME = re.compile(r"^[0-9a-f]{32}\.(png|jpe?g|gif|webp)$")
 
 class OnboardingSerializer(serializers.Serializer):
     full_name = serializers.CharField(min_length=2, max_length=150, trim_whitespace=True)
-    account_type = serializers.ChoiceField(choices=User.AccountType.choices)
+    # Plan pricing: academic (needs academic verification before it opens) or standard. Sign-up no longer
+    # asks "Academic or Industry"; account_type is still accepted from older clients.
+    pricing = serializers.ChoiceField(choices=["academic", "standard"], required=False)
+    account_type = serializers.ChoiceField(choices=User.AccountType.choices, required=False)
     # "free" = Skip. Prices are never accepted from the browser: they come from billing/catalog.py.
     plan = serializers.ChoiceField(choices=[catalog.FREE_SLUG, *catalog.PLANS])
     billing_period = serializers.ChoiceField(choices=catalog.PERIODS, default="month")
@@ -44,9 +47,13 @@ class OnboardingSerializer(serializers.Serializer):
         return f
 
     def validate(self, attrs):
-        plan, account_type = attrs["plan"], attrs["account_type"]
+        if "pricing" in attrs:
+            attrs["account_type"] = "academic" if attrs["pricing"] == "academic" else "industry"
+        plan = attrs["plan"]
+        account_type = attrs.setdefault("account_type", "" if plan == catalog.FREE_SLUG else "academic")
         if plan != catalog.FREE_SLUG and not catalog.is_available(plan, account_type):
-            raise ValidationError({"plan": f"{catalog.PLANS[plan]['name']} is not available for {account_type} accounts."})
+            pricing = "academic" if account_type == "academic" else "standard"
+            raise ValidationError({"plan": f"{catalog.PLANS[plan]['name']} is not offered with {pricing} pricing."})
         return attrs
 
 
@@ -66,7 +73,8 @@ class OnboardingCompleteView(APIView):
 
         with transaction.atomic():
             user.full_name = data["full_name"]
-            user.account_type = data["account_type"]
+            if data["account_type"]:
+                user.account_type = data["account_type"]
             # signup_type "industry" keeps the admin Clients page (Academic / Industry) in step.
             if data["account_type"] == User.AccountType.INDUSTRY:
                 user.signup_type = User.SignupType.INDUSTRY
@@ -74,7 +82,8 @@ class OnboardingCompleteView(APIView):
                 user.avatar = data["avatar"]
             user.onboarding_completed = True
             user.save()
-            sub = start_onboarding_plan(user, data["plan"], data["account_type"], data["billing_period"], request=request)
+            sub = start_onboarding_plan(user, data["plan"], data["account_type"] or "academic", data["billing_period"],
+                                        request=request)
             log_action(user, "user.onboarded", user, request=request, account_type=user.account_type,
                        plan=sub.plan.slug, billing_period=data["billing_period"], subscription_status=sub.status)
         return Response(UserSerializer(user, context={"request": request}).data)

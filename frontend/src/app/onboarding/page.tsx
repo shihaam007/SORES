@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
-import { BriefcaseIcon, CheckIcon, GraduationIcon, UserIcon } from "@/components/icons";
-import { BillingToggle, CatalogPlanCards } from "@/components/onboarding/CatalogPlans";
+import { UserIcon } from "@/components/icons";
+import { BillingToggle, CatalogPlanCards, PricingToggle } from "@/components/onboarding/CatalogPlans";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { ApiError, fieldErrors } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { billingApi, type AccountType, type Catalog, type PlanTier } from "@/lib/billing-api";
+import { PRICE_LIST, billingApi, type Catalog, type PlanTier, type Pricing } from "@/lib/billing-api";
 import { afterSignIn } from "@/lib/chat";
 import { useLocale } from "@/lib/locale";
 import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
@@ -32,59 +32,6 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   );
 }
 
-function TypeCard({
-  value,
-  selected,
-  onSelect,
-  Icon,
-  title,
-  points,
-  badge,
-}: {
-  value: AccountType;
-  selected: boolean;
-  onSelect: () => void;
-  Icon: (p: { className?: string }) => React.ReactNode;
-  title: string;
-  points: string[];
-  badge?: string;
-}) {
-  return (
-    <label
-      className={`relative flex cursor-pointer gap-4 rounded-2xl border-2 bg-white p-5 transition-[border-color,box-shadow,transform] duration-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover has-[:focus-visible]:ring-offset-2 ${
-        selected ? "border-accent shadow-lift" : "border-line hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-soft"
-      }`}
-    >
-      <input type="radio" name="account-type" value={value} checked={selected} onChange={onSelect} className="sr-only" />
-      <span
-        aria-hidden
-        className={`grid size-12 shrink-0 place-items-center rounded-xl transition-colors ${
-          selected ? "bg-accent text-white" : "bg-tint text-primary-hover"
-        }`}
-      >
-        <Icon className="size-6" />
-      </span>
-      <span className="min-w-0 pe-8">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-display text-lg leading-snug text-primary">{title}</span>
-          {badge && (
-            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">{badge}</span>
-          )}
-        </span>
-        <span className="mt-1.5 block text-sm text-muted">{points.join(" · ")}</span>
-      </span>
-      <span
-        aria-hidden
-        className={`absolute end-4 top-4 grid size-6 place-items-center rounded-full border-2 transition-colors ${
-          selected ? "border-accent bg-accent text-white" : "border-line bg-white text-transparent"
-        }`}
-      >
-        <CheckIcon className="size-3.5" />
-      </span>
-    </label>
-  );
-}
-
 /**
  * First-time onboarding, only for people who signed themselves up: name and photo, Academic or Industry,
  * then a plan. Plans and prices come from backend/billing/catalog.py; the server checks the choice again.
@@ -100,7 +47,7 @@ export default function OnboardingPage() {
   const [name, setName] = useState<string | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [accountType, setAccountType] = useState<AccountType>("academic");
+  const [pricing, setPricing] = useState<Pricing>("academic");
   const [period, setPeriod] = useState<Interval>("year");
   const [plan, setPlan] = useState<PlanTier>("pro");
   const [saving, setSaving] = useState<"plan" | "free" | null>(null);
@@ -113,7 +60,8 @@ export default function OnboardingPage() {
     if (loading) return;
     if (!user) router.replace("/login");
     // Done: a paid plan that still waits for payment goes to checkout, everyone else straight on.
-    else if (user.onboarding_completed !== false) router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
+    else if (user.onboarding_completed !== false)
+      router.replace(user.subscription?.awaiting_payment ? (user.account_type === "industry" ? "/checkout" : "/checkout/verify") : afterSignIn(user));
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -131,14 +79,14 @@ export default function OnboardingPage() {
 
   const fullName = name ?? user?.full_name ?? "";
   const nameOk = fullName.trim().length >= 2;
-  // Free first, then the paid plans for this account type.
-  const plans = catalog ? [catalog.free, ...catalog.plans[accountType]] : [];
-  // Plus is Academic only: switching to Industry moves the choice to Pro (the default).
+  // Free first, then the paid plans at this pricing.
+  const plans = catalog ? [catalog.free, ...catalog.plans[PRICE_LIST[pricing]]] : [];
+  // Plus is academic pricing only: switching to standard moves the choice to Pro (the default).
   const current = plans.find((p) => p.key === plan) ?? plans.find((p) => p.key === catalog?.default_plan) ?? plans[0];
 
-  function chooseType(next: AccountType) {
-    setAccountType(next);
-    if (catalog && !catalog.plans[next].some((p) => p.key === plan)) setPlan(catalog.default_plan);
+  function choosePricing(next: Pricing) {
+    setPricing(next);
+    if (catalog && plan !== "free" && !catalog.plans[PRICE_LIST[next]].some((p) => p.key === plan)) setPlan(catalog.default_plan);
   }
 
   function pickPhoto(file: File | undefined) {
@@ -157,14 +105,16 @@ export default function OnboardingPage() {
     try {
       await billingApi.completeOnboarding({
         full_name: fullName.trim(),
-        account_type: accountType,
+        pricing,
         plan: kind === "free" || current.key === "free" ? "free" : current.key,
         billing_period: period,
         avatar: photo,
       });
       const me = await refresh();
-      // A paid plan goes to checkout: nothing opens until the payment is confirmed.
-      router.replace(me?.subscription?.awaiting_payment ? "/checkout" : afterSignIn(me));
+      // A paid plan goes to checkout (academic prices: the verification step first; that page moves on by
+      // itself when none is needed). Nothing opens until the payment is confirmed.
+      const checkout = pricing === "academic" ? "/checkout/verify" : "/checkout";
+      router.replace(me?.subscription?.awaiting_payment ? checkout : afterSignIn(me));
     } catch (err) {
       setSaving(null);
       setErrors(fieldErrors(err));
@@ -262,38 +212,17 @@ export default function OnboardingPage() {
             )}
           </Section>
 
-          <Section n={2} title={o.type.title}>
-            <fieldset className="grid gap-4 sm:grid-cols-2">
-              <legend className="sr-only">{o.type.title}</legend>
-              <TypeCard
-                value="academic"
-                selected={accountType === "academic"}
-                onSelect={() => chooseType("academic")}
-                Icon={GraduationIcon}
-                title={o.type.academic.title}
-                points={o.type.academic.points}
-                badge={o.type.discounts}
-              />
-              <TypeCard
-                value="industry"
-                selected={accountType === "industry"}
-                onSelect={() => chooseType("industry")}
-                Icon={BriefcaseIcon}
-                title={o.type.industry.title}
-                points={o.type.industry.points}
-              />
-            </fieldset>
-          </Section>
 
-          <Section n={3} title={o.plan.title}>
-            <div className="mb-6 flex justify-center">
+          <Section n={2} title={o.plan.title}>
+            <div className="mb-6 flex flex-wrap justify-center gap-3">
+              <PricingToggle value={pricing} onChange={choosePricing} />
               <BillingToggle value={period} onChange={setPeriod} />
             </div>
             {loadError && <ErrorNote message={o.plan.loadError} />}
             {!catalog && !loadError && <p className="py-10 text-center text-sm text-muted">{o.plan.loading}</p>}
             {catalog && current && (
               <CatalogPlanCards
-                key={accountType}
+                key={pricing}
                 plans={plans}
                 compare={catalog.compare}
                 period={period}

@@ -61,7 +61,7 @@ FREE = {"name": "Free", "description": "Basic research tools to get started, fre
 #                            surveys; extra responses are kept as "held"  (forms/public_views.py)
 #   max_collaborators        collaborators per survey                     (forms/views.py)
 LIMITS = {
-    "free": {"max_projects": 1, "max_forms": 1, "max_responses_per_month": 100, "max_collaborators": 0},
+    "free": {"max_projects": 2, "max_forms": 3, "max_responses_per_month": 500, "max_collaborators": 0},
     "plus": {"max_projects": 2, "max_forms": 3, "max_responses_per_month": 500, "max_collaborators": 0},
     "pro": {"max_projects": 10, "max_forms": 20, "max_responses_per_month": 5000, "max_collaborators": 5},
     "scale": {"max_projects": None, "max_forms": None, "max_responses_per_month": None, "max_collaborators": None},
@@ -119,7 +119,8 @@ COMPARE = [
     ]},
 ]
 
-LABELS = {"academic": "Academic", "industry": "Industry"}
+# Shown in plan names: the industry price list is presented as "Standard" pricing.
+LABELS = {"academic": "Academic", "industry": "Standard"}
 
 
 def plan_slug(key, account_type):

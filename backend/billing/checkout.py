@@ -24,7 +24,7 @@ from rest_framework.exceptions import ValidationError
 from accounts.audit import log_action
 from core.registry import get_setting
 
-from . import catalog, gateways
+from . import catalog, gateways, verification
 from .models import Payment, Plan, Subscription
 from .services import (
     S, _meta, create_subscription, is_awaiting_payment, period_price, set_status,
@@ -164,15 +164,22 @@ def summary(user):
     key, account_type = plan_parts(sub.plan)
     period = sub.billing_period or sub.plan.interval
     per_user = bool(key and catalog.PLANS[key]["per_user"])
-    unit = None
+    unit = list_monthly = None
     if key:
         prices = catalog.PLANS[key]["prices"][account_type]
         unit = str(prices["monthly"] if period == "month" else prices["annual"])
+        list_monthly = str(prices["monthly"])
+    v = verification.get(user)
     latest = sub.payments.order_by("-created_at").first()
     return {
         "subscription": str(sub.id),
         "plan": {"key": key or "", "name": sub.plan.name, "slug": sub.plan.slug, "per_user": per_user},
         "account_type": account_type or sub.plan.segment,
+        "pricing": "academic" if (account_type or sub.plan.segment) == "academic" else "standard",
+        # Academic prices: the plan opens only when paid and verified (billing/verification.py).
+        "verification": {"required": verification.required_for(sub), **(verification.out(v) or {"status": ""})},
+        # Monthly list price (what monthly billing costs), for the annual saving in the breakdown.
+        "list_monthly": list_monthly,
         "billing_period": period,
         "seats": sub.seats if per_user else 1,
         "max_seats": MAX_SEATS if per_user else 1,
@@ -187,20 +194,33 @@ def summary(user):
 
 
 # ------------------------------------------------------------------ choose a plan
-def choose(user, key, period, *, seats=1, request=None):
+# Pricing the person asks for -> the catalog's price list. Academic prices need a verified academic status.
+PRICING = {"academic": "academic", "standard": "industry"}
+
+
+def pricing_of(user):
+    return "standard" if user.account_type == "industry" else "academic"
+
+
+def choose(user, key, period, *, seats=1, pricing=None, request=None):
     """
-    POST billing/checkout/start: a plan from billing/catalog.py ("free", or plus / pro / scale).
-    Free: active at once. Paid: pending_payment until paid — nothing is unlocked before that.
+    POST billing/checkout/start: a plan from billing/catalog.py ("free", or plus / pro / scale) with
+    academic or standard pricing. Free: active at once. Paid: pending_payment until paid (and, for
+    academic prices, verified) — nothing is unlocked before that.
     Allowed when the person has no plan, is still waiting to pay, or is on Free (upgrading).
     """
     from accounts.models import User
 
     if user.role not in (User.Role.STUDENT, User.Role.RESEARCHER):
         raise ValidationError({"detail": "Your plan is managed by your university or the SORES team."})
-    account_type = user.account_type or "academic"
+    pricing = pricing or pricing_of(user)
+    if pricing not in PRICING:
+        raise ValidationError({"pricing": "Choose academic or standard pricing."})
+    account_type = PRICING[pricing]
     if key != catalog.FREE_SLUG:
         if key not in catalog.PLANS or not catalog.is_available(key, account_type):
-            raise ValidationError({"plan": "This plan is not available for your account type."})
+            raise ValidationError({"plan": f"{catalog.PLANS.get(key, {}).get('name', 'This plan')} is not offered "
+                                           f"with {pricing} pricing."})
         if period not in ("month", "year"):
             raise ValidationError({"billing_period": "Choose monthly or annual billing."})
     per_user = key in catalog.PLANS and catalog.PLANS[key]["per_user"]
@@ -216,6 +236,9 @@ def choose(user, key, period, *, seats=1, request=None):
                 return current
             if not (is_awaiting_payment(current) or on_free):
                 raise ValidationError({"detail": "You already have a paid plan. Contact the SORES team to change it."})
+            if current.payments.filter(status=P.PAID).exists():
+                raise ValidationError({"detail": "Your payment for this plan is already confirmed. Contact the SORES "
+                                                 "team to change it."})
             _cancel_open_payments(current, reason="Replaced by another plan choice before payment.")
             set_status(current, S.CANCELLED, actor=user, request=request,
                        reason="Upgrading from Free." if on_free else "Changed plan before payment.")
@@ -224,6 +247,9 @@ def choose(user, key, period, *, seats=1, request=None):
             return create_subscription(actor=user, plan=catalog.free_plan(Plan), user=user, request=request)
 
         plan = catalog.ensure_plan(Plan, key, account_type)
+        if user.account_type != account_type:
+            user.account_type = account_type
+            user.save(update_fields=["account_type"])
         now = timezone.now()
         sub = Subscription.objects.create(
             plan=plan, user=user, status=S.PENDING_PAYMENT, billing_period=period, seats=seats,
@@ -263,6 +289,9 @@ def pay(user, method, *, phone="", reference="", seats=None, request=None, gatew
         sub = _awaiting(user, lock=True)
         if sub is None:
             raise ValidationError({"detail": "There is no plan waiting for payment. Choose a plan first."})
+        if verification.required_for(sub) and verification.status_of(user) not in ("pending", "verified"):
+            raise ValidationError({"detail": "Academic prices need academic verification first.",
+                                   "code": "verification_required"})
         key, _ = plan_parts(sub.plan)
         if seats is not None and key and catalog.PLANS[key]["per_user"]:
             if not (1 <= seats <= MAX_SEATS):

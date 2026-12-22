@@ -209,3 +209,35 @@ class PaymentEvent(models.Model):
         db_table = "payment_events"
         ordering = ["-received_at"]
         constraints = [models.UniqueConstraint(fields=["gateway", "event_id"], name="uniq_payment_event")]
+
+
+class AcademicVerification(TimeStampedModel):
+    """
+    Proof that someone may pay academic prices (billing/verification.py). Separate from the subscription
+    and the payment: an academic-priced plan opens only when it is paid AND this is verified.
+    One per person; a rejected request can be sent again (back to pending).
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        VERIFIED = "verified", "Verified"
+        REJECTED = "rejected", "Rejected"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="academic_verification")
+    institutional_email = models.EmailField(max_length=254)
+    institution_name = models.CharField(max_length=200)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    # The email's domain matches a university registered on SORES (a hint for the reviewer, not proof).
+    domain_match = models.ForeignKey(
+        "institutions.Institution", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    review_note = models.CharField(max_length=500, blank=True, default="")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    submitted_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "academic_verifications"
+        ordering = ["-submitted_at"]

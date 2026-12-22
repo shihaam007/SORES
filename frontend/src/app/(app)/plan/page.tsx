@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BillingToggle, CatalogPlanCards, CompareTable } from "@/components/onboarding/CatalogPlans";
+import { BillingToggle, CatalogPlanCards, CompareTable, PricingToggle } from "@/components/onboarding/CatalogPlans";
 import { PlanUsageCard } from "@/components/onboarding/PlanUsage";
 import { PageHeader } from "@/components/PageHeader";
 import { Button, ErrorNote, buttonClass } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { useAuth } from "@/lib/auth";
-import { billingApi, checkoutApi, choosesOwnPlan, type Catalog, type CatalogPlan, type PlanTier } from "@/lib/billing-api";
+import { PRICE_LIST, billingApi, checkoutApi, choosesOwnPlan, type Catalog, type CatalogPlan, type PlanTier, type Pricing } from "@/lib/billing-api";
 import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
 import { ONBOARD_TEXT } from "@/lib/onboard-text";
@@ -26,6 +26,8 @@ export default function PlanPage() {
   const router = useRouter();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [period, setPeriod] = useState<Interval>("year");
+  // The price list shown: academic (needs an academic verification) or standard. Starts from the account's own.
+  const [pricing, setPricing] = useState<Pricing>(() => (user?.account_type === "industry" ? "standard" : "academic"));
   const [busy, setBusy] = useState<PlanTier | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,8 +50,7 @@ export default function PlanPage() {
   }
 
   const sub = user?.subscription ?? null;
-  const accountType = user?.account_type === "industry" ? "industry" : "academic";
-  const plans = catalog ? [catalog.free, ...catalog.plans[accountType]] : [];
+  const plans = catalog ? [catalog.free, ...catalog.plans[PRICE_LIST[pricing]]] : [];
   const currentSlug = sub && !sub.awaiting_payment ? sub.plan.slug : null;
   // People on an active paid plan change it with the SORES team (no self-service downgrades or proration).
   const onPaid = !!sub && sub.status === "active" && !sub.plan.is_free;
@@ -58,7 +59,7 @@ export default function PlanPage() {
     setBusy(plan.key);
     setError(null);
     try {
-      const res = await checkoutApi.start({ plan: plan.key, billing_period: period });
+      const res = await checkoutApi.start({ plan: plan.key, billing_period: period, pricing });
       await refresh();
       router.push(res.next);
     } catch (e) {
@@ -93,7 +94,8 @@ export default function PlanPage() {
 
       <div className="mt-6">{user?.plan_usage && <PlanUsageCard usage={user.plan_usage} />}</div>
 
-      <div className="mb-6 flex justify-center">
+      <div className="mb-6 flex flex-col items-center gap-3">
+        <PricingToggle value={pricing} onChange={setPricing} />
         <BillingToggle value={period} onChange={setPeriod} />
       </div>
       <ErrorNote message={error} />

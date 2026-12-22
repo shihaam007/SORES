@@ -119,9 +119,10 @@ class OwnershipTests(FormsBase):
         self.assertEqual(self.get(f"forms/{form['id']}").status_code, 404)
 
     def test_plan_form_limit(self):
-        give_plan(self.owner, "free")  # Free: 1 form
-        self.new_form()
-        res = self.post("forms", {"title": "Second"})
+        give_plan(self.owner, "free")  # Free: 3 forms
+        for _ in range(3):
+            self.new_form()
+        res = self.post("forms", {"title": "Fourth"})
         self.assertEqual(res.status_code, 403)
         self.assertEqual(res.data["code"], "form_limit")
 
@@ -155,9 +156,9 @@ class OwnershipTests(FormsBase):
         self.as_(self.owner)
         limits = self.get("forms").data["limits"]
         self.assertEqual((limits["responses_per_month"], limits["responses_this_month"]), (2, 2))
-        # A plan waiting for payment unlocks nothing: the owner falls back to Free (1 form).
+        # A plan waiting for payment unlocks nothing: the owner falls back to Free (3 forms).
         Sub.objects.filter(user=self.owner, status="active").update(status="pending_payment")
-        self.assertEqual(self.get("forms").data["limits"]["max_forms"], 1)
+        self.assertEqual(self.get("forms").data["limits"]["max_forms"], 3)
 
 
 class BuilderTests(FormsBase):

@@ -32,11 +32,12 @@ class EntitlementTests(RBACBase):
 
     def test_project_limit(self):
         self.as_(self.researcher)
-        self.assertEqual(self.post("research/projects", {"title": "First study"}).status_code, 201)
-        res = self.post("research/projects", {"title": "Second study"})
+        for title in ("First study", "Second study"):  # Free: 2 projects
+            self.assertEqual(self.post("research/projects", {"title": title}).status_code, 201)
+        res = self.post("research/projects", {"title": "Third study"})
         self.assertEqual((res.status_code, res.data["code"]), (403, "plan_limit"))
-        give_plan(self.researcher, "plus")
-        self.assertEqual(self.post("research/projects", {"title": "Second study"}).status_code, 201)
+        give_plan(self.researcher, "pro")
+        self.assertEqual(self.post("research/projects", {"title": "Third study"}).status_code, 201)
 
     def test_me_reports_usage(self):
         self.as_(self.researcher)
