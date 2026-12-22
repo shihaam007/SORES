@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BillingToggle, CatalogPlanCards, CompareTable, PricingToggle } from "@/components/onboarding/CatalogPlans";
+import { CatalogPlanCards, CompareTable, PlanControls } from "@/components/onboarding/CatalogPlans";
+import { VerificationDialog } from "@/components/checkout/VerificationDialog";
+import { compactMoney } from "@/components/pricing/PricingTable";
 import { PlanUsageCard } from "@/components/onboarding/PlanUsage";
 import { PageHeader } from "@/components/PageHeader";
 import { Button, ErrorNote, buttonClass } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { useAuth } from "@/lib/auth";
-import { PRICE_LIST, billingApi, checkoutApi, choosesOwnPlan, type Catalog, type CatalogPlan, type PlanTier, type Pricing } from "@/lib/billing-api";
+import { PRICE_LIST, billingApi, checkoutApi, choosesOwnPlan, type Catalog, type CatalogPlan, type PlanTier, type Pricing, type VerificationStatus } from "@/lib/billing-api";
 import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
 import { ONBOARD_TEXT } from "@/lib/onboard-text";
@@ -30,6 +32,9 @@ export default function PlanPage() {
   const [pricing, setPricing] = useState<Pricing>(() => (user?.account_type === "industry" ? "standard" : "academic"));
   const [busy, setBusy] = useState<PlanTier | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Academic verification: asked once (a pending or verified request is not asked again).
+  const [verification, setVerification] = useState<VerificationStatus>("");
+  const [asking, setAsking] = useState<CatalogPlan | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -37,6 +42,10 @@ export default function PlanPage() {
         .pricing()
         .then((d) => setCatalog(d.catalog))
         .catch(() => setError(c.errors.generic));
+      checkoutApi
+        .verification()
+        .then((d) => setVerification(d.verification?.status ?? ""))
+        .catch(() => setVerification(""));
     }, 0);
     return () => clearTimeout(id);
   }, [c.errors.generic]);
@@ -56,6 +65,7 @@ export default function PlanPage() {
   const onPaid = !!sub && sub.status === "active" && !sub.plan.is_free;
 
   async function choose(plan: CatalogPlan) {
+    if (plan.key !== "free" && pricing === "academic" && (verification === "" || verification === "rejected")) return setAsking(plan);
     setBusy(plan.key);
     setError(null);
     try {
@@ -94,9 +104,8 @@ export default function PlanPage() {
 
       <div className="mt-6">{user?.plan_usage && <PlanUsageCard usage={user.plan_usage} />}</div>
 
-      <div className="mb-6 flex flex-col items-center gap-3">
-        <PricingToggle value={pricing} onChange={setPricing} />
-        <BillingToggle value={period} onChange={setPeriod} />
+      <div className="mb-6">
+        <PlanControls pricing={pricing} onPricing={setPricing} period={period} onPeriod={setPeriod} />
       </div>
       <ErrorNote message={error} />
       {onPaid && (
@@ -129,6 +138,18 @@ export default function PlanPage() {
           />
           <CompareTable plans={plans} compare={catalog.compare} />
         </>
+      )}
+      {asking && (
+        <VerificationDialog
+          billed={c.dialog.billed(period === "year", compactMoney(period === "year" ? asking.annual_total : asking.monthly, asking.currency, locale))}
+          onClose={() => setAsking(null)}
+          onSubmit={async (body) => {
+            await checkoutApi.verify(body);
+            const res = await checkoutApi.start({ plan: asking.key, billing_period: period, pricing });
+            await refresh();
+            router.push(res.next);
+          }}
+        />
       )}
     </div>
   );

@@ -102,6 +102,27 @@ class AcademicVerificationTests(RBACBase):
         self.admin(f"admin/payments/{Payment.objects.get().id}/approve")
         self.assertEqual(self.sub().status, "active")
 
+    def test_onboarding_sends_the_verification_in_the_same_step(self):
+        res = self.post("onboarding/complete", {"full_name": "Amina", "plan": "pro", "pricing": "academic",
+                                                "institutional_email": "amina@gmail.com", "institution_name": "SIMAD"})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("institutional_email", res.data)
+        self.user.refresh_from_db()
+        # Nothing was saved: still not onboarded, no subscription, no request.
+        self.assertFalse(self.user.onboarding_completed)
+        self.assertFalse(Subscription.objects.filter(user=self.user).exists())
+        self.assertFalse(AcademicVerification.objects.exists())
+
+        res = self.post("onboarding/complete", {"full_name": "Amina", "plan": "pro", "pricing": "academic", **UNI})
+        self.assertEqual(res.status_code, 200, res.data)
+        data = self.get("billing/checkout").data
+        self.assertEqual((data["verification"]["required"], data["verification"]["status"]), (True, "pending"))
+
+    def test_onboarding_ignores_verification_fields_without_academic_prices(self):
+        res = self.post("onboarding/complete", {"full_name": "Amina", "plan": "pro", "pricing": "standard", **UNI})
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertFalse(AcademicVerification.objects.exists())
+
     def test_plus_is_academic_only(self):
         res = self.post("onboarding/complete", {"full_name": "Amina", "plan": "plus", "pricing": "standard"})
         self.assertEqual(res.status_code, 400)

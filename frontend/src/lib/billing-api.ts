@@ -111,6 +111,9 @@ export interface OnboardingInput {
   plan: CatalogKey | "free";
   billing_period: Interval;
   avatar?: File | null;
+  /** Academic prices on a paid plan: the verification request, sent in the same step (optional). */
+  institutional_email?: string;
+  institution_name?: string;
 }
 
 export type PayMethod = "waafi_evc" | "zaad" | "sahal" | "cash";
@@ -253,7 +256,7 @@ export const billingApi = {
     const { avatar, ...fields } = input;
     if (!avatar) return api<User>("/onboarding/complete", { method: "POST", body: JSON.stringify(fields) });
     const form = new FormData();
-    for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined) form.append(k, String(v));
     form.append("avatar", avatar);
     return api<User>("/onboarding/complete", { method: "POST", body: form });
   },

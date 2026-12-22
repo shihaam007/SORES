@@ -4,14 +4,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
+import { VerificationDialog } from "@/components/checkout/VerificationDialog";
 import { UserIcon } from "@/components/icons";
-import { BillingToggle, CatalogPlanCards, PricingToggle } from "@/components/onboarding/CatalogPlans";
+import { CatalogPlanCards, PlanControls } from "@/components/onboarding/CatalogPlans";
+import { compactMoney } from "@/components/pricing/PricingTable";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { ApiError, fieldErrors } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { PRICE_LIST, billingApi, type Catalog, type PlanTier, type Pricing } from "@/lib/billing-api";
 import { afterSignIn } from "@/lib/chat";
+import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
 import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
 
@@ -53,15 +56,17 @@ export default function OnboardingPage() {
   const [saving, setSaving] = useState<"plan" | "free" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Academic prices on a paid plan: "Verification needed" opens before anything is saved.
+  const [asking, setAsking] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Signed out -> sign in; already set up -> straight on.
   useEffect(() => {
     if (loading) return;
     if (!user) router.replace("/login");
-    // Done: a paid plan that still waits for payment goes to checkout, everyone else straight on.
-    else if (user.onboarding_completed !== false)
-      router.replace(user.subscription?.awaiting_payment ? (user.account_type === "industry" ? "/checkout" : "/checkout/verify") : afterSignIn(user));
+    // Done: a paid plan that still waits for payment goes to checkout (which asks for the academic
+    // verification itself if it is still missing), everyone else straight on.
+    else if (user.onboarding_completed !== false) router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -97,24 +102,31 @@ export default function OnboardingPage() {
     setPhoto(file);
   }
 
+  const paid = !!current && current.key !== "free";
+
+  /** Save name, photo and plan (with the verification request when there is one), then move on. */
+  async function save(kind: "plan" | "free", verification?: { institutional_email: string; institution_name: string }) {
+    await billingApi.completeOnboarding({
+      full_name: fullName.trim(),
+      pricing,
+      plan: kind === "free" || !current || current.key === "free" ? "free" : current.key,
+      billing_period: period,
+      avatar: photo,
+      ...verification,
+    });
+    const me = await refresh();
+    // A paid plan goes straight to checkout; nothing opens until the payment is confirmed.
+    router.replace(me?.subscription?.awaiting_payment ? "/checkout" : afterSignIn(me));
+  }
+
   async function submit(kind: "plan" | "free") {
     if (!nameOk || !current || saving) return;
+    if (kind === "plan" && paid && pricing === "academic") return setAsking(true);
     setSaving(kind);
     setError(null);
     setErrors({});
     try {
-      await billingApi.completeOnboarding({
-        full_name: fullName.trim(),
-        pricing,
-        plan: kind === "free" || current.key === "free" ? "free" : current.key,
-        billing_period: period,
-        avatar: photo,
-      });
-      const me = await refresh();
-      // A paid plan goes to checkout (academic prices: the verification step first; that page moves on by
-      // itself when none is needed). Nothing opens until the payment is confirmed.
-      const checkout = pricing === "academic" ? "/checkout/verify" : "/checkout";
-      router.replace(me?.subscription?.awaiting_payment ? checkout : afterSignIn(me));
+      await save(kind);
     } catch (err) {
       setSaving(null);
       setErrors(fieldErrors(err));
@@ -213,9 +225,8 @@ export default function OnboardingPage() {
           </Section>
 
           <Section n={2} title={o.plan.title}>
-            <div className="mb-6 flex flex-col items-center gap-3">
-              <PricingToggle value={pricing} onChange={choosePricing} />
-              <BillingToggle value={period} onChange={setPeriod} />
+            <div className="mb-6">
+              <PlanControls pricing={pricing} onPricing={choosePricing} period={period} onPeriod={setPeriod} />
             </div>
             {loadError && <ErrorNote message={o.plan.loadError} />}
             {!catalog && !loadError && <p className="py-10 text-center text-sm text-muted">{o.plan.loading}</p>}
@@ -253,6 +264,17 @@ export default function OnboardingPage() {
           </div>
         </div>
       </main>
+
+      {asking && current && (
+        <VerificationDialog
+          billed={CHECKOUT_TEXT[locale].dialog.billed(
+            period === "year",
+            compactMoney(period === "year" ? current.annual_total : current.monthly, current.currency, locale),
+          )}
+          onClose={() => setAsking(false)}
+          onSubmit={(body) => save("plan", body)}
+        />
+      )}
 
       <footer className="border-t border-line px-4 py-5 text-center text-sm text-muted sm:px-6">
         {o.signedInAs} <span dir="ltr" className="font-medium text-primary">{user.email}</span> ·{" "}

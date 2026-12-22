@@ -3,7 +3,10 @@ First-time onboarding (/onboarding): after signing themselves up, people give th
 photo) and pick a plan (academic or standard pricing; academic prices need verification). Until then the API answers 403 onboarding_required
 (see security.SoresJWTAuthentication), except for the endpoints marked `onboarding_exempt`.
 
-POST onboarding/complete     {full_name, plan, pricing?, billing_period, avatar?}  (JSON or multipart)
+POST onboarding/complete     {full_name, plan, pricing?, billing_period, avatar?,
+                              institutional_email?, institution_name?}  (JSON or multipart)
+     The last two send the academic verification request in the same step (academic prices, paid plan);
+     a refused request (e.g. a personal email) leaves nothing saved.
 GET  public/avatars/<name>   a profile photo (random file name; images only, never served as HTML)
 """
 
@@ -20,7 +23,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from billing import catalog
+from billing import catalog, verification
 from billing.services import start_onboarding_plan
 from forms.files import IMAGE_EXT, check_theme_image, extension
 
@@ -41,6 +44,9 @@ class OnboardingSerializer(serializers.Serializer):
     plan = serializers.ChoiceField(choices=[catalog.FREE_SLUG, *catalog.PLANS])
     billing_period = serializers.ChoiceField(choices=catalog.PERIODS, default="month")
     avatar = serializers.FileField(required=False, allow_empty_file=False)
+    # Academic verification asked in the same step (see billing/verification.py); optional.
+    institutional_email = serializers.CharField(max_length=254, required=False, allow_blank=True, default="")
+    institution_name = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
 
     def validate_avatar(self, f):
         check_theme_image(f)
@@ -84,6 +90,10 @@ class OnboardingCompleteView(APIView):
             user.save()
             sub = start_onboarding_plan(user, data["plan"], data["account_type"] or "academic", data["billing_period"],
                                         request=request)
+            if verification.required_for(sub) and (data["institutional_email"] or data["institution_name"]):
+                # Raises ValidationError (rolling all of this back) for a personal email or a missing name.
+                verification.submit(user, institutional_email=data["institutional_email"],
+                                    institution_name=data["institution_name"], request=request)
             log_action(user, "user.onboarded", user, request=request, account_type=user.account_type,
                        plan=sub.plan.slug, billing_period=data["billing_period"], subscription_status=sub.status)
         return Response(UserSerializer(user, context={"request": request}).data)
