@@ -212,9 +212,8 @@ export default function OnboardingPage() {
             )}
           </Section>
 
-
           <Section n={2} title={o.plan.title}>
-            <div className="mb-6 flex flex-wrap justify-center gap-3">
+            <div className="mb-6 flex flex-col items-center gap-3">
               <PricingToggle value={pricing} onChange={choosePricing} />
               <BillingToggle value={period} onChange={setPeriod} />
             </div>
