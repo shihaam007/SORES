@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { CheckoutSteps } from "@/components/checkout/CheckoutSteps";
 import { CheckIcon } from "@/components/icons";
+import { planBullets } from "@/components/onboarding/CatalogPlans";
 import { PageHeader } from "@/components/PageHeader";
 import { compactMoney } from "@/components/pricing/PricingTable";
 import { Button, ErrorNote, Input, buttonClass } from "@/components/ui";
 import { ApiError, fieldErrors } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { checkoutApi, type CheckoutMethod, type CheckoutMethodState, type CheckoutSummary } from "@/lib/billing-api";
+import { PLAN_TIERS, PRICE_LIST, billingApi, checkoutApi, type Catalog, type CheckoutMethod, type CheckoutMethodState, type CheckoutSummary } from "@/lib/billing-api";
 import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
+import { PLANS_TEXT } from "@/lib/plans-text";
 
 type T = (typeof CHECKOUT_TEXT)["en"];
 
@@ -33,11 +36,17 @@ export default function CheckoutPage() {
   const [reference, setReference] = useState("");
   const [seats, setSeats] = useState(1);
   const [busy, setBusy] = useState<"pay" | "free" | "cancel" | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
 
   const load = useCallback(() => {
     checkoutApi
       .get()
       .then((d) => {
+        // Academic prices: verification comes first (step 1).
+        if (d.verification.required && (d.verification.status === "" || d.verification.status === "rejected")) {
+          router.replace("/checkout/verify");
+          return;
+        }
         setData(d);
         setSeats(d.seats);
         setMethod((m) => m ?? d.methods.find((x) => x.available)?.key ?? null);
@@ -46,10 +55,11 @@ export default function CheckoutPage() {
         if (e instanceof ApiError && e.status === 404) setNothing(true);
         else setError(e instanceof Error ? e.message : t.errors.generic);
       });
-  }, [t.errors.generic]);
+  }, [router, t.errors.generic]);
 
   useEffect(() => {
     const id = setTimeout(load, 0);
+    billingApi.pricing().then((p) => setCatalog(p.catalog)).catch(() => setCatalog(null));
     return () => clearTimeout(id);
   }, [load]);
 
@@ -98,8 +108,8 @@ export default function CheckoutPage() {
         window.location.assign(res.redirect_url);
         return;
       }
-      setBusy(null);
-      load();
+      // Bank / cash transfer: the pending screen (it opens by itself once the SORES team confirms it).
+      router.push(`/checkout/result?ref=${encodeURIComponent(res.payment.reference)}`);
     } catch (e) {
       setBusy(null);
       setErrors(fieldErrors(e));
@@ -135,6 +145,7 @@ export default function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-10">
+      <CheckoutSteps current="checkout" academic={data.verification.required} />
       <PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle} />
 
       {latest && (latest.status === "failed" || latest.status === "cancelled") && (
@@ -158,8 +169,11 @@ export default function CheckoutPage() {
         </div>
       )}
       {pendingManual && (
-        <div role="status" className="mt-6 rounded-xl border border-line bg-highlight/40 px-4 py-3 text-sm text-primary">
-          {t.latest.pendingManual(latest.reference)}
+        <div role="status" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-highlight/40 px-4 py-3 text-sm text-primary">
+          <p>{t.latest.pendingManual(latest.reference)}</p>
+          <Link href={`/checkout/result?ref=${encodeURIComponent(latest.reference)}`} className={buttonClass("outline", "sm")}>
+            {t.latest.check}
+          </Link>
         </div>
       )}
 
@@ -223,6 +237,16 @@ export default function CheckoutPage() {
             <Row label={t.summary.plan}>
               <span className="font-semibold text-primary">{data.plan.name}</span>
             </Row>
+            <Row label={t.pricing.label}>
+              {data.pricing === "academic" ? t.breakdown.academic : t.breakdown.standard}
+            </Row>
+            {data.verification.required && (
+              <Row label={t.breakdown.verification}>
+                <Link href="/checkout/verify" className="font-semibold text-primary-hover underline-offset-2 hover:underline">
+                  {t.verify.status[data.verification.status]}
+                </Link>
+              </Row>
+            )}
             <Row label={t.summary.period}>
               {data.billing_period === "year" ? t.summary.annual : t.summary.monthly}
             </Row>
@@ -258,11 +282,13 @@ export default function CheckoutPage() {
               </Row>
             )}
           </dl>
+          <Breakdown data={data} seats={seats} money={money} t={t} />
           <div className="mt-5 flex items-baseline justify-between border-t border-line pt-4">
             <span className="font-semibold text-primary">{t.summary.total}</span>
             <span className="font-display text-[28px] tabular-nums text-primary">{money(total)}</span>
           </div>
           <p className="mt-3 text-xs text-muted">{t.summary.opensAfter}</p>
+          {catalog && <Included data={data} catalog={catalog} title={t.breakdown.included} />}
           <div className="mt-5 flex flex-col gap-2 border-t border-line pt-4 text-sm">
             <Link href="/plan" className="font-semibold text-primary-hover underline-offset-2 hover:underline">
               {t.otherPlan}
@@ -311,5 +337,50 @@ function MethodOption({ m, t, checked, onChange }: { m: CheckoutMethodState; t: 
         )}
       </span>
     </label>
+  );
+}
+
+/** Unit price x months x users, and what annual billing saves (from the server's prices). */
+function Breakdown({ data, seats, money, t }: { data: CheckoutSummary; seats: number; money: (v: number | string) => string; t: T }) {
+  if (!data.unit_monthly) return null;
+  const months = data.billing_period === "year" ? 12 : 1;
+  const users = data.plan.per_user ? seats : 1;
+  const saving = data.list_monthly && months === 12 ? (Number(data.list_monthly) - Number(data.unit_monthly)) * 12 * users : 0;
+  return (
+    <div className="mt-4 rounded-lg bg-page px-3 py-2.5 text-xs text-muted">
+      <p className="font-semibold text-primary">{t.breakdown.title}</p>
+      <p className="mt-1 tabular-nums">
+        {money(data.unit_monthly)}
+        {data.plan.per_user ? ` ${t.breakdown.perUser}` : ""}
+        {months > 1 ? ` ${t.breakdown.months(months)}` : ""}
+        {data.plan.per_user ? ` ${t.breakdown.users(users)}` : ""}
+      </p>
+      {saving > 0 && <p className="mt-0.5 text-emerald-800">{t.breakdown.annualSaving(money(saving))}</p>}
+    </div>
+  );
+}
+
+/** The plan's features (enforced limits and features; "Coming soon" marked), from the catalog. */
+function Included({ data, catalog, title }: { data: CheckoutSummary; catalog: Catalog; title: string }) {
+  const { locale } = useLocale();
+  const list = [catalog.free, ...catalog.plans[PRICE_LIST[data.pricing]]];
+  const i = list.findIndex((p) => p.key === data.plan.key);
+  if (i < 0 || !PLAN_TIERS.includes(list[i].key)) return null;
+  const bullets = planBullets(list[i], list[i - 1], catalog.compare, PLANS_TEXT[locale], locale);
+  return (
+    <div className="mt-5 border-t border-line pt-4">
+      <p className="text-sm font-semibold text-primary">{title}</p>
+      <ul className="mt-2 space-y-1.5 text-xs">
+        {bullets.map((b) => (
+          <li key={b.text} className={`flex gap-2 ${b.soon ? "text-muted" : "text-primary"}`}>
+            {b.soon ? <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-line" /> : <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-accent" />}
+            <span>
+              {b.text}
+              {b.soon && <span className="ms-1 text-amber-800">· {PLANS_TEXT[locale].comingSoon}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

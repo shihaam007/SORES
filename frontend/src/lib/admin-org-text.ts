@@ -100,7 +100,7 @@ const en = {
   },
   billing: {
     title: "Subscriptions",
-    views: { subscriptions: "Subscriptions", plans: "Plans", payments: "Payments" },
+    views: { subscriptions: "Subscriptions", plans: "Plans", payments: "Payments", verifications: "Verifications" },
     summary: {
       active: "Active subscriptions",
       suspended: "Suspended",
@@ -333,7 +333,7 @@ const so: OrgText = {
   },
   billing: {
     title: "Rukummada",
-    views: { subscriptions: "Rukummada", plans: "Qorshayaasha", payments: "Lacag-bixinta" },
+    views: { subscriptions: "Rukummada", plans: "Qorshayaasha", payments: "Lacag-bixinta", verifications: "Xaqiijinta" },
     summary: {
       active: "Rukummo firfircoon",
       suspended: "La hakiyay",
@@ -564,7 +564,7 @@ const ar: OrgText = {
   },
   billing: {
     title: "الاشتراكات",
-    views: { subscriptions: "الاشتراكات", plans: "الخطط", payments: "المدفوعات" },
+    views: { subscriptions: "الاشتراكات", plans: "الخطط", payments: "المدفوعات", verifications: "التحقق" },
     summary: {
       active: "الاشتراكات النشطة",
       suspended: "المعلّقة",

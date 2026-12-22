@@ -10,12 +10,19 @@ from django.test import override_settings
 
 from accounts.testing import RBACBase
 
+from django.utils import timezone
+
 from . import entitlements
-from .models import Payment, PaymentEvent, Subscription
+from .models import AcademicVerification, Payment, PaymentEvent, Subscription
 
 WAAFI = {"ENV": "sandbox", "MERCHANT_UID": "M-test", "STORE_ID": "S-test", "HPP_KEY": "K-test",
          "WEBHOOK_SECRET": "whsec-test", "CARD_METHOD": ""}
 NO_WAAFI = {"ENV": "sandbox", "MERCHANT_UID": "", "STORE_ID": "", "HPP_KEY": "", "WEBHOOK_SECRET": "", "CARD_METHOD": ""}
+
+
+def verify(user):
+    AcademicVerification.objects.create(user=user, institutional_email=f"{user.pk}@uni.edu.so", institution_name="Uni",
+                                        status="verified", submitted_at=timezone.now())
 
 
 class FakeWaafi:
@@ -56,6 +63,8 @@ class CheckoutTests(RBACBase):
         self.user = self.researcher
         self.user.account_type = "academic"
         self.user.save(update_fields=["account_type"])
+        # These tests are about payments: the person's academic status is already verified.
+        verify(self.user)
         self.as_(self.user)
 
     def start(self, plan="pro", period="year", seats=1):
@@ -178,6 +187,7 @@ class CheckoutTests(RBACBase):
         other = self.make("other@sores.test", "researcher")
         other.account_type = "academic"
         other.save(update_fields=["account_type"])
+        verify(other)
         self.as_(other)
         self.fake.status = None
         self.start()

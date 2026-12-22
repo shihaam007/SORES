@@ -27,6 +27,7 @@ export function adminNav(locale: Locale) {
         { href: "/admin/subscriptions", label: v.subscriptions },
         { href: "/admin/subscriptions/plans", label: v.plans },
         { href: "/admin/subscriptions/payments", label: v.payments },
+        { href: "/admin/subscriptions/verifications", label: v.verifications },
       ],
     },
     { href: "/admin/reports", label: RN_TEXT[locale].tabs.reports, Icon: ChartIcon },

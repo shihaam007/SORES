@@ -216,8 +216,14 @@ def choose_plan(user, plan, *, billing_period="", provider="", reference="", req
 
 def activate_if_awaiting(payment, *, actor, request=None):
     """Lacag la xaqiijiyay (paid) -> fur subscription-kii sugayay, bilow muddadiisa, oo ogeysii qofka."""
+    from . import verification
+
     sub = payment.subscription
     if payment.status != Payment.Status.PAID or not is_awaiting_payment(sub):
+        return None
+    if verification.blocks_activation(sub):
+        # Academic prices: paid, but the academic status is not verified yet. Verifying opens it.
+        log_action(actor, "subscription.awaiting_verification", sub, request=request, **_meta(sub))
         return None
     set_status(sub, S.ACTIVE, actor=actor, reason="Payment confirmed.", request=request)
     now = timezone.now()

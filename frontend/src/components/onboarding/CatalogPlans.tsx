@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { CheckIcon } from "@/components/icons";
 import { compactMoney } from "@/components/pricing/PricingTable";
 import type { Interval } from "@/lib/admin-org-api";
-import type { CatalogPlan, CompareGroup, CompareRow, PlanTier } from "@/lib/billing-api";
+import type { CatalogPlan, CompareGroup, CompareRow, PlanTier, Pricing } from "@/lib/billing-api";
+import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
 import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
 import { PLANS_TEXT } from "@/lib/plans-text";
@@ -84,6 +85,34 @@ export function BillingToggle({ value, onChange }: { value: Interval; onChange: 
             className="sr-only"
           />
           {opt.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Academic / Standard pricing (a radio group). Academic prices need academic verification at checkout. */
+export function PricingToggle({ value, onChange }: { value: Pricing; onChange: (p: Pricing) => void }) {
+  const { locale } = useLocale();
+  const t = CHECKOUT_TEXT[locale].pricing;
+  const options: { key: Pricing; label: string; hint: string }[] = [
+    { key: "academic", label: t.academic, hint: t.academicHint },
+    { key: "standard", label: t.standard, hint: t.standardHint },
+  ];
+  return (
+    <fieldset className="inline-flex rounded-full border border-line bg-white p-1 shadow-soft">
+      <legend className="sr-only">{t.label}</legend>
+      {options.map((opt) => (
+        <label
+          key={opt.key}
+          title={opt.hint}
+          className={`cursor-pointer rounded-full px-4 py-2 text-sm font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover ${
+            value === opt.key ? "bg-primary text-white" : "text-muted hover:text-primary"
+          }`}
+        >
+          <input type="radio" name="pricing" value={opt.key} checked={value === opt.key} onChange={() => onChange(opt.key)} className="sr-only" />
+          {opt.label}
+          <span className={`ms-1.5 hidden text-xs font-normal sm:inline ${value === opt.key ? "text-white/80" : "text-muted"}`}>· {opt.hint}</span>
         </label>
       ))}
     </fieldset>

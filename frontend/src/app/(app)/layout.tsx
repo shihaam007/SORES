@@ -30,6 +30,8 @@ import { PlanBanner } from "@/components/onboarding/PlanBanner";
 import { UniversityBanner } from "@/components/university/UniversityBanner";
 import { Logo, RobotMark } from "@/components/Logo";
 import { adminNav } from "@/lib/admin-nav";
+import { choosesOwnPlan } from "@/lib/billing-api";
+import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { takeLogoutTarget, useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
@@ -277,7 +279,8 @@ function SidebarContent({
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -353,6 +356,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Logo href={user.role === "super_admin" ? "/admin" : "/dashboard"} />
           </div>
           <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
+            {choosesOwnPlan(user) && (user.plan_usage?.tier ?? "free") === "free" && !pathname.startsWith("/plan") && !pathname.startsWith("/checkout") && (
+              <Link
+                href="/plan"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
+              >
+                <SparkIcon className="size-4" />
+                {CHECKOUT_TEXT[locale].upgrade}
+              </Link>
+            )}
             <NotificationBell />
             <LanguageSwitcher compact />
             <AccountMenu />

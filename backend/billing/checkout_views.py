@@ -25,14 +25,18 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsSuperAdmin
 
-from . import catalog, checkout, gateways
-from .models import Payment, PaymentEvent
+from accounts.pagination import AdminPagination
+
+from . import catalog, checkout, gateways, verification
+from .models import AcademicVerification, Payment, PaymentEvent
 
 
 class StartSerializer(serializers.Serializer):
     plan = serializers.CharField(max_length=20)
     billing_period = serializers.ChoiceField(choices=["month", "year"], default="year")
     seats = serializers.IntegerField(min_value=1, max_value=checkout.MAX_SEATS, default=1)
+    # academic (needs academic verification) or standard; default: the person's current account type.
+    pricing = serializers.ChoiceField(choices=list(checkout.PRICING), required=False)
 
 
 class PaySerializer(serializers.Serializer):
@@ -61,10 +65,15 @@ class CheckoutStartView(APIView):
         body.is_valid(raise_exception=True)
         d = body.validated_data
         key = catalog.FREE_SLUG if d["plan"] == "free" else d["plan"]
-        sub = checkout.choose(request.user, key, d["billing_period"], seats=d["seats"], request=request)
-        paid_plan = sub.status != sub.Status.ACTIVE
-        return Response({"status": sub.status, "next": "/checkout" if paid_plan else "/dashboard"},
-                        status=status.HTTP_201_CREATED)
+        sub = checkout.choose(request.user, key, d["billing_period"], seats=d["seats"], pricing=d.get("pricing"),
+                              request=request)
+        if sub.status == sub.Status.ACTIVE:
+            nxt = "/dashboard"
+        elif verification.required_for(sub) and verification.status_of(request.user) not in ("pending", "verified"):
+            nxt = "/checkout/verify"
+        else:
+            nxt = "/checkout"
+        return Response({"status": sub.status, "next": nxt}, status=status.HTTP_201_CREATED)
 
 
 class CheckoutPayView(APIView):
@@ -193,3 +202,67 @@ class AdminPaymentMethodsView(APIView):
         body.is_valid(raise_exception=True)
         checkout.set_disabled_methods(body.validated_data["disabled"], actor=request.user, request=request)
         return Response(self._out())
+
+
+# ---------------------------------------------------------------- academic verification
+class VerificationSerializer(serializers.Serializer):
+    institutional_email = serializers.EmailField(max_length=254)
+    institution_name = serializers.CharField(max_length=200)
+
+
+class MyVerificationView(APIView):
+    """GET billing/verification — my request · POST {institutional_email, institution_name} — ask (pending)."""
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response({"verification": verification.out(verification.get(request.user))})
+
+    @extend_schema(request=VerificationSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        body = VerificationSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        v = verification.submit(request.user, request=request, **body.validated_data)
+        return Response({"verification": verification.out(v)}, status=status.HTTP_201_CREATED)
+
+
+class ReviewSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class AdminVerificationsView(APIView):
+    """GET admin/verifications?status=pending — Super Admin review queue."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        qs = AcademicVerification.objects.select_related("user", "domain_match", "reviewed_by")
+        st = request.query_params.get("status", "")
+        if st in AcademicVerification.Status.values:
+            qs = qs.filter(status=st)
+        page = AdminPagination()
+        rows = page.paginate_queryset(qs, request, view=self)
+        return page.get_paginated_response([
+            {
+                **verification.out(v),
+                "user": {"id": str(v.user_id), "email": v.user.email, "full_name": v.user.full_name},
+                "domain_match": v.domain_match.name if v.domain_match else None,
+                "reviewed_by": v.reviewed_by.full_name if v.reviewed_by else None,
+            }
+            for v in rows
+        ])
+
+
+class AdminVerificationReviewView(APIView):
+    """POST admin/verifications/{id}/verify · .../reject {reason}"""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(request=ReviewSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk, decision):
+        v = get_object_or_404(AcademicVerification, pk=pk)
+        body = ReviewSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        v = verification.review(v, verified=decision == "verify", actor=request.user,
+                                note=body.validated_data["reason"], request=request)
+        return Response({"verification": verification.out(v)})
