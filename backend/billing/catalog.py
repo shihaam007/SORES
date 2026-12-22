@@ -68,13 +68,14 @@ LIMITS = {
 }
 #   ai_assistant       the AI Research Assistant (/chat)                       (assistant/views.py)
 #   csv_export         CSV export of survey responses                          (forms/views.py)
+#   excel_export       Excel (.xlsx) export of survey responses                (forms/views.py)
 # Supervisor review is not a plan switch: a supervisor must be a lecturer of the researcher's own
 # university (research/serializers.py), so it comes with a university workspace.
 FEATURES = {
-    "free": {"ai_assistant": False, "csv_export": False},
-    "plus": {"ai_assistant": False, "csv_export": False},
-    "pro": {"ai_assistant": True, "csv_export": True},
-    "scale": {"ai_assistant": True, "csv_export": True},
+    "free": {"ai_assistant": False, "csv_export": False, "excel_export": False},
+    "plus": {"ai_assistant": False, "csv_export": False, "excel_export": False},
+    "pro": {"ai_assistant": True, "csv_export": True, "excel_export": True},
+    "scale": {"ai_assistant": True, "csv_export": True, "excel_export": True},
 }
 
 # ---------------------------------------------------------------- "Compare all features"
@@ -102,7 +103,7 @@ COMPARE = [
         {"key": "advanced_analytics", "kind": "soon", "tiers": ["pro", "scale"]},
         {"key": "csv_export", "kind": "feature"},
         {"key": "pdf_word_export", "kind": "soon", "tiers": ["plus", "pro", "scale"]},
-        {"key": "excel_export", "kind": "soon", "tiers": ["pro", "scale"]},
+        {"key": "excel_export", "kind": "feature"},
     ]},
     {"group": "ai", "rows": [
         {"key": "ai_assistant", "kind": "feature"},
