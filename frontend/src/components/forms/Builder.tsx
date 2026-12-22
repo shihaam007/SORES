@@ -15,6 +15,7 @@ import {
 import { duplicateQuestion, newQuestion, newSection } from "@/lib/forms-logic";
 import type { FormsText } from "@/lib/forms-text";
 import { accentStyle } from "./FormRenderer";
+import { CoverPicker, FormCover } from "./covers";
 import { QuestionEditor } from "./QuestionEditor";
 import { IconButton, fieldBase } from "./parts";
 
@@ -46,6 +47,7 @@ export function Builder({
   const [active, setActive] = useState<string | null>(null);
   const dragging = useRef<string | null>(null);
   const [dropAt, setDropAt] = useState<{ section: string; index: number } | null>(null);
+  const [coverOpen, setCoverOpen] = useState(false);
   const hasResponses = form.response_count + form.held_count > 0;
   const sections = doc.sections;
 
@@ -182,9 +184,36 @@ export function Builder({
 
   return (
     <div className={`mx-auto max-w-[780px] space-y-4 ${readOnly ? "" : "pb-8"}`} style={accentStyle(form.settings.theme.accent)}>
-      {!readOnly && <ThemeCard form={form} onForm={onForm} t={t} />}
+      {!readOnly && <ThemeCard form={form} onForm={onForm} t={t} onCover={() => setCoverOpen(true)} />}
+      {!readOnly && <CoverPicker open={coverOpen} onClose={() => setCoverOpen(false)} form={form} onForm={onForm} t={t} />}
 
       <div className="overflow-hidden rounded-xl border border-line bg-white shadow-soft">
+        {form.theme.banner_url || form.theme.cover ? (
+          <div className="group relative">
+            <FormCover theme={form.theme} />
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setCoverOpen(true)}
+                className="absolute end-2 bottom-2 inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-2.5 py-1 text-xs font-medium sm:end-3 sm:bottom-3 sm:px-3 sm:py-1.5 sm:text-sm text-primary shadow-soft backdrop-blur transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
+              >
+                <ImageIcon className="size-4 text-accent" />
+                {t.cover.change}
+              </button>
+            )}
+          </div>
+        ) : (
+          !readOnly && (
+            <button
+              type="button"
+              onClick={() => setCoverOpen(true)}
+              className="flex w-full items-center justify-center gap-2 border-b border-dashed border-line bg-soft/40 py-3 text-sm font-medium text-muted transition hover:bg-tint hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-hover"
+            >
+              <ImageIcon className="size-4" />
+              {t.cover.add}
+            </button>
+          )
+        )}
         <div className="h-2.5 bg-[var(--form-accent)]" />
         <div className="space-y-2 p-5 sm:p-6">
           <label className="block">
@@ -397,7 +426,7 @@ export function Builder({
   );
 }
 
-function ThemeCard({ form, onForm, t }: { form: FormDetail; onForm: (f: FormDetail) => void; t: FormsText }) {
+function ThemeCard({ form, onForm, t, onCover }: { form: FormDetail; onForm: (f: FormDetail) => void; t: FormsText; onCover: () => void }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -405,7 +434,7 @@ function ThemeCard({ form, onForm, t }: { form: FormDetail; onForm: (f: FormDeta
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function setAccent(value: string) {
-    onForm({ ...form, settings: { ...form.settings, theme: { accent: value } }, theme: { ...form.theme, accent: value } });
+    onForm({ ...form, settings: { ...form.settings, theme: { ...form.settings.theme, accent: value } }, theme: { ...form.theme, accent: value } });
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       patchForm(form.id, { settings: { theme: { accent: value } } })
@@ -414,7 +443,7 @@ function ThemeCard({ form, onForm, t }: { form: FormDetail; onForm: (f: FormDeta
     }, 400);
   }
 
-  async function image(kind: "banner" | "logo", file: File | null) {
+  async function image(kind: "logo", file: File | null) {
     setError(null);
     setBusy(kind);
     try {
@@ -461,15 +490,24 @@ function ThemeCard({ form, onForm, t }: { form: FormDetail; onForm: (f: FormDeta
             </div>
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
-            {(["banner", "logo"] as const).map((kind) => {
+            <div>
+              <p className="mb-2 text-sm font-medium">{t.cover.title}</p>
+              <div className="grid h-20 place-items-center overflow-hidden rounded-lg border border-dashed border-line bg-soft/40">
+                {form.theme.banner_url || form.theme.cover ? <FormCover theme={form.theme} className="h-full" /> : <ImageIcon className="size-6 text-muted" />}
+              </div>
+              <button type="button" onClick={onCover} className="mt-2 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium hover:bg-soft">
+                {form.theme.banner_url || form.theme.cover ? t.cover.change : t.cover.add}
+              </button>
+            </div>
+            {(["logo"] as const).map((kind) => {
               const url = assetUrl(form.theme[`${kind}_url`]);
               return (
                 <div key={kind}>
                   <p className="mb-2 text-sm font-medium">{t.theme[kind]}</p>
-                  <div className={`grid place-items-center overflow-hidden rounded-lg border border-dashed border-line bg-soft/40 ${kind === "banner" ? "aspect-[4/1]" : "h-20"}`}>
+                  <div className="grid h-20 place-items-center overflow-hidden rounded-lg border border-dashed border-line bg-soft/40">
                     {url ? (
                       // eslint-disable-next-line @next/next/no-img-element -- user-uploaded image served by the API
-                      <img src={url} alt="" className={kind === "banner" ? "size-full object-cover" : "h-16 w-auto object-contain"} />
+                      <img src={url} alt="" className="h-16 w-auto object-contain" />
                     ) : (
                       <ImageIcon className="size-6 text-muted" />
                     )}

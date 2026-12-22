@@ -19,8 +19,8 @@ from accounts.pagination import AdminPagination
 from .access import accessible_forms, get_form_for, max_forms, release_held, response_quota
 from .files import CONTENT_TYPES, check_theme_image, extension
 from .models import Form, FormCollaborator, FormQuestion, FormResponse, FormResponseAnswer, FormSection, new_share_slug
-from .results import export_csv, form_out, response_out, summary
-from .schema import clean_document, clean_settings
+from .results import export_csv, export_xlsx, form_out, response_out, summary
+from .schema import clean_document, clean_settings, full_settings
 
 T = FormQuestion.Type
 
@@ -259,7 +259,13 @@ class FormThemeImageView(APIView):
         field = getattr(form, kind)
         old = field.name
         field.save(upload.name, upload, save=False)
-        form.save(update_fields=[kind, "updated_at"])
+        fields = [kind, "updated_at"]
+        if kind == "banner":  # an uploaded banner replaces a ready-made cover
+            settings = full_settings(form.settings_json)
+            if settings["theme"].get("cover"):
+                form.settings_json = {**(form.settings_json or {}), "theme": {**settings["theme"], "cover": ""}}
+                fields.append("settings_json")
+        form.save(update_fields=fields)
         if old:
             delete_files([old])
         return Response(form_out(form, role))
@@ -425,5 +431,21 @@ class ExportView(APIView):
         release_held(form)
         res = HttpResponse(export_csv(form), content_type="text/csv; charset=utf-8")
         res["Content-Disposition"] = f'attachment; filename="form-{form.id}-responses.csv"'
+        res["X-Content-Type-Options"] = "nosniff"
+        return res
+
+
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+class ExportXlsxView(APIView):
+    """GET (viewer): all valid responses as an Excel workbook."""
+
+    @extend_schema(responses={(200, XLSX_TYPE): OpenApiTypes.BINARY})
+    def get(self, request, pk):
+        form, _ = get_form_for(request.user, pk)
+        release_held(form)
+        res = HttpResponse(export_xlsx(form), content_type=XLSX_TYPE)
+        res["Content-Disposition"] = f'attachment; filename="form-{form.id}-responses.xlsx"'
         res["X-Content-Type-Options"] = "nosniff"
         return res

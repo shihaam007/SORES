@@ -49,8 +49,11 @@ DEFAULT_SETTINGS = {
     "show_progress": True,
     "shuffle_questions": False,
     "public_link": True,
-    "theme": {"accent": DEFAULT_ACCENT},
+    "theme": {"accent": DEFAULT_ACCENT, "cover": ""},
 }
+# Ready-made cover images the builder offers (drawn by the frontend; "" = none).
+# An uploaded banner replaces the chosen cover.
+COVERS = ("", "accent", "waves", "dots", "lines", "sunrise", "hills", "ocean", "geo")
 COLLECT_EMAILS = ("off", "input", "verified")
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -85,10 +88,12 @@ def clean_settings(current, patch):
             else:
                 out[key] = value
         elif key == "theme":
-            if not isinstance(value, dict) or set(value) - {"accent"}:
-                errors[key] = "Only the accent colour can be set here."
+            if not isinstance(value, dict) or set(value) - {"accent", "cover"}:
+                errors[key] = "Only the accent colour and cover can be set here."
             elif "accent" in value and not (isinstance(value["accent"], str) and HEX_COLOR.match(value["accent"])):
                 errors[key] = "Use a colour like #1a49e0."
+            elif "cover" in value and value["cover"] not in COVERS:
+                errors[key] = "Unknown cover."
             else:
                 out["theme"] = {**out["theme"], **{k: v.lower() for k, v in value.items()}}
         elif not isinstance(value, bool):

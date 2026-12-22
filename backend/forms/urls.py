@@ -17,6 +17,7 @@ urlpatterns = [
     path("forms/<uuid:pk>/responses/<uuid:rid>", views.ResponseDetailView.as_view(), name="form-response"),
     path("forms/<uuid:pk>/responses/<uuid:rid>/files/<uuid:aid>", views.ResponseFileView.as_view(), name="form-response-file"),
     path("forms/<uuid:pk>/export.csv", views.ExportView.as_view(), name="form-export"),
+    path("forms/<uuid:pk>/export.xlsx", views.ExportXlsxView.as_view(), name="form-export-xlsx"),
     # Super Admin: every form on SORES
     path("admin/forms", admin.AdminFormListView.as_view(), name="admin-forms"),
     path("admin/forms/<uuid:pk>", admin.AdminFormDetailView.as_view(), name="admin-form"),

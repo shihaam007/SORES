@@ -367,9 +367,15 @@ class FileTests(FormsBase):
 
     def test_theme_images(self):
         form = self.new_form()
+        res = self.patch(f"forms/{form['id']}", {"settings": {"theme": {"cover": "waves"}}})
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data["theme"]["cover"], "waves")
+        self.assertEqual(self.patch(f"forms/{form['id']}", {"settings": {"theme": {"cover": "javascript:x"}}}).status_code, 400)
         png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
         res = self.client.post(f"{API}forms/{form['id']}/theme/banner", {"file": SimpleUploadedFile("b.png", png)}, format="multipart")
         self.assertEqual(res.status_code, 200, res.data)
+        # The uploaded banner replaces the ready-made cover.
+        self.assertEqual((res.data["theme"]["cover"], res.data["settings"]["theme"]["cover"]), ("", ""))
         url = res.data["theme"]["banner_url"]
         self.client.credentials()
         img = self.client.get(API + url.lstrip("/"))
@@ -431,6 +437,62 @@ class ResultsTests(FormsBase):
         self.assertIn('"Caano, ""fresh""\nmilk"', body)
         self.assertIn("شكراً", body)
         self.assertIn(",A,Good", body)
+
+    def test_excel_export(self):
+        import io
+        import zipfile
+
+        q, c = uid(), uid()
+        form = self.build([{"id": uid(), "questions": [text_q(q), choice_q(c, ["a", "b"])]}])
+        self.submit(form, {q: "=HYPERLINK(\"http://evil\")", c: "a"})
+        self.submit(form, {q: "Hodan <&> \"قسم\"\x01", c: "b"})
+        self.as_(self.owner)
+        res = self.client.get(f"{API}forms/{form['id']}/export.xlsx")
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res["Content-Type"].startswith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        self.assertIn(".xlsx", res["Content-Disposition"])
+        with zipfile.ZipFile(io.BytesIO(res.content)) as z:
+            self.assertIsNone(z.testzip())
+            self.assertIn("xl/workbook.xml", z.namelist())
+            sheet = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            workbook = z.read("xl/workbook.xml").decode("utf-8")
+        from xml.dom import minidom
+
+        minidom.parseString(sheet)  # well-formed despite <, & and a control character
+        minidom.parseString(workbook)
+        self.assertIn('name="Water survey"', workbook)
+        self.assertIn("Hodan &lt;&amp;&gt;", sheet)
+        self.assertIn("قسم", sheet)
+        self.assertIn("=HYPERLINK", sheet)
+        self.assertNotIn("<f>", sheet)  # never a formula cell
+        self.assertIn(">A<", sheet)
+        self.as_(self.other)
+        self.assertEqual(self.client.get(f"{API}forms/{form['id']}/export.xlsx").status_code, 404)
+
+    def test_excel_writer_numbers_and_names(self):
+        import io
+        import zipfile
+
+        from .xlsx import build_xlsx, sheet_name
+
+        data = build_xlsx(["Score", "Name", "Flag"], [[4, "=1+1", True], [3.5, "", None]], title="Q1: water/[survey]")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            sheet = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        self.assertIn('<c r="A2"><v>4</v></c>', sheet)  # numbers stay numbers
+        self.assertIn('<c r="A3"><v>3.5</v></c>', sheet)
+        self.assertIn('t="inlineStr"><is><t xml:space="preserve">=1+1<', sheet)  # never a formula
+        self.assertIn(">True<", sheet)  # booleans are text, not 1/0
+        self.assertEqual(sheet_name("Q1: water/[survey]"), "Q1  water  survey")
+        self.assertEqual(sheet_name("  "), "Responses")
+
+    def test_top_text_answers(self):
+        q = uid()
+        form = self.build([{"id": uid(), "questions": [text_q(q, label="District")]}])
+        for v in ["Hodan", " hodan ", "Hodan", "Wadajir", "  "]:
+            self.submit(form, {q: v}, token=None)
+        self.as_(self.owner)
+        item = next(x for x in self.get(f"forms/{form['id']}/summary").data["questions"] if x["question_id"] == q)
+        self.assertEqual(item["top"], [{"label": "Hodan", "count": 3}, {"label": "Wadajir", "count": 1}])
 
     def test_safe_cell(self):
         self.assertEqual(safe_cell("-1+2"), "'-1+2")

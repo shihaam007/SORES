@@ -16,6 +16,7 @@ import {
 import { checkAnswer, isEmpty, nextTarget, pathOf, seededShuffle, type Answers } from "@/lib/forms-logic";
 import type { FormsText } from "@/lib/forms-text";
 import { QuestionField } from "./QuestionField";
+import { FormCover } from "./covers";
 
 function omit(errors: Record<string, string>, key: string) {
   const next = { ...errors };
@@ -31,14 +32,10 @@ export function accentStyle(accent: string) {
 
 /** Banner + title card shared by every public state (open, closed, confirmation…). */
 export function FormHeader({ form, children }: { form: Pick<PublicForm, "title" | "theme">; children?: React.ReactNode }) {
-  const banner = assetUrl(form.theme.banner_url);
   const logo = assetUrl(form.theme.logo_url);
   return (
     <>
-      {banner && (
-        // eslint-disable-next-line @next/next/no-img-element -- user-uploaded image served by the API
-        <img src={banner} alt="" className="mb-3 aspect-[4/1] w-full rounded-xl border border-line object-cover" />
-      )}
+      <FormCover theme={form.theme} className="mb-3 rounded-xl border border-line" />
       <div className="overflow-hidden rounded-xl border border-line bg-white shadow-soft">
         <div className="h-2.5 bg-[var(--form-accent)]" />
         <div className="p-6 sm:p-7">

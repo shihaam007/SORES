@@ -7,6 +7,7 @@ import {
   deleteResponse,
   downloadAnswerFile,
   exportCsv,
+  exportXlsx,
   getResults,
   listResponses,
   type AnswerValue,
@@ -19,9 +20,10 @@ import {
 } from "@/lib/forms-api";
 import type { FormsText } from "@/lib/forms-text";
 import type { Locale } from "@/lib/i18n";
+import { AnalyzePanel } from "./AnalyzePanel";
 import { IconButton, Tabs } from "./parts";
 
-type View = "summary" | "individual" | "table";
+type View = "summary" | "analyze" | "individual" | "table";
 
 const fmtDate = (iso: string, locale: Locale, withTime = true) =>
   new Intl.DateTimeFormat(locale === "so" ? "en-GB" : locale, {
@@ -59,6 +61,18 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
     };
   }, [form.id, reload, t.common.error]);
 
+  const [exporting, setExporting] = useState<"xlsx" | "csv" | null>(null);
+  async function download(kind: "xlsx" | "csv") {
+    setExporting(kind);
+    try {
+      await (kind === "xlsx" ? exportXlsx : exportCsv)(form.id, form.title);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.common.error);
+    } finally {
+      setExporting(null);
+    }
+  }
+
   async function more() {
     try {
       const list = await listResponses(form.id, page + 1);
@@ -84,17 +98,23 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
   if (!results || !rows) return <p className="py-10 text-center text-muted">{t.common.loading}</p>;
 
   return (
-    <div className="mx-auto max-w-[900px] space-y-5">
+    <div className={`mx-auto space-y-5 ${view === "analyze" ? "max-w-[1100px]" : "max-w-[900px]"}`}>
       <div className="rounded-xl border border-line bg-white p-5 shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="font-display text-[28px] leading-none">{t.results.count(results.total)}</p>
             {results.quota !== null && <p className="mt-2 text-sm text-muted">{t.results.quota(results.total, results.quota)}</p>}
           </div>
-          <Button variant="outline" onClick={() => exportCsv(form.id, form.title).catch((e) => setError(e instanceof Error ? e.message : t.common.error))} disabled={!results.total}>
-            <DownloadIcon className="size-4" />
-            {t.results.export}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => download("xlsx")} disabled={!results.total || exporting !== null}>
+              <DownloadIcon className="size-4" />
+              {exporting === "xlsx" ? t.common.loading : t.results.exportExcel}
+            </Button>
+            <Button variant="outline" onClick={() => download("csv")} disabled={!results.total || exporting !== null} aria-label={t.results.export}>
+              <DownloadIcon className="size-4" />
+              {exporting === "csv" ? t.common.loading : t.results.exportCsv}
+            </Button>
+          </div>
         </div>
         {results.held > 0 && (
           <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">{t.results.held(results.held)}</p>
@@ -108,6 +128,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
               onChange={setView}
               tabs={[
                 { key: "summary", label: t.results.summary },
+                { key: "analyze", label: t.results.analyze },
                 { key: "individual", label: t.results.individual },
                 { key: "table", label: t.results.table },
               ]}
@@ -122,6 +143,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
       ) : (
         <div role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
           {view === "summary" && <Summary results={results} t={t} locale={locale} />}
+          {view === "analyze" && <AnalyzePanel results={results} questions={questions} t={t} />}
           {view === "individual" && (
             <Individual rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} onDelete={canDelete ? remove : undefined} />
           )}

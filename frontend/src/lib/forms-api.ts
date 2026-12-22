@@ -94,11 +94,16 @@ export interface FormSettings {
   show_progress: boolean;
   shuffle_questions: boolean;
   public_link: boolean;
-  theme: { accent: string };
+  theme: { accent: string; cover: CoverName };
 }
+
+/** Ready-made cover images drawn in the browser (see components/forms/covers.tsx); "" = none. */
+export type CoverName = "" | "accent" | "waves" | "dots" | "lines" | "sunrise" | "hills" | "ocean" | "geo";
 
 export interface Theme {
   accent: string;
+  /** Empty when an uploaded banner is used instead. */
+  cover: CoverName;
   banner_url: string | null;
   logo_url: string | null;
 }
@@ -164,6 +169,8 @@ export interface QuestionSummary {
   columns?: Item[];
   rows?: { id: string; label: string; counts: number[] }[];
   recent?: string[];
+  /** Short text only: the most frequent answers (case and spacing ignored). */
+  top?: { label: string; count: number }[];
 }
 
 export interface FormResults {
@@ -194,7 +201,12 @@ export const createForm = (title?: string) => api<FormDetail>("/forms", json({ t
 export const getForm = (id: string) => api<FormDetail>(`/forms/${id}`);
 export const patchForm = (
   id: string,
-  body: Partial<{ title: string; description: string; status: FormStatus; settings: Partial<FormSettings> }>,
+  body: Partial<{
+    title: string;
+    description: string;
+    status: FormStatus;
+    settings: Partial<Omit<FormSettings, "theme"> & { theme: Partial<FormSettings["theme"]> }>;
+  }>,
 ) => api<FormDetail>(`/forms/${id}`, json(body, "PATCH"));
 export const deleteForm = (id: string) => api<null>(`/forms/${id}`, { method: "DELETE" });
 export const saveContent = (id: string, doc: { revision: number; title: string; description: string; sections: Section[] }) =>
@@ -223,8 +235,9 @@ export const listResponses = (id: string, page = 1, pageSize = 50) =>
 export const deleteResponse = (id: string, rid: string) =>
   api<null>(`/forms/${id}/responses/${rid}`, { method: "DELETE" });
 export const downloadAnswerFile = (url: string, name: string) => downloadFile(url, name);
-export const exportCsv = (id: string, title: string) =>
-  downloadFile(`/forms/${id}/export.csv`, `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "form"} - responses.csv`);
+const exportName = (title: string, ext: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "form"} - responses.${ext}`;
+export const exportCsv = (id: string, title: string) => downloadFile(`/forms/${id}/export.csv`, exportName(title, "csv"));
+export const exportXlsx = (id: string, title: string) => downloadFile(`/forms/${id}/export.xlsx`, exportName(title, "xlsx"));
 
 /** Absolute URL of a theme image (served by the API without auth). */
 export const assetUrl = (path: string | null) => (path ? `${API_URL}${path}` : null);

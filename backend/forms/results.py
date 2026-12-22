@@ -1,4 +1,4 @@
-"""Representations sent to the frontend, the Summary tab's statistics, and the CSV export."""
+"""Representations sent to the frontend, the Summary tab's statistics, and the CSV / Excel exports."""
 
 import csv
 import io
@@ -12,6 +12,7 @@ from django.utils import timezone
 from .access import response_quota
 from .models import Form, FormQuestion, FormResponse
 from .schema import full_settings
+from .xlsx import build_xlsx
 
 T = FormQuestion.Type
 
@@ -48,6 +49,7 @@ def theme_out(form, settings):
     v = int(form.updated_at.timestamp()) if form.updated_at else 0  # cache-buster after a new upload
     return {
         "accent": settings["theme"]["accent"],
+        "cover": "" if form.banner else settings["theme"].get("cover", ""),
         "banner_url": f"{base}/banner?v={v}" if form.banner else None,
         "logo_url": f"{base}/logo?v={v}" if form.logo else None,
     }
@@ -116,6 +118,21 @@ def _labels(q, key="choices"):
     return {c["id"]: c["label"] for c in (q.options_json or {}).get(key, [])}
 
 
+def top_values(texts, limit=10):
+    """Most frequent short answers, so a typed "District" can be counted like a choice.
+
+    Answers are grouped ignoring case and extra spaces ("hodan", " Hodan ") and shown with
+    the spelling most people used.
+    """
+    groups = defaultdict(Counter)
+    for t in texts:
+        clean = " ".join(t.split())
+        if clean:
+            groups[clean.casefold()][clean] += 1
+    ranked = sorted(groups.values(), key=lambda c: (-sum(c.values()), c.most_common(1)[0][0].casefold()))
+    return [{"label": c.most_common(1)[0][0], "count": sum(c.values())} for c in ranked[:limit]]
+
+
 def summary(form):
     questions = list(FormQuestion.objects.filter(form=form).select_related("section").order_by("section__order_index", "order_index"))
     valid = form.responses.filter(status=FormResponse.Status.VALID)
@@ -178,6 +195,8 @@ def summary(form):
             texts = [v for v in vals if isinstance(v, str)]
             item["answered"] = len(texts)
             item["recent"] = texts[-20:][::-1]
+            if q.type == T.SHORT_TEXT:
+                item["top"] = top_values(texts)
         out.append(item)
     _, held = counts(form)
     return {"total": total, "held": held, "quota": response_quota(form), "timeline": timeline, "questions": out}
@@ -207,7 +226,8 @@ def _render(q, value, files):
     return value
 
 
-def export_csv(form):
+def export_table(form):
+    """Header and rows of every valid response, shared by the CSV and Excel exports."""
     questions = list(FormQuestion.objects.filter(form=form).select_related("section").order_by("section__order_index", "order_index"))
     settings = full_settings(form.settings_json)
     with_email = settings["collect_emails"] != "off" or form.responses.exclude(respondent_email="").exists()
@@ -224,10 +244,7 @@ def export_csv(form):
             header.append(label)
             columns.append((q, None))
 
-    buf = io.StringIO()
-    buf.write("\ufeff")  # BOM: Excel opens UTF-8 (Somali/Arabic text) correctly
-    writer = csv.writer(buf, quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
-    writer.writerow([safe_cell(h) for h in header])
+    rows = []
     responses = form.responses.filter(status=FormResponse.Status.VALID).order_by("submitted_at").prefetch_related("answers")
     for resp in responses:
         values, files = {}, defaultdict(list)
@@ -249,8 +266,25 @@ def export_csv(form):
                     row.append(cols.get(cell, cell) if cell else "")
             else:
                 row.append(_render(q, values.get(q.id), files.get(q.id, [])))
+        rows.append(row)
+    return header, rows
+
+
+def export_csv(form):
+    header, rows = export_table(form)
+    buf = io.StringIO()
+    buf.write("\ufeff")  # BOM: Excel opens UTF-8 (Somali/Arabic text) correctly
+    writer = csv.writer(buf, quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
+    writer.writerow([safe_cell(h) for h in header])
+    for row in rows:
         writer.writerow([safe_cell(c) for c in row])
     return buf.getvalue()
+
+
+def export_xlsx(form):
+    """A real Excel workbook; cells are inline text, so nothing is ever run as a formula."""
+    header, rows = export_table(form)
+    return build_xlsx(header, rows, title=form.title)
 
 
 def form_public(form, settings, *, preview):
@@ -268,4 +302,4 @@ def form_public(form, settings, *, preview):
     }
 
 
-__all__ = ["Form", "form_out", "response_out", "summary", "export_csv", "safe_cell", "form_public"]
+__all__ = ["Form", "form_out", "response_out", "summary", "export_csv", "export_xlsx", "safe_cell", "form_public"]
