@@ -10,7 +10,9 @@ import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
 
 const ROLES: Role[] = ["student", "researcher", "lecturer", "inst_admin", "super_admin"];
-const STATUSES: UserStatus[] = ["active", "deactivated", "suspended", "deleted"];
+// Deleted accounts have their own section (view "deleted"), with Restore and Delete permanently.
+const STATUSES: UserStatus[] = ["active", "deactivated", "suspended"];
+type View = "active" | "deleted";
 
 const EMPTY: UserQuery = {
   search: "",
@@ -59,10 +61,20 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ user: AdminUser; action: UserAction } | null>(null);
+  const [view, setView] = useState<View>("active");
+  const [deletedCount, setDeletedCount] = useState<number | null>(null);
+
+  // /admin/users?view=deleted opens the Deleted users section.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (new URLSearchParams(window.location.search).get("view") === "deleted") setView("deleted");
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
 
   const load = useCallback(() => {
     setLoading(true);
-    fetchUsers(query)
+    fetchUsers(view === "deleted" ? { ...query, status: "deleted" } : query)
       .then((d) => {
         setRows(d.results);
         setCount(d.count);
@@ -70,7 +82,21 @@ export default function AdminUsersPage() {
       })
       .catch((e) => setError(e instanceof Error ? e.message : u.loadError))
       .finally(() => setLoading(false));
-  }, [query, u.loadError]);
+    // The tab shows how many deleted accounts wait for a decision.
+    fetchUsers({ ...EMPTY, status: "deleted" })
+      .then((d) => setDeletedCount(d.count))
+      .catch(() => setDeletedCount(null));
+  }, [query, view, u.loadError]);
+
+  function openView(next: View) {
+    setView(next);
+    setQuery(EMPTY);
+    setNotice(null);
+    const url = new URL(window.location.href);
+    if (next === "deleted") url.searchParams.set("view", "deleted");
+    else url.searchParams.delete("view");
+    window.history.replaceState(null, "", url);
+  }
 
   useEffect(() => {
     const id = setTimeout(load, query.search ? 250 : 0); // debounce typing only
@@ -93,7 +119,28 @@ export default function AdminUsersPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <h1 className="mb-8 font-display text-[32px] leading-tight">{u.title}</h1>
+      <h1 className="mb-6 font-display text-[32px] leading-tight">{u.title}</h1>
+
+      <div role="tablist" aria-label={u.title} className="mb-6 flex gap-1 border-b border-line">
+        {(["active", "deleted"] as View[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => view !== key && openView(key)}
+            className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
+              view === key ? "border-accent text-primary" : "border-transparent text-muted hover:text-primary"
+            }`}
+          >
+            {u.views[key]}
+            {key === "deleted" && deletedCount !== null && (
+              <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">{deletedCount}</span>
+            )}
+          </button>
+        ))}
+      </div>
+      {view === "deleted" && <p className="mb-4 max-w-3xl text-sm text-muted">{u.deletedIntro}</p>}
 
       <Card className="p-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -116,17 +163,19 @@ export default function AdminUsersPage() {
               <option value="lecturer_requested">{u.lecturerRequests}</option>
             </select>
           </label>
-          <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-primary">{u.status}</span>
-            <select value={query.status} onChange={(e) => set({ status: e.target.value })} className={selectClass}>
-              <option value="">{u.allStatuses}</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {a.status[s]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {view === "active" && (
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-primary">{u.status}</span>
+              <select value={query.status} onChange={(e) => set({ status: e.target.value })} className={selectClass}>
+                <option value="">{u.allStatuses}</option>
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {a.status[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-primary">{u.sort}</span>
             <select value={query.ordering} onChange={(e) => set({ ordering: e.target.value })} className={selectClass}>
@@ -174,7 +223,10 @@ export default function AdminUsersPage() {
         <table className="w-full text-sm">
           <thead className="border-b border-line text-muted">
             <tr>
-              {[u.name, u.email, u.role, u.status, u.joined, u.lastLogin, u.actions].map((h) => (
+              {(view === "deleted"
+                ? [u.name, u.email, u.role, u.deletedOn, u.deletedBy, u.reason, u.actions]
+                : [u.name, u.email, u.role, u.status, u.joined, u.lastLogin, u.actions]
+              ).map((h) => (
                 <th key={h} className="px-4 py-3 text-start font-medium">
                   {h}
                 </th>
@@ -201,42 +253,75 @@ export default function AdminUsersPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${BADGE[row.status]}`}>
-                      {row.anonymized_at ? a.purge.badge : a.status[row.status]}
-                    </span>
-                    {row.status_reason && row.status !== "active" && (
-                      <p className="mt-1 max-w-[16rem] text-xs text-muted">{row.status_reason}</p>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-muted">{fmt.format(new Date(row.date_joined))}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-muted">
-                    {row.last_login ? fmt.format(new Date(row.last_login)) : u.never}
-                  </td>
-                  <td className="px-4 py-3">
-                    {!isMe && !row.anonymized_at && (
-                      <select
-                        aria-label={`${u.actions}: ${row.full_name}`}
-                        value=""
-                        onChange={(e) => e.target.value && setDialog({ user: row, action: e.target.value as UserAction })}
-                        className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
-                      >
-                        <option value="">{u.chooseAction}</option>
-                        {actionsFor(row.status, !!row.anonymized_at).map((act) => (
-                          <option key={act} value={act}>
-                            {actionLabel[act]}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
+                  {view === "deleted" ? (
+                    <>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted">
+                        {row.status_changed_at ? fmt.format(new Date(row.status_changed_at)) : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-muted">{row.status_changed_by?.full_name ?? "—"}</td>
+                      <td className="min-w-[10rem] max-w-[16rem] px-4 py-3 text-muted">{row.status_reason || "—"}</td>
+                      <td className="px-4 py-3">
+                        {row.anonymized_at ? (
+                          <span className="inline-flex whitespace-nowrap rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-700">
+                            {a.purge.badge}
+                          </span>
+                        ) : (
+                          <div className="flex flex-col gap-2 whitespace-nowrap">
+                            <Button size="sm" variant="outline" onClick={() => setDialog({ user: row, action: "restore" })}>
+                              {a.actionsMenu.restore}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setDialog({ user: row, action: "purge" })}
+                              className="border-red-200! text-red-800! hover:bg-red-50!"
+                            >
+                              {a.purge.menu}
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${BADGE[row.status]}`}>
+                          {row.anonymized_at ? a.purge.badge : a.status[row.status]}
+                        </span>
+                        {row.status_reason && row.status !== "active" && (
+                          <p className="mt-1 max-w-[16rem] text-xs text-muted">{row.status_reason}</p>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted">{fmt.format(new Date(row.date_joined))}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted">
+                        {row.last_login ? fmt.format(new Date(row.last_login)) : u.never}
+                      </td>
+                      <td className="px-4 py-3">
+                        {!isMe && !row.anonymized_at && (
+                          <select
+                            aria-label={`${u.actions}: ${row.full_name}`}
+                            value=""
+                            onChange={(e) => e.target.value && setDialog({ user: row, action: e.target.value as UserAction })}
+                            className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
+                          >
+                            <option value="">{u.chooseAction}</option>
+                            {actionsFor(row.status, !!row.anonymized_at).map((act) => (
+                              <option key={act} value={act}>
+                                {actionLabel[act]}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </td>
+                    </>
+                  )}
                 </tr>
               );
             })}
             {!loading && rows.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-muted">
-                  {u.noUsers}
+                  {view === "deleted" ? u.noDeleted : u.noUsers}
                 </td>
               </tr>
             )}
