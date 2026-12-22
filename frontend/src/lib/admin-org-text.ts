@@ -157,6 +157,7 @@ const en = {
     features: {
       ai_assistant: "AI Research Assistant",
       csv_export: "CSV export",
+      excel_export: "Excel export",
     },
     expired: "Period ended",
     actions: {
@@ -388,6 +389,7 @@ const so: OrgText = {
     features: {
       ai_assistant: "Kaaliyaha Cilmi-baarista AI",
       csv_export: "U dhoofinta CSV",
+      excel_export: "U dhoofinta Excel",
     },
     expired: "Muddadu way dhammaatay",
     actions: {
@@ -617,6 +619,7 @@ const ar: OrgText = {
     features: {
       ai_assistant: "مساعد البحث بالذكاء الاصطناعي",
       csv_export: "تصدير CSV",
+      excel_export: "تصدير Excel",
     },
     expired: "انتهت الفترة",
     actions: {

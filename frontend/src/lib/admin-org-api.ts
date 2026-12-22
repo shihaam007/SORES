@@ -24,7 +24,7 @@ export type Interval = "month" | "year";
 export const LIMIT_KEYS = ["max_projects", "max_forms", "max_responses_per_month", "max_collaborators"] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 
-export const FEATURE_KEYS = ["ai_assistant", "csv_export"] as const;
+export const FEATURE_KEYS = ["ai_assistant", "csv_export", "excel_export"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 export const PROVIDERS: Provider[] = ["waafi_evc", "zaad", "sahal", "stripe", "cash", "manual"];

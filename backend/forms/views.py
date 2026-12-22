@@ -457,6 +457,7 @@ class ExportXlsxView(APIView):
     @extend_schema(responses={(200, XLSX_TYPE): OpenApiTypes.BINARY})
     def get(self, request, pk):
         form, _ = get_form_for(request.user, pk)
+        entitlements.require_feature(entitlements.for_user(form.owner), "excel_export", what="Excel export")
         release_held(form)
         res = HttpResponse(export_xlsx(form), content_type=XLSX_TYPE)
         res["Content-Disposition"] = f'attachment; filename="form-{form.id}-responses.xlsx"'

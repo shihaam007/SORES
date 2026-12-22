@@ -132,9 +132,12 @@ class OwnershipTests(FormsBase):
         self.assertEqual((res.status_code, res.data["code"]), (403, "plan_limit"))
         res = self.client.get(f"{API}forms/{form['id']}/export.csv")
         self.assertEqual((res.status_code, res.data["code"]), (403, "plan_feature"))
+        res = self.client.get(f"{API}forms/{form['id']}/export.xlsx")
+        self.assertEqual((res.status_code, res.data["code"]), (403, "plan_feature"))
         give_plan(self.owner, "pro")  # Pro: 5 collaborators and CSV
         self.assertEqual(self.post(f"forms/{form['id']}/collaborators", {"email": self.other.email, "role": "viewer"}).status_code, 201)
         self.assertEqual(self.client.get(f"{API}forms/{form['id']}/export.csv").status_code, 200)
+        self.assertEqual(self.client.get(f"{API}forms/{form['id']}/export.xlsx").status_code, 200)
         Plan.objects.filter(slug="pro-academic").update(limits={**catalog.LIMITS["pro"], "max_collaborators": 1})
         res = self.post(f"forms/{form['id']}/collaborators", {"email": self.uni["a"]["lecturer"].email, "role": "viewer"})
         self.assertEqual(res.status_code, 403)
