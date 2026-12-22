@@ -14,8 +14,8 @@ export type SubStatus =
   | "suspended"
   | "expired"
   | "cancelled";
-export type PayStatus = "pending" | "paid" | "failed" | "refunded";
-export type Provider = "waafi_evc" | "zaad" | "sahal" | "stripe" | "cash" | "manual";
+export type PayStatus = "pending" | "paid" | "failed" | "cancelled" | "refunded";
+export type Provider = "waafi_evc" | "zaad" | "sahal" | "card" | "stripe" | "cash" | "manual";
 export type Audience = "individual" | "institution";
 export type Segment = "academic" | "industry";
 export type Interval = "month" | "year";
@@ -27,8 +27,8 @@ export type LimitKey = (typeof LIMIT_KEYS)[number];
 export const FEATURE_KEYS = ["ai_assistant", "csv_export", "excel_export"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
-export const PROVIDERS: Provider[] = ["waafi_evc", "zaad", "sahal", "stripe", "cash", "manual"];
-export const PAY_STATUSES: PayStatus[] = ["pending", "paid", "failed", "refunded"];
+export const PROVIDERS: Provider[] = ["waafi_evc", "zaad", "sahal", "card", "stripe", "cash", "manual"];
+export const PAY_STATUSES: PayStatus[] = ["pending", "paid", "failed", "cancelled", "refunded"];
 export const SUB_STATUSES: SubStatus[] = [
   "trial",
   "pending_payment",
@@ -144,6 +144,22 @@ export interface Payment {
   paid_at: string | null;
   recorded_by: { id: string; full_name: string } | null;
   created_at: string;
+  /** Online checkout: "waafipay"; empty for payments recorded by hand. */
+  gateway: string;
+  /** Our unique reference sent to the gateway. */
+  merchant_reference: string | null;
+  gateway_transaction_id: string;
+  gateway_status: string;
+  failure_reason: string;
+  payer_account: string;
+  /** When the server confirmed it with the gateway. */
+  verified_at: string | null;
+}
+
+/** GET/PUT admin/billing/payment-methods */
+export interface PaymentMethodsAdmin {
+  methods: import("./billing-api").CheckoutMethodState[];
+  gateway: { name: string; configured: boolean; cards: boolean; environment: "sandbox" | "production"; webhooks: boolean; webhook_url: string };
 }
 
 export interface BillingSummary {
@@ -218,6 +234,11 @@ export const billingApi = {
   setPaymentStatus: (id: string, status: PayStatus, note: string) =>
     patch<Payment>(`/admin/payments/${id}/status`, { status, note }),
   approvePayment: (id: string) => post<Payment>(`/admin/payments/${id}/approve`),
+  /** Online payments: ask the gateway again (never marked paid by hand). */
+  checkPayment: (id: string) => post<Payment>(`/admin/payments/${id}/check`),
+  paymentMethods: () => api<PaymentMethodsAdmin>("/admin/billing/payment-methods"),
+  setPaymentMethods: (disabled: string[]) =>
+    api<PaymentMethodsAdmin>("/admin/billing/payment-methods", { method: "PUT", body: JSON.stringify({ disabled }) }),
   rejectPayment: (id: string, reason: string) => post<Payment>(`/admin/payments/${id}/reject`, { reason }),
 };
 

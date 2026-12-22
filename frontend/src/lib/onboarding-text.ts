@@ -47,7 +47,7 @@ const en = {
   skip: "Skip, use the Free plan",
   saving: "Saving…",
   nameRequired: "Enter your full name to continue.",
-  pendingNote: "Paid plans start after payment is confirmed. Until then you can use SORES on the Free features.",
+  pendingNote: "You pay on the next step. A paid plan opens only after the payment is confirmed; until then you have the Free features.",
   error: "Something went wrong. Please try again.",
 };
 
@@ -97,7 +97,7 @@ const so: OnboardingText = {
   skip: "Ka bood, isticmaal qorshaha Free",
   saving: "Waa la kaydinayaa…",
   nameRequired: "Geli magacaaga oo buuxa si aad u sii wadato.",
-  pendingNote: "Qorshayaasha lacagta leh waxay bilaabmaan marka lacagta la xaqiijiyo. Inta ka horreysa waxaad isticmaali kartaa adeegyada Free.",
+  pendingNote: "Lacagta waxaad ku bixinaysaa tallaabada xigta. Qorshaha lacagta leh wuxuu furmaa marka lacagta la xaqiijiyo; inta ka horreysa waxaad haysataa adeegyada Free.",
   error: "Wax baa khaldamay. Fadlan isku day mar kale.",
 };
 
@@ -145,7 +145,7 @@ const ar: OnboardingText = {
   skip: "تخطَّ واستخدم الخطة المجانية",
   saving: "جارٍ الحفظ…",
   nameRequired: "أدخل اسمك الكامل للمتابعة.",
-  pendingNote: "تبدأ الخطط المدفوعة بعد تأكيد الدفع. حتى ذلك الحين يمكنك استخدام ميزات الخطة المجانية.",
+  pendingNote: "تدفع في الخطوة التالية. لا تُفتح الخطة المدفوعة إلا بعد تأكيد الدفع؛ وحتى ذلك الحين لديك ميزات الخطة المجانية.",
   error: "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
 };
 

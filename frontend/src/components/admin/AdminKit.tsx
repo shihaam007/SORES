@@ -81,7 +81,7 @@ export const SUB_TONE: Record<string, Tone> = {
   expired: "gray",
   cancelled: "red",
 };
-export const PAY_TONE: Record<string, Tone> = { pending: "amber", paid: "green", failed: "red", refunded: "gray" };
+export const PAY_TONE: Record<string, Tone> = { pending: "amber", paid: "green", failed: "red", refunded: "gray", cancelled: "gray" };
 export const INST_TONE: Record<string, Tone> = { pending: "amber", approved: "green", rejected: "red", suspended: "red" };
 
 export function Notice({ message }: { message: string | null }) {

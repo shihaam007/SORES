@@ -169,6 +169,23 @@ CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
 CORS_ALLOW_HEADERS = (*default_headers, "x-respondent-token")
 
 
+# Payments (billing/gateways.py). Secrets live only here, from the environment (backend/.env):
+# never in the database, the frontend or git. Without them the WaafiPay methods show as unavailable.
+WAAFIPAY = {
+    "ENV": os.getenv("WAAFIPAY_ENV", "sandbox"),  # sandbox | production
+    "MERCHANT_UID": os.getenv("WAAFIPAY_MERCHANT_UID", ""),
+    "STORE_ID": os.getenv("WAAFIPAY_STORE_ID", ""),
+    "HPP_KEY": os.getenv("WAAFIPAY_HPP_KEY", ""),
+    # Returned once by WEBHOOK_REGISTER; signs every webhook (HMAC-SHA256).
+    "WEBHOOK_SECRET": os.getenv("WAAFIPAY_WEBHOOK_SECRET", ""),
+    # The paymentMethod value WaafiPay gives you for card payments on the hosted page (not in its public docs).
+    "CARD_METHOD": os.getenv("WAAFIPAY_CARD_METHOD", ""),
+}
+# Where the gateway sends the browser back (this API) and where we then send people (the web app).
+PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000/api/v1").rstrip("/")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+
+
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",

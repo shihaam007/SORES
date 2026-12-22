@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Dialog, Field, Notice, PAY_TONE, Pager, SUB_TONE, Select, TextArea, errorText } from "@/components/admin/AdminKit";
 import { Button, Card, ErrorNote } from "@/components/ui";
+import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { PAGE_SIZE } from "@/lib/admin-api";
 import {
   FEATURE_KEYS,
@@ -18,6 +19,7 @@ import {
   type BillingSummary,
   type PayStatus,
   type Payment,
+  type PaymentMethodsAdmin,
   type Plan,
   type PlanInput,
   type Provider,
@@ -897,6 +899,7 @@ function PaymentsView({ o, locale, version, onChanged }: { o: OrgText; locale: s
 
   return (
     <>
+      <PaymentMethodsPanel locale={locale} onChanged={onChanged} />
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label={o.common.search} value={filters.search} placeholder={b.cols.reference} onChange={(e) => set({ search: e.target.value })} />
         <Select label={b.cols.status} value={filters.status} onChange={(e) => set({ status: e.target.value })}>
@@ -940,9 +943,19 @@ function PaymentsView({ o, locale, version, onChanged }: { o: OrgText; locale: s
                   <p className="text-xs text-muted">{p.subscription_label.plan}</p>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 tabular-nums">{formatMoney(p.amount, p.currency, locale)}</td>
-                <td className="px-4 py-3">{b.provider[p.provider]}</td>
+                <td className="px-4 py-3">
+                  {b.provider[p.provider] ?? p.provider}
+                  {p.gateway && <p className="text-xs text-muted">{CHECKOUT_TEXT[locale as keyof typeof CHECKOUT_TEXT].admin.online} · {p.payer_account}</p>}
+                </td>
                 <td className="px-4 py-3" dir="ltr">
-                  {p.reference || o.common.none}
+                  {(p.gateway ? p.merchant_reference : p.reference || p.merchant_reference) || o.common.none}
+                  {!p.gateway && p.reference && p.merchant_reference && <p className="text-xs text-muted">{p.merchant_reference}</p>}
+                  {p.gateway_transaction_id && (
+                    <p className="text-xs text-muted">
+                      {CHECKOUT_TEXT[locale as keyof typeof CHECKOUT_TEXT].admin.tx}: {p.gateway_transaction_id}
+                    </p>
+                  )}
+                  {p.failure_reason && <p className="mt-1 max-w-[14rem] text-xs text-red-700" dir="auto">{p.failure_reason}</p>}
                   {p.note && <p className="mt-1 max-w-[14rem] text-xs text-muted" dir="auto">{p.note}</p>}
                 </td>
                 <td className="px-4 py-3">
@@ -950,7 +963,21 @@ function PaymentsView({ o, locale, version, onChanged }: { o: OrgText; locale: s
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-1.5">
-                    {p.status === "pending" && (
+                    {p.status === "pending" && p.gateway && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          billingApi
+                            .checkPayment(p.id)
+                            .then((r) => onChanged(b.payStatus[r.status]))
+                            .catch((e) => setError(errorText(e, o.common.loadError)))
+                        }
+                      >
+                        {CHECKOUT_TEXT[locale as keyof typeof CHECKOUT_TEXT].admin.check}
+                      </Button>
+                    )}
+                    {p.status === "pending" && !p.gateway && (
                       <>
                         <Button size="sm" onClick={() => setVerifying({ payment: p, approve: true })}>
                           {uniText(locale).admin.approve}
@@ -1093,5 +1120,75 @@ function VerifyPaymentDialog({
     >
       {!approve && <TextArea label={o.common.reason} value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus />}
     </Dialog>
+  );
+}
+
+/** Super Admin: which checkout methods people may use, and whether WaafiPay is connected. */
+function PaymentMethodsPanel({ locale, onChanged }: { locale: string; onChanged: (m: string) => void }) {
+  const t = CHECKOUT_TEXT[(locale in CHECKOUT_TEXT ? locale : "en") as keyof typeof CHECKOUT_TEXT];
+  const [data, setData] = useState<PaymentMethodsAdmin | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    billingApi.paymentMethods().then(setData).catch((e) => setError(errorText(e, t.errors.generic)));
+  }, [t.errors.generic]);
+
+  if (!data) return error ? <ErrorNote message={error} /> : null;
+
+  const toggle = async (key: string) => {
+    const disabled = data.methods.filter((m) => (m.key === key ? m.enabled : !m.enabled)).map((m) => m.key);
+    setSaving(true);
+    try {
+      setData(await billingApi.setPaymentMethods(disabled));
+      onChanged(t.admin.saved);
+    } catch (e) {
+      setError(errorText(e, t.errors.generic));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const g = data.gateway;
+  return (
+    <Card className="mb-6 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg">{t.admin.title}</h2>
+          <p className="mt-0.5 text-sm text-muted">{t.admin.subtitle}</p>
+        </div>
+        <div className="text-sm">
+          <Badge tone={g.configured ? "green" : "amber"}>{g.configured ? t.admin.configured(g.environment) : t.admin.gateway}</Badge>
+          {g.configured && <Badge tone={g.webhooks ? "green" : "amber"}>{g.webhooks ? t.admin.webhooks : t.admin.noWebhooks}</Badge>}
+        </div>
+      </div>
+      {!g.configured && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{t.admin.notConfigured}</p>}
+      <p className="mt-3 text-xs text-muted">
+        {t.admin.webhookUrl}: <span dir="ltr" className="font-mono">{g.webhook_url}</span>
+      </p>
+      <ErrorNote message={error} />
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        {data.methods.map((m) => (
+          <li key={m.key} className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2.5">
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">{t.method[m.key].name}</span>
+              {m.reason === "not_configured" && <span className="block text-xs text-amber-800">{t.admin.needsGateway}</span>}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={m.enabled}
+              aria-label={t.method[m.key].name}
+              disabled={saving}
+              onClick={() => toggle(m.key)}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${m.enabled ? "bg-accent" : "bg-line"}`}
+            >
+              <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-[inset-inline-start] ${m.enabled ? "start-[22px]" : "start-0.5"}`} />
+              <span className="sr-only">{m.enabled ? t.admin.on : t.admin.off}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
