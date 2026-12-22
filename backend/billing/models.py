@@ -6,7 +6,10 @@ from accounts.models import TimeStampedModel
 
 # Xadadka la ogol yahay ee `Plan.limits` (null = aan xad lahayn).
 LIMIT_KEYS = (
+    "max_projects",
     "max_forms",
+    "max_responses_per_month",
+    "max_collaborators",
     "max_responses_per_form",
     "ai_searches_per_month",
     "pdf_chats",

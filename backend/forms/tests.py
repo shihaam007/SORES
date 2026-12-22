@@ -9,8 +9,9 @@ from django.test import override_settings
 from django.utils import timezone
 
 from accounts.testing import API, RBACBase
+from billing import catalog
 from billing.models import Plan, Subscription
-from core.models import SystemSetting
+from billing.testing import give_plan
 
 from .models import Form, FormResponse
 from .results import safe_cell
@@ -34,6 +35,8 @@ class FormsBase(RBACBase):
         super().setUp()
         self.owner = self.researcher
         self.other = self.uni["a"]["student"]
+        # The form owner is on Scale (no limits); quota tests set their own limits.
+        give_plan(self.owner, "scale")
 
     def put(self, path, data):
         return self.client.put(API + path, data, format="json")
@@ -116,13 +119,42 @@ class OwnershipTests(FormsBase):
         self.assertEqual(self.get(f"forms/{form['id']}").status_code, 404)
 
     def test_plan_form_limit(self):
-        plan = Plan.objects.create(name="Free", slug="free-t", price=0, limits={"max_forms": 1})
-        now = timezone.now()
-        Subscription.objects.create(plan=plan, user=self.owner, started_at=now, current_period_start=now)
+        give_plan(self.owner, "free")  # Free: 1 form
         self.new_form()
         res = self.post("forms", {"title": "Second"})
         self.assertEqual(res.status_code, 403)
         self.assertEqual(res.data["code"], "form_limit")
+
+    def test_plan_collaborators_and_csv(self):
+        form = self.new_form()
+        give_plan(self.owner, "plus")  # Plus: no collaborators, no CSV export
+        res = self.post(f"forms/{form['id']}/collaborators", {"email": self.other.email, "role": "viewer"})
+        self.assertEqual((res.status_code, res.data["code"]), (403, "plan_limit"))
+        res = self.client.get(f"{API}forms/{form['id']}/export.csv")
+        self.assertEqual((res.status_code, res.data["code"]), (403, "plan_feature"))
+        give_plan(self.owner, "pro")  # Pro: 5 collaborators and CSV
+        self.assertEqual(self.post(f"forms/{form['id']}/collaborators", {"email": self.other.email, "role": "viewer"}).status_code, 201)
+        self.assertEqual(self.client.get(f"{API}forms/{form['id']}/export.csv").status_code, 200)
+        Plan.objects.filter(slug="pro-academic").update(limits={**catalog.LIMITS["pro"], "max_collaborators": 1})
+        res = self.post(f"forms/{form['id']}/collaborators", {"email": self.uni["a"]["lecturer"].email, "role": "viewer"})
+        self.assertEqual(res.status_code, 403)
+
+    def test_monthly_limit_is_shared_by_all_forms_and_pending_plans_do_not_count(self):
+        from billing.models import Subscription as Sub
+
+        give_plan(self.owner, "pro", limits={**catalog.LIMITS["pro"], "max_responses_per_month": 2})
+        f1 = self.build([{"id": uid(), "questions": [text_q()]}])
+        f2 = self.build([{"id": uid(), "questions": [text_q()]}])
+        self.submit(f1, {})
+        self.submit(f2, {})
+        self.submit(f2, {})
+        self.assertEqual(FormResponse.objects.filter(status="held").count(), 1)
+        self.as_(self.owner)
+        limits = self.get("forms").data["limits"]
+        self.assertEqual((limits["responses_per_month"], limits["responses_this_month"]), (2, 2))
+        # A plan waiting for payment unlocks nothing: the owner falls back to Free (1 form).
+        Sub.objects.filter(user=self.owner, status="active").update(status="pending_payment")
+        self.assertEqual(self.get("forms").data["limits"]["max_forms"], 1)
 
 
 class BuilderTests(FormsBase):
@@ -387,16 +419,16 @@ class FileTests(FormsBase):
 
 class ResultsTests(FormsBase):
     def test_quota_holds_and_releases(self):
-        SystemSetting.objects.create(key="default_form_response_quota", value=2)
+        give_plan(self.owner, "pro", limits={**catalog.LIMITS["pro"], "max_responses_per_month": 2})
         form = self.build([{"id": uid(), "questions": [text_q()]}])
         for _ in range(3):
             self.assertEqual(self.submit(form, {}).status_code, 201)
         self.assertEqual(FormResponse.objects.filter(status="held").count(), 1)
         self.as_(self.owner)
         data = self.get(f"forms/{form['id']}/summary").data
-        self.assertEqual((data["total"], data["held"], data["quota"]), (2, 1, 2))
+        self.assertEqual((data["total"], data["held"], data["quota"], data["month_used"]), (2, 1, 2, 2))
         self.assertEqual(self.get(f"forms/{form['id']}/responses").data["count"], 2)
-        SystemSetting.objects.filter(key="default_form_response_quota").update(value=5)
+        Plan.objects.filter(slug="pro-academic").update(limits={**catalog.LIMITS["pro"], "max_responses_per_month": 5})
         data = self.get(f"forms/{form['id']}/summary").data
         self.assertEqual((data["total"], data["held"]), (3, 0))
 
@@ -512,7 +544,7 @@ class ResultsTests(FormsBase):
 class AdminFormsTests(FormsBase):
     def setUp(self):
         super().setUp()
-        SystemSetting.objects.create(key="default_form_response_quota", value=2)
+        give_plan(self.owner, "pro", limits={**catalog.LIMITS["pro"], "max_responses_per_month": 2})
         self.full = self.build([{"id": uid(), "questions": [text_q()]}])
         for _ in range(3):
             self.assertEqual(self.submit(self.full, {}).status_code, 201)  # 2 valid + 1 held
@@ -543,7 +575,7 @@ class AdminFormsTests(FormsBase):
         self.assertEqual((res.status_code, res.data["status"]), (200, "closed"))
         self.assertEqual(self.post(f"admin/forms/{fid}/reopen").data["status"], "published")
 
-        SystemSetting.objects.filter(key="default_form_response_quota").update(value=5)
+        Plan.objects.filter(slug="pro-academic").update(limits={**catalog.LIMITS["pro"], "max_responses_per_month": 5})
         res = self.post(f"admin/forms/{fid}/release-held")
         self.assertEqual((res.data["released"], res.data["form"]["held"]), (1, 0))
 

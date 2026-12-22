@@ -103,7 +103,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="font-display text-[28px] leading-none">{t.results.count(results.total)}</p>
-            {results.quota !== null && <p className="mt-2 text-sm text-muted">{t.results.quota(results.total, results.quota)}</p>}
+            {results.quota !== null && <p className="mt-2 text-sm text-muted">{t.results.quota(results.month_used, results.quota)}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => download("xlsx")} disabled={!results.total || exporting !== null}>

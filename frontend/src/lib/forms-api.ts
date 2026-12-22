@@ -173,10 +173,22 @@ export interface QuestionSummary {
   top?: { label: string; count: number }[];
 }
 
+/** My form and monthly response limits (GET forms). null = no limit. */
+export interface FormLimits {
+  max_forms: number | null;
+  owned: number;
+  /** Valid responses per calendar month, across all my forms. */
+  responses_per_month: number | null;
+  responses_this_month: number;
+}
+
 export interface FormResults {
   total: number;
   held: number;
+  /** The owner's monthly response limit (across all their forms); null = no limit. */
   quota: number | null;
+  /** Valid responses the owner received this month, across all their forms. */
+  month_used: number;
   timeline: { date: string; count: number }[];
   questions: QuestionSummary[];
 }
@@ -195,7 +207,7 @@ export const listForms = (params: { search?: string; status?: FormStatus | "" } 
   const q = new URLSearchParams();
   if (params.search?.trim()) q.set("search", params.search.trim());
   if (params.status) q.set("status", params.status);
-  return api<{ results: FormSummaryRow[]; limits: { max_forms: number | null; owned: number } }>(`/forms?${q}`);
+  return api<{ results: FormSummaryRow[]; limits: FormLimits }>(`/forms?${q}`);
 };
 export const createForm = (title?: string) => api<FormDetail>("/forms", json({ title }));
 export const getForm = (id: string) => api<FormDetail>(`/forms/${id}`);

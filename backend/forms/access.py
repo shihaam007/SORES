@@ -11,8 +11,7 @@ from django.db.models import Q
 from django.http import Http404
 from rest_framework.exceptions import PermissionDenied
 
-from billing.services import current_subscription
-from core.registry import get_setting
+from billing import entitlements
 
 from .models import Form, FormResponse
 
@@ -43,39 +42,36 @@ def get_form_for(user, pk, need="viewer"):
     return form, role
 
 
-def _plan_limits(user):
-    sub = current_subscription("user", user)
-    return sub.plan.limits or {} if sub else None
-
-
 def max_forms(user):
-    """How many forms `user` may own (None = no limit)."""
-    limits = _plan_limits(user)
-    return limits.get("max_forms") if limits else None
+    """How many forms `user` may own (None = no limit). See billing/entitlements.py."""
+    return entitlements.for_user(user).limit("max_forms")
+
+
+def monthly_quota(owner):
+    """(limit, used): valid responses this calendar month across all of the owner's forms (limit None = no limit)."""
+    limit = entitlements.for_user(owner).limit("max_responses_per_month")
+    return limit, entitlements.responses_this_month(owner)
 
 
 def response_quota(form):
-    """How many responses a form keeps as valid before new ones are held (None = no limit).
+    """The owner's monthly response limit, shared by all their forms (None = no limit).
 
-    The owner's plan decides (`max_responses_per_form`, null = unlimited); without a plan,
-    or when the plan does not set it, the System Setting `default_form_response_quota` applies.
+    New responses past it are kept as "held" and released oldest-first once there is room again
+    (next month, after an upgrade, or after a Super Admin raises the plan's limit).
     """
-    limits = _plan_limits(form.owner)
-    if limits is not None and "max_responses_per_form" in limits:
-        return limits["max_responses_per_form"]
-    return get_setting("default_form_response_quota")
+    return monthly_quota(form.owner)[0]
 
 
 def release_held(form):
-    """Move held responses to valid, oldest first, while the quota has room (e.g. after an upgrade)."""
+    """Move this form's held responses to valid, oldest first, while the owner's monthly limit has room."""
     held = form.responses.filter(status=FormResponse.Status.HELD)
     if not held.exists():
-        return
-    quota = response_quota(form)
-    if quota is None:
-        held.update(status=FormResponse.Status.VALID)
-        return
-    room = quota - form.responses.filter(status=FormResponse.Status.VALID).count()
-    if room > 0:
-        ids = list(held.order_by("submitted_at").values_list("id", flat=True)[:room])
-        FormResponse.objects.filter(id__in=ids).update(status=FormResponse.Status.VALID)
+        return 0
+    limit, used = monthly_quota(form.owner)
+    if limit is None:
+        return held.update(status=FormResponse.Status.VALID)
+    room = limit - used
+    if room <= 0:
+        return 0
+    ids = list(held.order_by("submitted_at").values_list("id", flat=True)[:room])
+    return FormResponse.objects.filter(id__in=ids).update(status=FormResponse.Status.VALID)

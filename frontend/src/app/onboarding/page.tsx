@@ -10,7 +10,7 @@ import { Button, ErrorNote, Input } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { ApiError, fieldErrors } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { billingApi, type AccountType, type Catalog, type CatalogKey } from "@/lib/billing-api";
+import { billingApi, type AccountType, type Catalog, type PlanTier } from "@/lib/billing-api";
 import { afterSignIn } from "@/lib/chat";
 import { useLocale } from "@/lib/locale";
 import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
@@ -102,7 +102,7 @@ export default function OnboardingPage() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [accountType, setAccountType] = useState<AccountType>("academic");
   const [period, setPeriod] = useState<Interval>("year");
-  const [plan, setPlan] = useState<CatalogKey>("pro");
+  const [plan, setPlan] = useState<PlanTier>("pro");
   const [saving, setSaving] = useState<"plan" | "free" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -130,7 +130,8 @@ export default function OnboardingPage() {
 
   const fullName = name ?? user?.full_name ?? "";
   const nameOk = fullName.trim().length >= 2;
-  const plans = catalog ? catalog.plans[accountType] : [];
+  // Free first, then the paid plans for this account type.
+  const plans = catalog ? [catalog.free, ...catalog.plans[accountType]] : [];
   // Plus is Academic only: switching to Industry moves the choice to Pro (the default).
   const current = plans.find((p) => p.key === plan) ?? plans.find((p) => p.key === catalog?.default_plan) ?? plans[0];
 
@@ -156,7 +157,7 @@ export default function OnboardingPage() {
       await billingApi.completeOnboarding({
         full_name: fullName.trim(),
         account_type: accountType,
-        plan: kind === "free" ? "free" : current.key,
+        plan: kind === "free" || current.key === "free" ? "free" : current.key,
         billing_period: period,
         avatar: photo,
       });
@@ -183,7 +184,7 @@ export default function OnboardingPage() {
         <LanguageSwitcher />
       </header>
 
-      <main className="mx-auto w-full max-w-[1040px] flex-1 px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
         <h1 className="text-center font-display text-[30px] leading-tight text-primary sm:text-[36px]">{o.title}</h1>
 
         <div className="mt-8 space-y-10 rounded-3xl border border-line bg-white p-5 shadow-lift sm:mt-10 sm:p-10">
@@ -292,6 +293,7 @@ export default function OnboardingPage() {
               <CatalogPlanCards
                 key={accountType}
                 plans={plans}
+                compare={catalog.compare}
                 period={period}
                 selected={current.key}
                 onSelect={setPlan}
@@ -303,7 +305,7 @@ export default function OnboardingPage() {
         </div>
 
         <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:backdrop-blur-none">
-          <div className="mx-auto max-w-[1040px] space-y-3">
+          <div className="mx-auto max-w-[1200px] space-y-3">
             {error && !Object.keys(errors).length && <ErrorNote message={error} />}
             <div className="flex flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <p id="continue-help" className="text-center text-xs text-muted sm:max-w-md sm:text-start sm:text-sm" aria-live="polite">

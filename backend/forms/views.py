@@ -16,7 +16,9 @@ from accounts.audit import log_action
 from accounts.models import User
 from accounts.pagination import AdminPagination
 
-from .access import accessible_forms, get_form_for, max_forms, release_held, response_quota
+from billing import entitlements
+
+from .access import accessible_forms, get_form_for, max_forms, monthly_quota, release_held, response_quota
 from .files import CONTENT_TYPES, check_theme_image, extension
 from .models import Form, FormCollaborator, FormQuestion, FormResponse, FormResponseAnswer, FormSection, new_share_slug
 from .results import export_csv, export_xlsx, form_out, response_out, summary
@@ -83,7 +85,12 @@ class FormListCreateView(APIView):
             )
         limit = max_forms(request.user)
         owned = Form.objects.filter(owner=request.user).count()
-        return Response({"results": results, "limits": {"max_forms": limit, "owned": owned}})
+        month_limit, month_used = monthly_quota(request.user)
+        return Response({"results": results, "limits": {
+            "max_forms": limit, "owned": owned,
+            # Valid responses this calendar month across all my forms, and my plan's monthly limit.
+            "responses_per_month": month_limit, "responses_this_month": month_used,
+        }})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
@@ -311,6 +318,10 @@ class CollaboratorListView(APIView):
             raise serializers.ValidationError({"email": "No SORES account uses this email. Ask them to sign up first."})
         if user.id == form.owner_id:
             raise serializers.ValidationError({"email": "This is the form's owner."})
+        if not form.collaborators.filter(user=user).exists():
+            # Collaborators per form come from the owner's plan (billing/entitlements.py).
+            entitlements.check_room(entitlements.for_user(form.owner), "max_collaborators",
+                                    form.collaborators.count(), noun="collaborators per form")
         share, created = FormCollaborator.objects.update_or_create(form=form, user=user, defaults={"role": body.validated_data["role"]})
         log_action(request.user, "form.shared", form, request=request, email=user.email, role=share.role)
         return Response(_collaborator_out(share), status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
@@ -428,6 +439,8 @@ class ExportView(APIView):
     @extend_schema(responses={(200, "text/csv"): OpenApiTypes.STR})
     def get(self, request, pk):
         form, _ = get_form_for(request.user, pk)
+        # CSV export is a plan feature of the form's owner (their plan covers everyone they share with).
+        entitlements.require_feature(entitlements.for_user(form.owner), "csv_export", what="CSV export")
         release_held(form)
         res = HttpResponse(export_csv(form), content_type="text/csv; charset=utf-8")
         res["Content-Disposition"] = f'attachment; filename="form-{form.id}-responses.csv"'

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { SiteFooter } from "@/components/landing/SiteFooter";
-import { BillingToggle, CatalogPlanCards } from "@/components/onboarding/CatalogPlans";
+import { BillingToggle, CatalogPlanCards, CompareTable } from "@/components/onboarding/CatalogPlans";
 import { SegmentSelect, type Segment } from "@/components/pricing/PricingTable";
 import { ErrorNote, buttonClass } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { billingApi, choosesOwnPlan, type Catalog } from "@/lib/billing-api";
 import { useLocale } from "@/lib/locale";
 import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
+import { PLANS_TEXT } from "@/lib/plans-text";
 import { PRICING_TEXT } from "@/lib/pricing-text";
 
 /**
@@ -22,6 +23,7 @@ export default function PricingPage() {
   const { locale } = useLocale();
   const p = PRICING_TEXT[locale];
   const o = ONBOARDING_TEXT[locale];
+  const t = PLANS_TEXT[locale];
   const { user } = useAuth();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,16 +64,20 @@ export default function PricingPage() {
           <ErrorNote message={error} />
           {!catalog && !error && <p className="mt-16 text-center text-muted">…</p>}
           {catalog && (
-            <CatalogPlanCards
-              key={segment}
-              plans={catalog.plans[segment]}
-              period={period}
-              cta={(plan) => (
-                <Link href={href} className={buttonClass(plan.recommended ? "primary" : "outline", "lg", "w-full")}>
-                  {p.cta.choose(plan.name)}
-                </Link>
-              )}
-            />
+            <>
+              <CatalogPlanCards
+                key={segment}
+                plans={[catalog.free, ...catalog.plans[segment]]}
+                compare={catalog.compare}
+                period={period}
+                cta={(plan) => (
+                  <Link href={href} className={buttonClass(plan.recommended ? "primary" : "outline", "lg", "w-full")}>
+                    {plan.key === "free" ? t.useFree : p.cta.choose(plan.name)}
+                  </Link>
+                )}
+              />
+              <CompareTable plans={[catalog.free, ...catalog.plans[segment]]} compare={catalog.compare} />
+            </>
           )}
         </div>
 

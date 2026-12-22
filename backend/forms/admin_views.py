@@ -32,7 +32,6 @@ from accounts.models import User
 from accounts.permissions import IsSuperAdmin
 from accounts.serializers import ReasonSerializer
 from billing.models import Subscription
-from core.registry import get_setting
 from notifications.services import notify
 
 from .access import release_held
@@ -73,11 +72,13 @@ def annotated(qs):
 
 
 def owner_limits(owner_ids):
-    """{owner_id: {"plan": name|None, "quota": int|None, "max_forms": int|None, "owned": int}}.
+    """{owner_id: {"plan", "plan_status", "quota", "month_used", "max_forms", "owned"}}.
 
-    Same rules as forms.access (response_quota / max_forms), done for many owners at once.
+    Same rules as forms.access / billing.entitlements: `quota` is the owner's monthly response limit
+    (shared by all their forms) and `month_used` the valid responses they collected this month.
     """
-    default_quota = get_setting("default_form_response_quota")
+    from billing import entitlements
+
     subs = {}
     for sub in (
         Subscription.objects.filter(user_id__in=owner_ids).exclude(status=Subscription.Status.CANCELLED)
@@ -85,16 +86,22 @@ def owner_limits(owner_ids):
     ):
         subs.setdefault(sub.user_id, sub)
     owned = dict(Form.objects.filter(owner_id__in=owner_ids).values_list("owner_id").annotate(n=Count("pk")))
+    month = dict(
+        FormResponse.objects.filter(form__owner_id__in=owner_ids, status=V,
+                                    submitted_at__gte=entitlements.month_start())
+        .values_list("form__owner_id").annotate(n=Count("pk"))
+    )
+    owners = {u.pk: u for u in User.objects.filter(pk__in=owner_ids)}
     out = {}
     for oid in owner_ids:
         sub = subs.get(oid)
-        limits = (sub.plan.limits or {}) if sub else None
-        quota = limits["max_responses_per_form"] if limits is not None and "max_responses_per_form" in limits else default_quota
+        ent = entitlements.for_user(owners[oid]) if oid in owners else None
         out[oid] = {
-            "plan": sub.plan.name if sub else None,
+            "plan": ent.plan_name if ent else (sub.plan.name if sub else None),
             "plan_status": sub.status if sub else None,
-            "quota": quota,
-            "max_forms": limits.get("max_forms") if limits else None,
+            "quota": ent.limit("max_responses_per_month") if ent else None,
+            "month_used": month.get(oid, 0),
+            "max_forms": ent.limit("max_forms") if ent else None,
             "owned": owned.get(oid, 0),
         }
     return out
@@ -102,10 +109,10 @@ def owner_limits(owner_ids):
 
 def issues_of(form, lim):
     found = []
-    quota = lim["quota"]
-    if quota is not None and form.n_valid >= quota:
+    quota, used = lim["quota"], lim.get("month_used", 0)
+    if quota is not None and used >= quota:
         found.append("limit_reached")
-    elif quota is not None and form.n_valid >= quota * NEAR:
+    elif quota is not None and used >= quota * NEAR:
         found.append("near_limit")
     if form.n_held:
         found.append("held")
@@ -134,6 +141,7 @@ def row(form, lim):
         "responses": form.n_valid,
         "held": form.n_held,
         "quota": lim["quota"],
+        "month_used": lim.get("month_used", 0),
         "owner_forms": lim["owned"],
         "max_forms": lim["max_forms"],
         "issues": issues_of(form, lim),

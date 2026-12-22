@@ -31,10 +31,11 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.audit import log_action
+from accounts.models import User
 from accounts.security import SoresJWTAuthentication, ensure_not_in_maintenance
 from notifications.services import notify
 
-from .access import form_role, response_quota
+from .access import form_role, monthly_quota
 from .answers import check_submission, section_order
 from .files import IMAGE_EXT, display_name, extension
 from .models import Form, FormResponse, FormResponseAnswer
@@ -224,8 +225,10 @@ class PublicSubmitView(PublicBase):
             if errors:
                 raise serializers.ValidationError({"answers": errors})
 
-            quota = response_quota(form)
-            valid = form.responses.filter(status=FormResponse.Status.VALID).count()
+            # The owner's monthly limit is shared by all their forms: lock the owner row so two
+            # forms of the same person cannot both take the last free place.
+            User.objects.select_for_update().filter(pk=form.owner_id).first()
+            quota, valid = monthly_quota(form.owner)
             held = quota is not None and valid >= quota
             edit_token = secrets.token_urlsafe(24) if settings["allow_edit"] else ""
             resp = FormResponse.objects.create(
@@ -250,11 +253,12 @@ class PublicSubmitView(PublicBase):
             return
         link = f"/forms/{form.id}?tab=responses"
         if valid_now == quota:
-            notify(form.owner, f"“{form.title}” reached its response limit",
-                   f"{quota} responses collected. New responses are kept but held until the limit is raised.", link=link)
+            notify(form.owner, "You reached this month's response limit",
+                   f"{quota} responses collected this month across your forms. New responses are kept but held "
+                   "until next month or until you upgrade your plan.", link=link)
         elif valid_now == max(1, int(quota * WARN_AT)):
-            notify(form.owner, f"“{form.title}” has used {int(WARN_AT * 100)}% of its responses",
-                   f"{valid_now} of {quota} responses collected.", link=link)
+            notify(form.owner, f"You have used {int(WARN_AT * 100)}% of this month's responses",
+                   f"{valid_now} of {quota} responses collected this month across your forms.", link=link)
 
 
 class PublicEditView(PublicBase):

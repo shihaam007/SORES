@@ -18,8 +18,10 @@ export interface AdminFormRow {
   questions: number;
   responses: number;
   held: number;
-  /** Responses kept as valid before new ones are held (null = no limit). */
+  /** The owner's monthly limit of valid responses, across all their forms (null = no limit). */
   quota: number | null;
+  /** Valid responses the owner collected this month, across all their forms. */
+  month_used: number;
   owner_forms: number;
   max_forms: number | null;
   issues: FormIssue[];

@@ -8,7 +8,7 @@ import { FormIcon, PlusIcon, SearchIcon } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { Button, ErrorNote } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { createForm, listForms, type FormStatus, type FormSummaryRow } from "@/lib/forms-api";
+import { createForm, listForms, type FormLimits, type FormStatus, type FormSummaryRow } from "@/lib/forms-api";
 import { FORMS_TEXT } from "@/lib/forms-text";
 import { useLocale } from "@/lib/locale";
 
@@ -19,7 +19,7 @@ export default function FormsPage() {
   const t = FORMS_TEXT[locale];
   const router = useRouter();
   const [forms, setForms] = useState<FormSummaryRow[] | null>(null);
-  const [limits, setLimits] = useState<{ max_forms: number | null; owned: number } | null>(null);
+  const [limits, setLimits] = useState<FormLimits | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<FormStatus | "">("");
   const [loadError, setLoadError] = useState(false);
@@ -78,6 +78,9 @@ export default function FormsPage() {
         <p className={`mt-3 text-sm ${atLimit ? "text-amber-800" : "text-muted"}`}>
           {atLimit ? t.list.limitReached : t.list.limit(limits.owned, limits.max_forms)}
         </p>
+      )}
+      {limits?.responses_per_month != null && (
+        <MonthUsage used={limits.responses_this_month} max={limits.responses_per_month} t={t} />
       )}
       <div className="mt-4">
         <ErrorNote message={error} />
@@ -154,19 +157,11 @@ export default function FormsPage() {
                   )}
                   <div className="mt-auto pt-4 text-sm text-muted">
                     <p>
-                      {f.response_quota != null ? t.list.quota(f.response_count, f.response_quota) : t.list.responses(f.response_count)}
+                      {t.list.responses(f.response_count)}
                       {f.held_count > 0 && <span className="text-amber-800"> · {t.list.held(f.held_count)}</span>}
                       {" · "}
                       {t.list.questions(f.question_count)}
                     </p>
-                    {f.response_quota != null && (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
-                        <div
-                          className={`h-full rounded-full ${f.response_count >= f.response_quota ? "bg-amber-500" : "bg-accent"}`}
-                          style={{ width: `${Math.min(100, (f.response_count / Math.max(1, f.response_quota)) * 100)}%` }}
-                        />
-                      </div>
-                    )}
                     <p className="mt-2 text-xs">
                       {f.role === "owner" ? t.list.updated(dateFmt.format(new Date(f.updated_at))) : `${t.list.sharedBy(f.owner.full_name)} · ${t.roles[f.role]}`}
                     </p>
@@ -176,6 +171,19 @@ export default function FormsPage() {
             ))}
           </ul>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** This month's valid responses across all my forms, against my plan's monthly limit. */
+function MonthUsage({ used, max, t }: { used: number; max: number; t: (typeof FORMS_TEXT)["en"] }) {
+  const full = used >= max;
+  return (
+    <div className="mt-3 max-w-md">
+      <p className={`text-sm ${full ? "text-amber-800" : "text-muted"}`}>{full ? t.list.monthReached : t.list.monthUsage(used, max)}</p>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
+        <div className={`h-full rounded-full ${full ? "bg-amber-500" : "bg-accent"}`} style={{ width: `${Math.min(100, (used / Math.max(1, max)) * 100)}%` }} />
       </div>
     </div>
   );

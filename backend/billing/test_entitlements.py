@@ -1,0 +1,50 @@
+"""Plan limits are enforced by the server: Free by default, paid plans only once they are paid for."""
+
+from accounts.testing import RBACBase
+
+from . import catalog, entitlements
+from .models import Subscription
+from .testing import give_plan
+
+
+class EntitlementTests(RBACBase):
+    def test_free_by_default(self):
+        ent = entitlements.for_user(self.researcher)
+        self.assertEqual(ent.tier, "free")
+        self.assertEqual(ent.limits, catalog.LIMITS["free"])
+        self.assertFalse(ent.has("ai_assistant"))
+
+    def test_unpaid_plan_unlocks_nothing(self):
+        give_plan(self.researcher, "pro")
+        self.assertEqual(entitlements.for_user(self.researcher).tier, "pro")
+        Subscription.objects.filter(user=self.researcher, status="active").update(status="pending_payment")
+        self.assertEqual(entitlements.for_user(self.researcher).tier, "free")
+
+    def test_university_members_and_staff_are_unlimited(self):
+        for user in (self.uni["a"]["student"], self.root):
+            ent = entitlements.for_user(user)
+            self.assertIsNone(ent.limit("max_projects"))
+            self.assertTrue(ent.has("csv_export"))
+
+    def test_admin_edited_limits_win(self):
+        give_plan(self.researcher, "plus", limits={**catalog.LIMITS["plus"], "max_projects": 7})
+        self.assertEqual(entitlements.for_user(self.researcher).limit("max_projects"), 7)
+
+    def test_project_limit(self):
+        self.as_(self.researcher)
+        self.assertEqual(self.post("research/projects", {"title": "First study"}).status_code, 201)
+        res = self.post("research/projects", {"title": "Second study"})
+        self.assertEqual((res.status_code, res.data["code"]), (403, "plan_limit"))
+        give_plan(self.researcher, "plus")
+        self.assertEqual(self.post("research/projects", {"title": "Second study"}).status_code, 201)
+
+    def test_me_reports_usage(self):
+        self.as_(self.researcher)
+        usage = self.get("me").data["plan_usage"]
+        self.assertEqual((usage["tier"], usage["used"]["max_projects"]), ("free", 0))
+
+    def test_public_catalog(self):
+        data = self.client.get("/api/v1/public/plans").data["catalog"]
+        self.assertEqual(data["free"]["limits"], catalog.LIMITS["free"])
+        self.assertEqual({p["key"] for p in data["plans"]["academic"]}, {"plus", "pro", "scale"})
+        self.assertTrue(data["compare"])

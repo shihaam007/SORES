@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
+from billing.testing import give_plan
 
 from . import views
 
@@ -12,7 +13,14 @@ User = get_user_model()
 class ChatApiTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(email="c@example.com", full_name="C", password="Sores-Pass-2026")
+        give_plan(self.user, "pro")  # the assistant is a Pro feature
         self.client.force_authenticate(self.user)
+
+    def test_free_and_plus_plans_cannot_use_the_assistant(self):
+        for tier in ("free", "plus"):
+            give_plan(self.user, tier)
+            res = self.client.post("/api/v1/chat", {"messages": [{"role": "user", "content": "hi"}]}, format="json")
+            self.assertEqual((res.status_code, res.data["code"]), (403, "plan_feature"), tier)
 
     def test_requires_auth(self):
         self.client.force_authenticate(None)

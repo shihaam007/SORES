@@ -15,17 +15,24 @@ class UserSerializer(serializers.ModelSerializer):
     subscription = serializers.SerializerMethodField()
     university = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
+    plan_usage = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution",
             "phone", "organization", "research_interests", "bio", "signup_type", "subscription", "university",
-            "account_type", "onboarding_completed", "avatar_url",
+            "account_type", "onboarding_completed", "avatar_url", "plan_usage",
         ]
         read_only_fields = [
             "id", "email", "role", "date_joined", "signup_type", "account_type", "onboarding_completed",
         ]
+
+    def get_plan_usage(self, obj) -> dict:
+        """What the person's plan allows now and what they use (billing/entitlements.py)."""
+        from billing.entitlements import usage
+
+        return usage(obj)
 
     def get_avatar_url(self, obj) -> str | None:
         """Path under the API root (public/avatars/<random name>), or None without a photo."""

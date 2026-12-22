@@ -20,24 +20,11 @@ export type Audience = "individual" | "institution";
 export type Segment = "academic" | "industry";
 export type Interval = "month" | "year";
 
-export const LIMIT_KEYS = [
-  "max_forms",
-  "max_responses_per_form",
-  "ai_searches_per_month",
-  "pdf_chats",
-  "storage_gb",
-  "seats",
-] as const;
+// Only what the server enforces (backend/billing/entitlements.py); empty = no limit.
+export const LIMIT_KEYS = ["max_projects", "max_forms", "max_responses_per_month", "max_collaborators"] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 
-export const FEATURE_KEYS = [
-  "auto_analysis_descriptive",
-  "auto_analysis_crosstab",
-  "auto_analysis_inferential",
-  "ai_report",
-  "groups",
-  "repository",
-] as const;
+export const FEATURE_KEYS = ["ai_assistant", "csv_export"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 export const PROVIDERS: Provider[] = ["waafi_evc", "zaad", "sahal", "stripe", "cash", "manual"];
