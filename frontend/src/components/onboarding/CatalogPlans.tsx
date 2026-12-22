@@ -92,41 +92,61 @@ export function BillingToggle({ value, onChange }: { value: Interval; onChange: 
 }
 
 /** Academic / Standard pricing (a radio group). Academic prices need academic verification at checkout. */
-/** Academic or Industry prices, as a dropdown. Academic prices need an academic verification before the plan opens. */
+/**
+ * Academic or Industry prices, as a dropdown that sits beside the Monthly / Annual switch.
+ * Academic prices need an academic verification before a paid plan opens.
+ */
 export function PricingToggle({ value, onChange }: { value: Pricing; onChange: (p: Pricing) => void }) {
   const { locale } = useLocale();
   const t = CHECKOUT_TEXT[locale].pricing;
   const id = useId();
-  const options: { key: Pricing; label: string; hint: string }[] = [
-    { key: "academic", label: t.academic, hint: t.academicHint },
-    { key: "standard", label: t.standard, hint: t.standardHint },
-  ];
-  const hint = options.find((o) => o.key === value)?.hint;
   return (
-    <div className="flex flex-col items-center gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold text-primary">
+    <div className="relative">
+      <label htmlFor={id} className="sr-only">
         {t.label}
       </label>
-      <div className="relative">
-        <select
-          id={id}
-          name="pricing"
-          value={value}
-          onChange={(e) => onChange(e.target.value as Pricing)}
-          aria-describedby={`${id}-hint`}
-          className="min-w-56 cursor-pointer appearance-none rounded-full border border-line bg-white py-2.5 pe-10 ps-5 text-sm font-semibold text-primary shadow-soft outline-none transition-colors hover:border-primary-hover focus:border-primary-hover focus:ring-2 focus:ring-highlight"
+      <select
+        id={id}
+        name="pricing"
+        value={value}
+        onChange={(e) => onChange(e.target.value as Pricing)}
+        className="h-[46px] min-w-40 cursor-pointer appearance-none rounded-full border border-line bg-white pe-10 ps-5 text-sm font-semibold text-primary shadow-soft outline-none transition-colors hover:border-primary-hover focus:border-primary-hover focus:ring-2 focus:ring-highlight"
+      >
+        <option value="academic">{t.academic}</option>
+        <option value="standard">{t.standard}</option>
+      </select>
+      <ChevronDownIcon aria-hidden className="pointer-events-none absolute end-4 top-1/2 size-4 -translate-y-1/2 text-muted" />
+    </div>
+  );
+}
+
+/** The pricing dropdown and the Monthly / Annual switch side by side, with what the choice means. */
+export function PlanControls({
+  pricing,
+  onPricing,
+  period,
+  onPeriod,
+}: {
+  pricing: Pricing;
+  onPricing: (p: Pricing) => void;
+  period: Interval;
+  onPeriod: (p: Interval) => void;
+}) {
+  const { locale } = useLocale();
+  const t = CHECKOUT_TEXT[locale].pricing;
+  return (
+    <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
+      <p className="flex items-center gap-2 text-sm text-muted">
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${pricing === "academic" ? "bg-highlight text-primary-hover" : "bg-page text-muted"}`}
         >
-          {options.map((opt) => (
-            <option key={opt.key} value={opt.key}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDownIcon aria-hidden className="pointer-events-none absolute end-4 top-1/2 size-4 -translate-y-1/2 text-muted" />
-      </div>
-      <p id={`${id}-hint`} className="text-xs text-muted">
-        {hint}
+          {pricing === "academic" ? t.academicHint : t.standardHint}
+        </span>
       </p>
+      <div className="flex items-center gap-2 sm:gap-3">
+        <PricingToggle value={pricing} onChange={onPricing} />
+        <BillingToggle value={period} onChange={onPeriod} />
+      </div>
     </div>
   );
 }
