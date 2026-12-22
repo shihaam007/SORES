@@ -32,6 +32,8 @@ export function describeActivity(act: Activity, a: AdminText, roleLabel: (r: Rol
       return f["user.suspended"](actor, target);
     case "user.deleted":
       return f["user.deleted"](actor, target);
+    case "user.permanently_deleted":
+      return f["user.permanently_deleted"](actor, target);
     case "user.role_changed":
       return f["user.role_changed"](actor, target, roleLabel(act.meta.to as Role));
   }

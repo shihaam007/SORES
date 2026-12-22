@@ -7,10 +7,10 @@ import { ADMIN_TEXT } from "@/lib/admin-text";
 import type { Role } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
 
-export type UserAction = "activate" | "restore" | "deactivate" | "suspend" | "role" | "delete";
+export type UserAction = "activate" | "restore" | "deactivate" | "suspend" | "role" | "delete" | "purge";
 
 const ROLES: Role[] = ["student", "researcher", "lecturer", "inst_admin", "super_admin"];
-const NEEDS_REASON: UserAction[] = ["suspend", "delete"];
+const NEEDS_REASON: UserAction[] = ["suspend", "delete", "purge"];
 const OPTIONAL_REASON: UserAction[] = ["activate", "restore", "deactivate", "role"];
 
 export function UserActionDialog({
@@ -28,6 +28,7 @@ export function UserActionDialog({
   const a = ADMIN_TEXT[locale];
   const [reason, setReason] = useState("");
   const [role, setRole] = useState<Role>(user.role);
+  const [typedEmail, setTypedEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const firstField = useRef<HTMLTextAreaElement | HTMLSelectElement>(null);
@@ -47,6 +48,7 @@ export function UserActionDialog({
     deactivate: d.deactivateTitle(name),
     suspend: d.suspendTitle(name),
     delete: d.deleteTitle(name),
+    purge: a.purge.title(name),
     role: d.roleTitle(name),
   }[action];
   const body = {
@@ -55,17 +57,24 @@ export function UserActionDialog({
     deactivate: d.deactivateBody,
     suspend: d.suspendBody,
     delete: d.deleteBody,
+    purge: a.purge.body,
     role: "",
   }[action];
   const needsReason = NEEDS_REASON.includes(action);
   const showReason = needsReason || OPTIONAL_REASON.includes(action);
-  const danger = action === "suspend" || action === "delete";
+  const danger = action === "suspend" || action === "delete" || action === "purge";
+  // Permanent deletion cannot be undone: the admin types the account's email to confirm.
+  const emailOk = action !== "purge" || typedEmail.trim().toLowerCase() === user.email.toLowerCase();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const text = reason.trim();
     if (needsReason && text.length < 3) {
       setError(d.reasonRequired);
+      return;
+    }
+    if (!emailOk) {
+      setError(a.purge.mismatch);
       return;
     }
     setError(null);
@@ -93,6 +102,10 @@ export function UserActionDialog({
         case "delete":
           updated = await userActions.remove(user.id, text);
           message = a.done.deleted;
+          break;
+        case "purge":
+          updated = await userActions.deletePermanently(user.id, text);
+          message = a.purge.done;
           break;
         case "role":
           updated = await userActions.changeRole(user.id, role, text);
@@ -164,6 +177,21 @@ export function UserActionDialog({
           </label>
         )}
 
+        {action === "purge" && (
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-sm font-medium text-primary">{a.purge.typeEmail}</span>
+            <input
+              value={typedEmail}
+              onChange={(e) => setTypedEmail(e.target.value)}
+              dir="ltr"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={user.email}
+              className="w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-[15px] outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
+            />
+          </label>
+        )}
+
         <div className="mt-4">
           <ErrorNote message={error} />
         </div>
@@ -174,7 +202,7 @@ export function UserActionDialog({
           </Button>
           <Button
             type="submit"
-            disabled={pending || (action === "role" && role === user.role)}
+            disabled={pending || (action === "role" && role === user.role) || !emailOk}
             className={danger ? "bg-red-700! hover:bg-red-800!" : ""}
           >
             {pending ? d.saving : d.confirm}

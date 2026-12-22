@@ -19,6 +19,8 @@ export interface AdminUser {
   last_login: string | null;
   /** "lecturer" + a role other than lecturer = an open lecturer request from sign-up. */
   signup_type?: string;
+  /** Set once a Super Admin deleted the account permanently (personal details erased, email freed). */
+  anonymized_at?: string | null;
 }
 
 export interface Paginated<T> {
@@ -122,4 +124,7 @@ export const userActions = {
   suspend: (id: string, reason: string) => api<AdminUser>(`/admin/users/${id}/suspend`, { method: "POST", body: json({ reason }) }),
   changeRole: (id: string, role: Role, reason = "") => api<AdminUser>(`/admin/users/${id}/role`, { method: "PATCH", body: json({ role, reason }) }),
   remove: (id: string, reason: string) => api<AdminUser>(`/admin/users/${id}`, { method: "DELETE", body: json({ reason }) }),
+  /** Second step after remove(): cannot be undone; frees the email for a new account. */
+  deletePermanently: (id: string, reason: string) =>
+    api<AdminUser>(`/admin/users/${id}/delete-permanently`, { method: "POST", body: json({ reason }) }),
 };
