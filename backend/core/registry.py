@@ -71,6 +71,8 @@ SETTINGS: dict[str, Spec] = {
     "max_upload_mb": Spec(int, 20, group="limits", min=1, max=500),
     # Lacag-bixinta: sida qofku u bixinayo qorshe lacag leh (lambarka EVC/Zaad, bangiga, iwm.).
     "payment_instructions": Spec(str, "", public=True, group="billing", max_length=600),
+    # Checkout methods a Super Admin has switched off, comma-separated (billing/checkout.py METHODS).
+    "disabled_payment_methods": Spec(str, "", group="billing", max_length=200),
     # Amniga
     "login_max_failures": Spec(int, 5, group="security", min=3, max=50),
     "login_lockout_minutes": Spec(int, 15, group="security", min=1, max=1440),

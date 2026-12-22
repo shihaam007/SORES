@@ -147,8 +147,13 @@ class PaymentSerializer(serializers.ModelSerializer):
         fields = [
             "id", "subscription", "subscription_label", "provider", "amount", "currency", "status",
             "reference", "note", "paid_at", "recorded_by", "created_at",
+            "gateway", "merchant_reference", "gateway_transaction_id", "gateway_status", "failure_reason",
+            "payer_account", "verified_at",
         ]
-        read_only_fields = ["id", "paid_at", "created_at"]
+        read_only_fields = [
+            "id", "paid_at", "created_at", "gateway", "merchant_reference", "gateway_transaction_id",
+            "gateway_status", "failure_reason", "payer_account", "verified_at",
+        ]
         extra_kwargs = {"currency": {"required": False}}
 
     def get_subscription_label(self, obj):

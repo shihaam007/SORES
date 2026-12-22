@@ -281,6 +281,9 @@ def approve_payment(payment, *, actor, request=None):
     sub = payment.subscription
     if payment.status != Payment.Status.PENDING:
         raise ValidationError({"detail": f"Only pending payments can be approved (this one is {payment.status})."})
+    if payment.gateway:
+        raise ValidationError({"detail": "Online payments are confirmed by the payment gateway, not by hand. "
+                                         "Use “Check with gateway”."})
     now = timezone.now()
     with transaction.atomic():
         payment.status, payment.paid_at = Payment.Status.PAID, now

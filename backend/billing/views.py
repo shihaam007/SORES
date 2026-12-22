@@ -239,7 +239,10 @@ class AdminPaymentViewSet(
     serializer_class = PaymentSerializer
     filter_backends = [df.DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = PaymentFilter
-    search_fields = ["reference", "subscription__user__email", "subscription__institution__name"]
+    search_fields = [
+        "reference", "merchant_reference", "gateway_transaction_id", "subscription__user__email",
+        "subscription__institution__name",
+    ]
     ordering_fields = ["created_at", "amount", "paid_at"]
     ordering = ["-created_at"]
 
@@ -282,12 +285,25 @@ class AdminPaymentViewSet(
                                             reason=body.validated_data["reason"], request=request)
         return Response(self.get_serializer(payment).data)
 
+    @action(detail=True, methods=["post"])
+    def check(self, request, pk=None):
+        """Ask the gateway again for an open online payment (WaafiPay HPP_GETTRANINFO)."""
+        from . import checkout
+
+        payment = self.get_object()
+        if not payment.gateway:
+            raise ValidationError({"detail": "Only online payments can be checked with the gateway."})
+        payment = checkout.refresh(payment, force=True)
+        return Response(self.get_serializer(payment).data)
+
     @action(detail=True, methods=["patch"], url_path="status")
     def set_status(self, request, pk=None):
         payment = self.get_object()
         data = PaymentStatusSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         new = data.validated_data["status"]
+        if payment.gateway and new == Payment.Status.PAID:
+            raise ValidationError({"status": "Online payments become paid only when the gateway confirms them."})
         if new == payment.status:
             raise ValidationError({"status": f"Payment is already {new}."})
         previous = payment.status

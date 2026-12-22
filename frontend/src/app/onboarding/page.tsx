@@ -112,7 +112,8 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (loading) return;
     if (!user) router.replace("/login");
-    else if (user.onboarding_completed !== false) router.replace(afterSignIn(user));
+    // Done: a paid plan that still waits for payment goes to checkout, everyone else straight on.
+    else if (user.onboarding_completed !== false) router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -162,7 +163,8 @@ export default function OnboardingPage() {
         avatar: photo,
       });
       const me = await refresh();
-      router.replace(afterSignIn(me));
+      // A paid plan goes to checkout: nothing opens until the payment is confirmed.
+      router.replace(me?.subscription?.awaiting_payment ? "/checkout" : afterSignIn(me));
     } catch (err) {
       setSaving(null);
       setErrors(fieldErrors(err));

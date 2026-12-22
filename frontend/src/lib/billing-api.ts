@@ -140,6 +140,66 @@ export interface MySubscription {
   pending_payment: { provider: PayMethod; reference: string; amount: string; currency: string } | null;
 }
 
+/** Checkout (backend/billing/checkout.py). The server sets every price and confirms every payment. */
+export type CheckoutMethod = "evc_plus" | "zaad" | "sahal" | "card" | "bank";
+export type PaymentState = "pending" | "paid" | "failed" | "cancelled" | "refunded";
+
+export interface CheckoutMethodState {
+  key: CheckoutMethod;
+  kind: "wallet" | "card" | "manual";
+  enabled: boolean;
+  available: boolean;
+  /** Why it cannot be used: switched off by an admin, or the gateway has no credentials yet. */
+  reason: "" | "disabled" | "not_configured";
+}
+
+export interface CheckoutPayment {
+  id: string;
+  reference: string;
+  method: CheckoutMethod | string;
+  status: PaymentState;
+  amount: string;
+  currency: string;
+  failure_reason: string;
+  payer_account: string;
+  online: boolean;
+  created_at: string;
+  paid_at: string | null;
+}
+
+export interface CheckoutSummary {
+  subscription: string;
+  plan: { key: CatalogKey | ""; name: string; slug: string; per_user: boolean };
+  account_type: AccountType;
+  billing_period: Interval;
+  seats: number;
+  max_seats: number;
+  /** Monthly price per user (annual billing: the monthly equivalent). */
+  unit_monthly: string | null;
+  /** What is charged now for one billing period. */
+  total: string;
+  currency: string;
+  methods: CheckoutMethodState[];
+  payment_instructions: string;
+  latest_payment: CheckoutPayment | null;
+}
+
+export type PayResult =
+  | { status: "redirect"; redirect_url: string; payment: CheckoutPayment }
+  | { status: "awaiting_confirmation"; payment: CheckoutPayment };
+
+export const checkoutApi = {
+  get: () => api<CheckoutSummary>("/billing/checkout"),
+  /** Pick a plan: Free is active at once (next = /dashboard); paid plans wait for payment (next = /checkout). */
+  start: (body: { plan: PlanTier; billing_period: Interval; seats?: number }) =>
+    api<{ status: string; next: string }>("/billing/checkout/start", { method: "POST", body: JSON.stringify(body) }),
+  pay: (body: { method: CheckoutMethod; phone?: string; reference?: string; seats?: number }) =>
+    api<PayResult>("/billing/checkout/pay", { method: "POST", body: JSON.stringify(body) }),
+  cancel: () => api<{ detail: string }>("/billing/checkout/cancel", { method: "POST" }),
+  status: (reference: string) =>
+    api<{ payment: CheckoutPayment; subscription_status: string }>(`/billing/payments/${encodeURIComponent(reference)}`),
+};
+
 export const billingApi = {
   plans: () => api<PlansResponse>("/billing/plans"),
   pricing: () => api<PublicPricing>("/public/plans", {}, false),

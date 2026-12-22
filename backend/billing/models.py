@@ -86,6 +86,8 @@ class Subscription(TimeStampedModel):
     current_period_start = models.DateTimeField()
     current_period_end = models.DateTimeField(null=True, blank=True)  # null = aan dhammaan (free)
     status_reason = models.TextField(blank=True, default="")
+    # Scale is priced per user: how many users this subscription pays for (1 for every other plan).
+    seats = models.PositiveIntegerField(default=1)
     cancelled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -145,6 +147,7 @@ class Payment(TimeStampedModel):
         ZAAD = "zaad", "Zaad"
         SAHAL = "sahal", "Sahal"
         STRIPE = "stripe", "Card (Stripe)"
+        CARD = "card", "Card (Visa / Mastercard)"
         CASH = "cash", "Cash / bank transfer"
         MANUAL = "manual", "Manual"
 
@@ -152,6 +155,7 @@ class Payment(TimeStampedModel):
         PENDING = "pending", "Pending"
         PAID = "paid", "Paid"
         FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
         REFUNDED = "refunded", "Refunded"
 
     subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE, related_name="payments")
@@ -165,7 +169,43 @@ class Payment(TimeStampedModel):
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    # Online checkout (billing/checkout.py). Empty for payments an admin records by hand.
+    gateway = models.CharField(max_length=20, blank=True, default="")  # "waafipay"
+    # Our own unique reference sent to the gateway (its referenceId); never reused.
+    merchant_reference = models.CharField(max_length=40, null=True, blank=True, unique=True)
+    gateway_transaction_id = models.CharField(max_length=64, blank=True, default="")
+    gateway_status = models.CharField(max_length=40, blank=True, default="")
+    failure_reason = models.CharField(max_length=300, blank=True, default="")
+    payer_account = models.CharField(max_length=32, blank=True, default="")  # masked phone, e.g. 2526****111
+    checkout_url = models.URLField(max_length=500, blank=True, default="")
+    # When the server last confirmed the status with the gateway (never from the browser).
+    verified_at = models.DateTimeField(null=True, blank=True)
+    checked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "payments"
         ordering = ["-created_at"]
+        constraints = [
+            # One gateway transaction can pay for one payment only.
+            models.UniqueConstraint(
+                fields=["gateway", "gateway_transaction_id"], condition=~Q(gateway_transaction_id=""),
+                name="uniq_gateway_transaction",
+            ),
+        ]
+
+
+class PaymentEvent(models.Model):
+    """A verified notification from a payment gateway (webhook). event_id makes retries harmless."""
+
+    gateway = models.CharField(max_length=20)
+    event_id = models.CharField(max_length=100)
+    event = models.CharField(max_length=40, blank=True, default="")
+    payment = models.ForeignKey(Payment, null=True, blank=True, on_delete=models.SET_NULL, related_name="events")
+    payload = models.JSONField(default=dict, blank=True)
+    outcome = models.CharField(max_length=60, blank=True, default="")
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payment_events"
+        ordering = ["-received_at"]
+        constraints = [models.UniqueConstraint(fields=["gateway", "event_id"], name="uniq_payment_event")]

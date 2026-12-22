@@ -1,6 +1,16 @@
 from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
+from .checkout_views import (
+    AdminPaymentMethodsView,
+    CheckoutCancelView,
+    CheckoutPayView,
+    CheckoutStartView,
+    CheckoutView,
+    GatewayReturnView,
+    PaymentStatusView,
+    WaafiPayWebhookView,
+)
 from .views import (
     AdminClientDetailView,
     AdminClientsView,
@@ -22,6 +32,14 @@ urlpatterns = [
     path("public/plans", PublicPlansView.as_view(), name="public-plans"),
     path("billing/plans", MyPlansView.as_view(), name="billing-plans"),
     path("billing/me", MySubscriptionView.as_view(), name="billing-me"),
+    path("billing/checkout", CheckoutView.as_view(), name="checkout"),
+    path("billing/checkout/start", CheckoutStartView.as_view(), name="checkout-start"),
+    path("billing/checkout/pay", CheckoutPayView.as_view(), name="checkout-pay"),
+    path("billing/checkout/cancel", CheckoutCancelView.as_view(), name="checkout-cancel"),
+    path("billing/payments/<str:reference>", PaymentStatusView.as_view(), name="payment-status"),
+    path("billing/return/<str:gateway>/<str:reference>", GatewayReturnView.as_view(), name="gateway-return"),
+    path("billing/webhooks/waafipay", WaafiPayWebhookView.as_view(), name="waafipay-webhook"),
+    path("admin/billing/payment-methods", AdminPaymentMethodsView.as_view(), name="admin-payment-methods"),
     path("admin/clients", AdminClientsView.as_view(), name="admin-clients"),
     path("admin/clients/<str:kind>/<uuid:pk>", AdminClientDetailView.as_view(), name="admin-client-detail"),
     path("admin/billing/summary", BillingSummaryView.as_view(), name="admin-billing-summary"),
