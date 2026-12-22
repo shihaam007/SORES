@@ -169,7 +169,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id", "email", "full_name", "phone", "organization", "role", "signup_type", "account_type",
-            "onboarding_completed", "locale", "is_active", "status", "status_reason", "status_changed_at", "status_changed_by",
+            "onboarding_completed", "locale", "is_active", "anonymized_at", "status", "status_reason", "status_changed_at", "status_changed_by",
             "date_joined", "last_login",
         ]
         read_only_fields = fields

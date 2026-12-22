@@ -29,6 +29,7 @@ const en = {
     "user.deactivated": (actor: string, target: string) => `${actor} deactivated ${target}`,
     "user.suspended": (actor: string, target: string) => `${actor} suspended ${target}`,
     "user.deleted": (actor: string, target: string) => `${actor} deleted ${target}`,
+    "user.permanently_deleted": (actor: string, target: string) => `${actor} permanently deleted ${target}`,
     "user.role_changed": (actor: string, target: string, to: string) => `${actor} changed ${target} to ${to}`,
     fallback: (actor: string, action: string) => `${actor}: ${action}`,
     reason: "Reason",
@@ -154,6 +155,16 @@ const en = {
     loadError: "Could not load users.",
   },
   status: { active: "Active", deactivated: "Deactivated", suspended: "Suspended", deleted: "Deleted" },
+  purge: {
+    menu: "Delete permanently…",
+    badge: "Permanently deleted",
+    title: (name: string) => `Permanently delete ${name}?`,
+    body:
+      "This cannot be undone. Sign-in, name, contact details and photo are erased, memberships end and the plan is cancelled. Research, payments and the activity log are kept without personal details. The email becomes free for a completely new account.",
+    typeEmail: "Type the account's email to confirm",
+    mismatch: "The email does not match.",
+    done: "Account permanently deleted. The email can be used for a new account.",
+  },
   actionsMenu: {
     activate: "Activate",
     restore: "Restore account",
@@ -217,6 +228,7 @@ const so: AdminText = {
     "user.deactivated": (actor, target) => `${actor} ayaa dami ${target}`,
     "user.suspended": (actor, target) => `${actor} ayaa hakiyay ${target}`,
     "user.deleted": (actor, target) => `${actor} ayaa tirtiray ${target}`,
+    "user.permanently_deleted": (actor, target) => `${actor} ayaa si joogto ah u tirtiray ${target}`,
     "user.role_changed": (actor, target, to) => `${actor} ayaa ka dhigay ${target} ${to}`,
     fallback: (actor, action) => `${actor}: ${action}`,
     reason: "Sabab",
@@ -342,6 +354,16 @@ const so: AdminText = {
     loadError: "Isticmaalayaasha lama soo rari karo.",
   },
   status: { active: "Firfircoon", deactivated: "La damiyay", suspended: "La hakiyay", deleted: "La tirtiray" },
+  purge: {
+    menu: "Tirtir si joogto ah…",
+    badge: "Si joogto ah ayaa loo tirtiray",
+    title: (name: string) => `Si joogto ah ma u tirtirtaa ${name}?`,
+    body:
+      "Tan dib looma celin karo. Galitaanka, magaca, xiriirka iyo sawirka waa la tirtirayaa, xubinnimada jaamacaddu way dhammaanaysaa, qorshahana waa la joojinayaa. Research-ka, lacag-bixinnada iyo diiwaanka hawlaha way sii jirayaan iyagoo aan xog shakhsi ah lahayn. Email-ku wuxuu u furmayaa akoon cusub oo gebi ahaanba ka duwan.",
+    typeEmail: "Qor email-ka akoonka si aad u xaqiijiso",
+    mismatch: "Email-ku isma laha.",
+    done: "Akoonka si joogto ah ayaa loo tirtiray. Email-ka waxaa loo isticmaali karaa akoon cusub.",
+  },
   actionsMenu: {
     activate: "Hawlgeli",
     restore: "Soo celi akoonka",
@@ -403,6 +425,7 @@ const ar: AdminText = {
     "user.deactivated": (actor, target) => `عطّل ${actor} حساب ${target}`,
     "user.suspended": (actor, target) => `علّق ${actor} حساب ${target}`,
     "user.deleted": (actor, target) => `حذف ${actor} حساب ${target}`,
+    "user.permanently_deleted": (actor, target) => `حذف ${actor} حساب ${target} نهائيًا`,
     "user.role_changed": (actor, target, to) => `غيّر ${actor} دور ${target} إلى ${to}`,
     fallback: (actor, action) => `${actor}: ${action}`,
     reason: "السبب",
@@ -528,6 +551,16 @@ const ar: AdminText = {
     loadError: "تعذّر تحميل المستخدمين.",
   },
   status: { active: "نشط", deactivated: "معطّل", suspended: "معلّق", deleted: "محذوف" },
+  purge: {
+    menu: "حذف نهائي…",
+    badge: "محذوف نهائيًا",
+    title: (name: string) => `حذف ${name} نهائيًا؟`,
+    body:
+      "لا يمكن التراجع عن هذا. يُمحى تسجيل الدخول والاسم وبيانات الاتصال والصورة، وتنتهي العضويات ويُلغى الاشتراك. تبقى الأبحاث والمدفوعات وسجل النشاط دون بيانات شخصية. يصبح البريد الإلكتروني متاحًا لحساب جديد تمامًا.",
+    typeEmail: "اكتب البريد الإلكتروني للحساب للتأكيد",
+    mismatch: "البريد الإلكتروني غير مطابق.",
+    done: "تم حذف الحساب نهائيًا. يمكن استخدام البريد الإلكتروني لحساب جديد.",
+  },
   actionsMenu: {
     activate: "تفعيل",
     restore: "استعادة الحساب",

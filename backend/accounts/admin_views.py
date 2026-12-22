@@ -17,6 +17,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.views import APIView
 
 from .audit import log_action
+from .deletion import permanently_delete
 from .models import AuditLog, User, UserSession
 from .pagination import AdminPagination
 from .permissions import IsSuperAdmin
@@ -196,6 +197,8 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
         target = self.get_object()
         if target.pk == self.request.user.pk:
             raise ValidationError({"detail": "You cannot do this to your own account."})
+        if target.anonymized_at:
+            raise ValidationError({"detail": "This account was permanently deleted and cannot be changed."})
         return target
 
     def _respond(self, target):
@@ -299,6 +302,18 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
         log_action(request.user, "security.sessions_revoked", target, request=request,
                    email=target.email, count=n, by="admin", reason=data.validated_data["reason"])
         return Response({"revoked": n})
+
+    @extend_schema(request=ReasonSerializer, responses=AdminUserSerializer)
+    @action(detail=True, methods=["post"], url_path="delete-permanently")
+    def delete_permanently(self, request, pk=None):
+        """Second step after Delete: anonymize the account and free its email (accounts/deletion.py)."""
+        target = self.get_object()
+        if target.pk == request.user.pk:
+            raise ValidationError({"detail": "You cannot do this to your own account."})
+        data = ReasonSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        permanently_delete(target, by=request.user, reason=data.validated_data["reason"], request=request)
+        return self._respond(target)
 
     def destroy(self, request, *args, **kwargs):
         return self._change_status(

@@ -113,6 +113,10 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
 
+    # Set when a Super Admin deletes the account permanently (accounts/deletion.py): the personal details
+    # and sign-in are gone and the email is free again; the row stays so history keeps its owner.
+    anonymized_at = models.DateTimeField(null=True, blank=True)
+
     objects = UserManager()
 
     USERNAME_FIELD = "email"

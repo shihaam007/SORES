@@ -29,7 +29,8 @@ const BADGE: Record<UserStatus, string> = {
   deleted: "bg-red-100 text-red-800",
 };
 
-function actionsFor(status: UserStatus): UserAction[] {
+function actionsFor(status: UserStatus, permanentlyDeleted: boolean): UserAction[] {
+  if (permanentlyDeleted) return [];
   switch (status) {
     case "active":
       return ["deactivate", "suspend", "role", "delete"];
@@ -38,7 +39,7 @@ function actionsFor(status: UserStatus): UserAction[] {
     case "suspended":
       return ["activate", "deactivate", "role", "delete"];
     case "deleted":
-      return ["restore"];
+      return ["restore", "purge"];
   }
 }
 
@@ -83,6 +84,7 @@ export default function AdminUsersPage() {
   const actionLabel: Record<UserAction, string> = {
     activate: a.actionsMenu.activate,
     restore: a.actionsMenu.restore,
+    purge: a.purge.menu,
     deactivate: a.actionsMenu.deactivate,
     suspend: a.actionsMenu.suspend,
     role: a.actionsMenu.changeRole,
@@ -201,7 +203,7 @@ export default function AdminUsersPage() {
                   </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${BADGE[row.status]}`}>
-                      {a.status[row.status]}
+                      {row.anonymized_at ? a.purge.badge : a.status[row.status]}
                     </span>
                     {row.status_reason && row.status !== "active" && (
                       <p className="mt-1 max-w-[16rem] text-xs text-muted">{row.status_reason}</p>
@@ -212,7 +214,7 @@ export default function AdminUsersPage() {
                     {row.last_login ? fmt.format(new Date(row.last_login)) : u.never}
                   </td>
                   <td className="px-4 py-3">
-                    {!isMe && (
+                    {!isMe && !row.anonymized_at && (
                       <select
                         aria-label={`${u.actions}: ${row.full_name}`}
                         value=""
@@ -220,7 +222,7 @@ export default function AdminUsersPage() {
                         className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
                       >
                         <option value="">{u.chooseAction}</option>
-                        {actionsFor(row.status).map((act) => (
+                        {actionsFor(row.status, !!row.anonymized_at).map((act) => (
                           <option key={act} value={act}>
                             {actionLabel[act]}
                           </option>
