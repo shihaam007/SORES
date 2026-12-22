@@ -1,7 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { CheckIcon } from "@/components/icons";
+import { useId, type ReactNode } from "react";
+import { CheckIcon, ChevronDownIcon } from "@/components/icons";
 import { compactMoney } from "@/components/pricing/PricingTable";
 import type { Interval } from "@/lib/admin-org-api";
 import type { CatalogPlan, CompareGroup, CompareRow, PlanTier, Pricing } from "@/lib/billing-api";
@@ -92,30 +92,42 @@ export function BillingToggle({ value, onChange }: { value: Interval; onChange: 
 }
 
 /** Academic / Standard pricing (a radio group). Academic prices need academic verification at checkout. */
+/** Academic or Industry prices, as a dropdown. Academic prices need an academic verification before the plan opens. */
 export function PricingToggle({ value, onChange }: { value: Pricing; onChange: (p: Pricing) => void }) {
   const { locale } = useLocale();
   const t = CHECKOUT_TEXT[locale].pricing;
+  const id = useId();
   const options: { key: Pricing; label: string; hint: string }[] = [
     { key: "academic", label: t.academic, hint: t.academicHint },
     { key: "standard", label: t.standard, hint: t.standardHint },
   ];
+  const hint = options.find((o) => o.key === value)?.hint;
   return (
-    <fieldset className="inline-flex rounded-full border border-line bg-white p-1 shadow-soft">
-      <legend className="sr-only">{t.label}</legend>
-      {options.map((opt) => (
-        <label
-          key={opt.key}
-          title={opt.hint}
-          className={`cursor-pointer rounded-full px-4 py-2 text-sm font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover ${
-            value === opt.key ? "bg-primary text-white" : "text-muted hover:text-primary"
-          }`}
+    <div className="flex flex-col items-center gap-1.5">
+      <label htmlFor={id} className="text-sm font-semibold text-primary">
+        {t.label}
+      </label>
+      <div className="relative">
+        <select
+          id={id}
+          name="pricing"
+          value={value}
+          onChange={(e) => onChange(e.target.value as Pricing)}
+          aria-describedby={`${id}-hint`}
+          className="min-w-56 cursor-pointer appearance-none rounded-full border border-line bg-white py-2.5 pe-10 ps-5 text-sm font-semibold text-primary shadow-soft outline-none transition-colors hover:border-primary-hover focus:border-primary-hover focus:ring-2 focus:ring-highlight"
         >
-          <input type="radio" name="pricing" value={opt.key} checked={value === opt.key} onChange={() => onChange(opt.key)} className="sr-only" />
-          {opt.label}
-          <span className={`ms-1.5 hidden text-xs font-normal sm:inline ${value === opt.key ? "text-white/80" : "text-muted"}`}>· {opt.hint}</span>
-        </label>
-      ))}
-    </fieldset>
+          {options.map((opt) => (
+            <option key={opt.key} value={opt.key}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon aria-hidden className="pointer-events-none absolute end-4 top-1/2 size-4 -translate-y-1/2 text-muted" />
+      </div>
+      <p id={`${id}-hint`} className="text-xs text-muted">
+        {hint}
+      </p>
+    </div>
   );
 }
 

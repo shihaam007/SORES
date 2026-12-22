@@ -215,7 +215,7 @@ def choose(user, key, period, *, seats=1, pricing=None, request=None):
         raise ValidationError({"detail": "Your plan is managed by your university or the SORES team."})
     pricing = pricing or pricing_of(user)
     if pricing not in PRICING:
-        raise ValidationError({"pricing": "Choose academic or standard pricing."})
+        raise ValidationError({"pricing": "Choose academic or industry pricing."})
     account_type = PRICING[pricing]
     if key != catalog.FREE_SLUG:
         if key not in catalog.PLANS or not catalog.is_available(key, account_type):

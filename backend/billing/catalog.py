@@ -119,8 +119,7 @@ COMPARE = [
     ]},
 ]
 
-# Shown in plan names: the industry price list is presented as "Standard" pricing.
-LABELS = {"academic": "Academic", "industry": "Standard"}
+LABELS = {"academic": "Academic", "industry": "Industry"}
 
 
 def plan_slug(key, account_type):
