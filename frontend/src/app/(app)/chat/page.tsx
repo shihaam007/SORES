@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FormattedText } from "@/components/chat/FormattedText";
 import { ArrowRightIcon, PlusIcon, SendIcon, SparkIcon } from "@/components/icons";
-import { Button } from "@/components/ui";
+import { Button, buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import {
   ChatError,
@@ -80,6 +81,7 @@ export default function ChatPage() {
     not_configured: c.notConfigured,
     busy: c.busy,
     refused: c.refused,
+    plan_feature: c.planFeature,
     failed: c.failed,
   };
   const lastIsUser = messages.at(-1)?.role === "user";
@@ -176,7 +178,12 @@ export default function ChatPage() {
             {error && !loading && (
               <li role="alert" className="mx-auto flex max-w-lg flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-sm text-red-800">
                 {errorText[error]}
-                {lastIsUser && error !== "refused" && (
+                {error === "plan_feature" && (
+                  <Link href="/plan" className={buttonClass("primary", "sm")}>
+                    {c.upgrade}
+                  </Link>
+                )}
+                {lastIsUser && error !== "refused" && error !== "plan_feature" && (
                   <Button variant="outline" size="sm" onClick={() => void ask(messages)}>
                     {c.retry}
                   </Button>

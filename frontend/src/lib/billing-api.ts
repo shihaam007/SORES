@@ -45,14 +45,23 @@ export interface PublicPricing {
 
 export type AccountType = "academic" | "industry";
 export type CatalogKey = "plus" | "pro" | "scale";
+/** The four plan tiers, cheapest first (Free is not a catalog key: it has no price or billing). */
+export type PlanTier = "free" | CatalogKey;
+export const PLAN_TIERS: PlanTier[] = ["free", "plus", "pro", "scale"];
+
+/** Plan limits the server enforces (backend/billing/entitlements.py). null = unlimited. */
+export type PlanLimits = Partial<Record<"max_projects" | "max_forms" | "max_responses_per_month" | "max_collaborators", number | null>>;
 
 /** One catalog plan for one account type. Display only: the server checks the plan and sets the price. */
 export interface CatalogPlan {
-  key: CatalogKey;
+  key: PlanTier;
   slug: string;
   name: string;
   description: string;
-  features: string[];
+  /** Enforced limits for this plan. */
+  limits: PlanLimits;
+  /** Enforced on/off features, e.g. ai_assistant, csv_export. */
+  features: Record<string, boolean>;
   per_user: boolean;
   recommended: boolean;
   currency: string;
@@ -62,10 +71,35 @@ export interface CatalogPlan {
   annual_total: string;
 }
 
+/** One row of "Compare all features". kind says how to read it (see backend/billing/catalog.py COMPARE). */
+export interface CompareRow {
+  key: string;
+  kind: "limit" | "feature" | "included" | "soon" | "university";
+  /** For soon / university rows: the plans it belongs to. */
+  tiers?: PlanTier[];
+}
+
+export interface CompareGroup {
+  group: "research" | "surveys" | "ai" | "teams";
+  rows: CompareRow[];
+}
+
 export interface Catalog {
   plans: Record<AccountType, CatalogPlan[]>;
+  /** The Free plan (same shape, price 0). */
+  free: CatalogPlan;
+  compare: CompareGroup[];
   default_plan: CatalogKey;
   free_slug: string;
+}
+
+/** What a signed-in person's plan allows and has used (GET me -> plan_usage). */
+export interface PlanUsage {
+  tier: PlanTier | "university" | "staff" | "legacy";
+  plan: string;
+  limits: PlanLimits;
+  features: Record<string, boolean>;
+  used: { max_projects: number; max_forms: number; max_responses_per_month: number };
 }
 
 /** POST onboarding/complete — finish first-time set-up (JSON, or FormData when a photo is attached). */

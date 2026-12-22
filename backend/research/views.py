@@ -23,6 +23,7 @@ from rest_framework.response import Response
 from accounts.audit import diff, log_action
 from accounts.pagination import AdminPagination
 from accounts.rbac import HasPerm, P, active_membership, can, is_super_admin, managed_institution_id
+from billing import entitlements
 from notifications.models import Notification
 from notifications.services import notify
 
@@ -106,6 +107,9 @@ class ProjectViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         ser = self.get_serializer(data=request.data)
         ser.is_valid(raise_exception=True)
+        # Research projects per person come from their plan (billing/entitlements.py).
+        entitlements.check_room(entitlements.for_user(request.user), "max_projects",
+                                ResearchProject.objects.filter(owner=request.user).count(), noun="research projects")
         membership = active_membership(request.user)
         project = ser.save(owner=request.user, institution=membership.institution if membership else None)
         log_action(request.user, "research.created", project, request=request, title=project.title)

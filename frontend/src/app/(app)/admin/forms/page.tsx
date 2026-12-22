@@ -210,7 +210,9 @@ export default function AdminFormsPage() {
                   </p>
                 </td>
                 <td className="w-40 px-4 py-3">
-                  <QuotaBar used={r.responses} quota={r.quota} noLimit={ft.noLimit} />
+                  <p className="font-semibold tabular-nums">{r.responses}</p>
+                  <p className="mt-1 text-xs text-muted">{ft.detail.monthShort}</p>
+                  <QuotaBar used={r.month_used} quota={r.quota} noLimit={ft.noLimit} />
                   {r.held > 0 && <p className="mt-1 text-xs font-medium text-amber-700">{ft.heldN(r.held)}</p>}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-muted">{date(r.last_response_at)}</td>
@@ -292,7 +294,7 @@ function actionsFor(r: AdminFormRow): Action[] {
   return out;
 }
 
-/** Responses against the plan's limit: blue, amber from 80%, red at the limit. */
+/** The owner's responses this month against their monthly limit: blue, amber from 80%, red at the limit. */
 function QuotaBar({ used, quota, noLimit }: { used: number; quota: number | null; noLimit: string }) {
   const share = quota ? Math.min(1, used / quota) : 0;
   const color = !quota ? "bg-accent" : share >= 1 ? "bg-red-600" : share >= 0.8 ? "bg-amber-500" : "bg-accent";
@@ -431,7 +433,7 @@ function FormDrawer({ row, onClose }: { row: AdminFormRow; onClose: () => void }
                   [
                     [d.plan, data.plan ?? ft.noPlan],
                     [d.formsUsed, `${data.owner_forms} / ${data.max_forms ?? ft.noLimit}`],
-                    [d.quota, <QuotaBar key="q" used={data.responses} quota={data.quota} noLimit={ft.noLimit} />],
+                    [d.quota, <QuotaBar key="q" used={data.month_used} quota={data.quota} noLimit={ft.noLimit} />],
                     [ft.cols.questions, `${data.questions} · ${d.sections}: ${data.sections}`],
                     [d.created, date(data.created_at)],
                     [d.published, date(data.published_at)],

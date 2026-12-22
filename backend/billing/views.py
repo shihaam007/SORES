@@ -383,7 +383,7 @@ class PublicPlansView(APIView):
             "institution": payload(active.filter(audience=Plan.Audience.INSTITUTION)),
             "trial_days": university.TRIAL_DAYS,
             # Plus / Pro / Scale for Academic and Industry, straight from billing/catalog.py (/pricing, /onboarding).
-            "catalog": catalog.public_payload(),
+            "catalog": catalog.public_payload(Plan),
         })
 
 

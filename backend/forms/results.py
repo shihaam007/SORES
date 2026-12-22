@@ -9,7 +9,7 @@ from django.db.models import Count
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from .access import response_quota
+from .access import monthly_quota, response_quota
 from .models import Form, FormQuestion, FormResponse
 from .schema import full_settings
 
@@ -180,7 +180,9 @@ def summary(form):
             item["recent"] = texts[-20:][::-1]
         out.append(item)
     _, held = counts(form)
-    return {"total": total, "held": held, "quota": response_quota(form), "timeline": timeline, "questions": out}
+    quota, month_used = monthly_quota(form.owner)
+    # quota = the owner's monthly limit across all their forms; month_used = valid responses this month.
+    return {"total": total, "held": held, "quota": quota, "month_used": month_used, "timeline": timeline, "questions": out}
 
 
 # ---------------------------------------------------------------------------- CSV export

@@ -14,6 +14,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from billing import entitlements
+
 from .serializers import ChatRequestSerializer
 
 logger = logging.getLogger(__name__)
@@ -52,6 +54,11 @@ class ChatView(APIView):
 
     @extend_schema(request=ChatRequestSerializer, responses={200: dict})
     def post(self, request):
+        # The AI Research Assistant is a plan feature (Pro and Scale; universities and staff always).
+        ent = entitlements.for_user(request.user)
+        if not ent.has("ai_assistant"):
+            return _error("plan_feature", f"The AI Research Assistant is not included in your {ent.plan_name} plan. "
+                          "Upgrade to Pro to use it.", status.HTTP_403_FORBIDDEN)
         serializer = ChatRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         messages = [

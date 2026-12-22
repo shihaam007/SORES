@@ -41,6 +41,8 @@ export interface User {
   avatar_url?: string | null;
   /** Their own (individual) plan; null until chosen. See lib/billing-api.ts. */
   subscription?: import("./billing-api").MySubscription | null;
+  /** What their plan allows and what they have used (the server enforces it). */
+  plan_usage?: import("./billing-api").PlanUsage;
   /** University admins: their university and its subscription (also while University Pro is locked). */
   university?: {
     id: string;

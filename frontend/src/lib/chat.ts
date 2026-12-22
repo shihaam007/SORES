@@ -7,7 +7,7 @@ export interface ChatMessage {
   content: string;
 }
 
-export type ChatErrorCode = "not_configured" | "busy" | "refused" | "failed";
+export type ChatErrorCode = "not_configured" | "busy" | "refused" | "plan_feature" | "failed";
 
 export class ChatError extends Error {
   constructor(public code: ChatErrorCode) {
@@ -65,7 +65,7 @@ export async function sendChat(messages: ChatMessage[]) {
     });
   } catch (err) {
     const code = err instanceof ApiError ? (err.data as { code?: string } | null)?.code : undefined;
-    const known: ChatErrorCode[] = ["not_configured", "busy", "refused"];
+    const known: ChatErrorCode[] = ["not_configured", "busy", "refused", "plan_feature"];
     throw new ChatError(known.includes(code as ChatErrorCode) ? (code as ChatErrorCode) : "failed");
   }
 }
