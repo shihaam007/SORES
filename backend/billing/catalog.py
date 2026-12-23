@@ -266,3 +266,6 @@ def sync(Plan):  # noqa: N803
         for account_type in PLANS[key]["prices"]:
             ensure_plan(Plan, key, account_type, reset_limits=True)
     Plan.objects.filter(slug__in=RETIRED).update(is_active=False)
+    from . import university
+
+    university.ensure_institution_plans()

@@ -114,7 +114,14 @@ export interface OnboardingInput {
   /** Academic prices on a paid plan: the verification request, sent in the same step (optional). */
   institutional_email?: string;
   institution_name?: string;
+  /** What the account is (see backend/accounts/onboarding.py KINDS). */
+  account_kind?: AccountKind;
+  /** University / organization: an institution plan slug and the institution's details. */
+  institution_plan?: string;
+  institution?: { name: string; domain?: string; country?: string; city?: string; contact_phone?: string; message?: string };
 }
+
+export type AccountKind = "university" | "student" | "lecturer" | "organization" | "researcher";
 
 export type PayMethod = "waafi_evc" | "zaad" | "sahal" | "cash";
 
@@ -256,7 +263,13 @@ export const billingApi = {
     const { avatar, ...fields } = input;
     if (!avatar) return api<User>("/onboarding/complete", { method: "POST", body: JSON.stringify(fields) });
     const form = new FormData();
-    for (const [k, v] of Object.entries(fields)) if (v !== undefined) form.append(k, String(v));
+    for (const [k, v] of Object.entries(fields)) {
+      if (v === undefined) continue;
+      // Nested objects as "institution.name" (DRF reads dotted keys for a nested serializer).
+      if (typeof v === "object" && v !== null) {
+        for (const [kk, vv] of Object.entries(v)) if (vv !== undefined) form.append(`${k}.${kk}`, String(vv));
+      } else form.append(k, String(v));
+    }
     form.append("avatar", avatar);
     return api<User>("/onboarding/complete", { method: "POST", body: form });
   },
@@ -266,8 +279,10 @@ export const billingApi = {
 
 /** Students and independent researchers pick their own plan; others are covered by a university or the SORES team. */
 export function choosesOwnPlan(user: Pick<User, "role" | "institution"> | null | undefined) {
-  const selfService: Role[] = ["student", "researcher"];
-  return !!user && selfService.includes(user.role) && !user.institution;
+  // Students and lecturers keep their own plan while linked to a university; institution admins pay
+  // for the institution instead (/university/billing).
+  const selfService: Role[] = ["student", "researcher", "lecturer"];
+  return !!user && selfService.includes(user.role);
 }
 
 /** The paid plan to highlight for an account type (by price: the cheapest paid plan for students, the next for researchers). */

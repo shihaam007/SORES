@@ -37,6 +37,7 @@ import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
 import { canManageUniversity } from "@/lib/reports-api";
 import { canReview } from "@/lib/research-api";
+import { KINDS_TEXT } from "@/lib/kinds-text";
 import { RN_TEXT } from "@/lib/rn-text";
 import { RS_TEXT } from "@/lib/rs-text";
 import { FORMS_TEXT } from "@/lib/forms-text";
@@ -131,7 +132,13 @@ function SidebarContent({
       label: null,
       items: [
         ...(canManageUniversity(user) || (user?.role === "inst_admin" && user.university)
-          ? [{ href: "/university", label: RN_TEXT[locale].nav.university, Icon: UniversityIcon }]
+          ? [
+              {
+                href: "/university",
+                label: (user?.university?.kind ?? user?.institution?.kind) === "organization" ? KINDS_TEXT[locale].admin.orgNav : RN_TEXT[locale].nav.university,
+                Icon: UniversityIcon,
+              },
+            ]
           : []),
         { href: "/notifications", label: RN_TEXT[locale].nav.notifications, Icon: BellIcon },
         { href: "/account", label: t.appNav.profile, Icon: UserIcon },
