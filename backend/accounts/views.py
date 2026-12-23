@@ -5,6 +5,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, generics, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
@@ -120,6 +121,7 @@ class MeView(generics.RetrieveUpdateAPIView):
 
     serializer_class = UserSerializer
     http_method_names = ["get", "patch", "head", "options"]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]  # multipart for the profile photo
     onboarding_exempt = True  # /onboarding reads the signed-in user before it is set up
     PROFILE_FIELDS = ("full_name", "email", "role", "locale", "phone", "organization", "research_interests", "bio")
 
@@ -130,10 +132,14 @@ class MeView(generics.RetrieveUpdateAPIView):
     def patch(self, request, *args, **kwargs):
         user = self.get_object()
         before = {f: getattr(user, f) for f in self.PROFILE_FIELDS}
+        photo_before = user.avatar.name if user.avatar else ""
         ser = ProfileUpdateSerializer(user, data=request.data, partial=True, context=self.get_serializer_context())
         ser.is_valid(raise_exception=True)
         ser.save()
         changes = diff(before, {f: getattr(user, f) for f in self.PROFILE_FIELDS})
+        photo_after = user.avatar.name if user.avatar else ""
+        if photo_after != photo_before:
+            changes["avatar"] = "updated" if photo_after else "removed"
         if changes:
             log_action(user, "user.profile_updated", user, request=request, changes=changes)
         return Response(UserSerializer(user, context=self.get_serializer_context()).data)

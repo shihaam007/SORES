@@ -1,6 +1,7 @@
 import re
 
 from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -77,6 +78,9 @@ PHONE_RE = re.compile(r"^\+?[0-9][0-9\s\-()]{5,28}$")
 SELF_SERVICE_ROLES = (User.Role.STUDENT, User.Role.RESEARCHER)
 
 
+AVATAR_EXT = (".jpg", ".jpeg", ".png", ".webp")
+
+
 class ProfileUpdateSerializer(serializers.ModelSerializer):
     """
     PATCH /me. Users may switch only between the self-service roles (student <-> researcher,
@@ -86,12 +90,15 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
 
     role = serializers.ChoiceField(choices=SELF_SERVICE_ROLES, required=False)
     current_password = serializers.CharField(write_only=True, required=False, allow_blank=True, trim_whitespace=False)
+    # Profile photo (multipart): a new JPG/PNG/WebP, or remove_avatar=true to go back to initials.
+    avatar = serializers.FileField(required=False, allow_empty_file=False, write_only=True)
+    remove_avatar = serializers.BooleanField(required=False, write_only=True)
 
     class Meta:
         model = User
         fields = [
             "full_name", "email", "role", "locale", "phone", "organization", "research_interests", "bio",
-            "current_password",
+            "current_password", "avatar", "remove_avatar",
         ]
         extra_kwargs = {"email": {"validators": []}}
 
@@ -112,6 +119,29 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
         if value and not PHONE_RE.match(value):
             raise serializers.ValidationError(_("Enter a valid phone number."))
         return value
+
+    def validate_avatar(self, f):
+        from forms.files import check_theme_image, extension
+
+        if extension(f.name) not in AVATAR_EXT:
+            raise serializers.ValidationError(_("Upload a JPG, PNG or WebP image."))
+        check_theme_image(f)  # size (2 MB) and that the contents really are that image type
+        return f
+
+    def update(self, instance, validated_data):
+        new = validated_data.pop("avatar", None)
+        remove = validated_data.pop("remove_avatar", False)
+        old = instance.avatar.name if instance.avatar else ""
+        if new is not None:
+            instance.avatar = new
+        elif remove:
+            instance.avatar = ""
+        user = super().update(instance, validated_data)
+        if old and (new is not None or remove):
+            # The old file goes only once the new state is saved.
+            storage = instance.avatar.storage
+            transaction.on_commit(lambda: storage.delete(old))
+        return user
 
     def validate_role(self, value):
         if value != self.instance.role and self.instance.role not in SELF_SERVICE_ROLES:
