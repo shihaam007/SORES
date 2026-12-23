@@ -11,6 +11,7 @@ import {
   type AnswerValue,
   type FileAnswer,
   type PublicForm,
+  type Section,
   type SubmitResult,
 } from "@/lib/forms-api";
 import { checkAnswer, isEmpty, nextTarget, pathOf, seededShuffle, type Answers } from "@/lib/forms-logic";
@@ -25,6 +26,48 @@ function omit(errors: Record<string, string>, key: string) {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * What respondents see (the builder keeps everything): sections with no questions are
+ * dropped, every question is required, and "go to" / answer routes that pointed at an
+ * empty section now point where that empty section would have led.
+ */
+function respondentSections(all: Section[]): Section[] {
+  const byId = new Map(all.map((s, i) => [s.id, i]));
+  // Where the flow continues after section i (by its "go to", else the next section).
+  const after = (i: number): string => {
+    const g = all[i].go_to;
+    if (g) return g;
+    return i + 1 < all.length ? all[i + 1].id : "submit";
+  };
+  // Follow a target past empty sections; unknown ids and "submit" stay as they are.
+  const land = (target: string): string => {
+    const seen = new Set<string>();
+    let cur = target;
+    while (byId.has(cur) && !all[byId.get(cur)!].questions.length && !seen.has(cur)) {
+      seen.add(cur);
+      cur = after(byId.get(cur)!);
+    }
+    return byId.has(cur) && !all[byId.get(cur)!].questions.length ? "submit" : cur;
+  };
+  return all.flatMap((s, i) =>
+    s.questions.length
+      ? [
+          {
+            ...s,
+            go_to: land(after(i)),
+            questions: s.questions.map((q) => ({
+              ...q,
+              required: true,
+              logic: q.logic.routes
+                ? { ...q.logic, routes: Object.fromEntries(Object.entries(q.logic.routes).map(([k, v]) => [k, v ? land(v) : v])) }
+                : q.logic,
+            })),
+          },
+        ]
+      : [],
+  );
+}
 
 export function accentStyle(accent: string) {
   return { "--form-accent": accent } as React.CSSProperties;
@@ -69,7 +112,7 @@ export function FormRenderer({
   editToken?: string;
   onDone: (result: SubmitResult) => void;
 }) {
-  const sections = useMemo(() => form.sections ?? [], [form.sections]);
+  const sections = useMemo(() => respondentSections(form.sections ?? []), [form.sections]);
   const settings = form.settings!;
   const preview = !!form.preview;
   const [answers, setAnswers] = useState<Answers>(initial?.answers ?? {});
@@ -103,9 +146,12 @@ export function FormRenderer({
     if (errors[qid]) setErrors((e) => omit(e, qid));
   }
 
-  function sectionErrors() {
+  /** Errors for one section, keyed in the order the respondent sees them (email box first). */
+  function sectionErrors(s = section, first = isFirst) {
     const out: Record<string, string> = {};
-    for (const q of section.questions) {
+    if (first && askEmail && !EMAIL_RE.test(email.trim())) out.__email = t.validate.email;
+    const shown = settings.shuffle_questions ? seededShuffle(s.questions, `${seed}:${s.id}`) : s.questions;
+    for (const q of shown) {
       const picked = files[q.id] ?? [];
       let err = checkAnswer(q, answers[q.id], t, picked.length);
       const mb = q.options.max_size_mb ?? 10;
@@ -113,7 +159,6 @@ export function FormRenderer({
       if (!err && big) err = t.public.tooBig(big.name, mb);
       if (err) out[q.id] = err;
     }
-    if (isFirst && askEmail && !EMAIL_RE.test(email.trim())) out.__email = t.validate.email;
     return out;
   }
 
@@ -133,6 +178,7 @@ export function FormRenderer({
   function goNext() {
     const errs = sectionErrors();
     setErrors(errs);
+    setFormError(null);
     if (Object.keys(errs).length) return focusFirstError(errs);
     if (target && target !== "submit") {
       setHistory((h) => [...h, target]);
@@ -141,10 +187,20 @@ export function FormRenderer({
   }
 
   async function submit() {
-    const errs = sectionErrors();
-    setErrors(errs);
     setFormError(null);
-    if (Object.keys(errs).length) return focusFirstError(errs);
+    // Check every section the respondent went through, not only this one: the first
+    // section with an unanswered question is opened and that question gets focus.
+    for (let i = 0; i < history.length; i++) {
+      const s = sections.find((x) => x.id === history[i]);
+      const errs = s ? sectionErrors(s, i === 0) : {};
+      if (Object.keys(errs).length) {
+        if (i < history.length - 1) setHistory((h) => h.slice(0, i + 1));
+        setErrors(errs);
+        setFormError(t.public.fixErrors);
+        return focusFirstError(errs);
+      }
+    }
+    setErrors({});
     if (preview) return;
     // Only answers on the path the respondent took (the server ignores the others anyway).
     const onPath = new Set(history);
