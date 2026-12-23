@@ -27,8 +27,8 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 /**
- * Sign-up is just an email and a password. The name, Academic / Industry and the plan are chosen
- * right after, on /onboarding (the API refuses everything else until that is done).
+ * Sign-up is just an email and a password. The account starts on the Free plan and goes straight to the
+ * dashboard; Upgrade there leads to /pricing, then checkout.
  */
 export default function RegisterPage() {
   const { register, user, loading } = useAuth();
@@ -59,8 +59,10 @@ export default function RegisterPage() {
     setPending(true);
     setRegistering(true);
     try {
-      await register({ email: values.email.trim(), password: values.password, locale });
-      router.replace("/onboarding");
+      // The account starts on the Free plan: straight to the personal dashboard (or, when a paid plan was
+      // picked on /pricing first, on to /plan and checkout).
+      const me = await register({ email: values.email.trim(), password: values.password, locale });
+      router.replace(afterSignIn(me));
     } catch (err) {
       setRegistering(false);
       setPending(false);

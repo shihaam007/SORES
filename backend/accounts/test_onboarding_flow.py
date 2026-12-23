@@ -28,14 +28,39 @@ class OnboardingBase(APITestCase):
         self.addCleanup(override.disable)
 
     def signup(self, email="new@sores.test"):
-        res = APIClient().post("/api/v1/auth/register", {"email": email, "password": PW}, format="json")
-        self.assertEqual(res.status_code, 201, res.data)
+        # Sign-up itself now gives a ready Free account (see SignupGivesFreeAccountTests); /onboarding is
+        # still there for older accounts that never finished it, made directly here.
+        User.objects.create_user(email, PW, full_name="", role=User.Role.RESEARCHER, onboarding_completed=False)
+        res = APIClient().post("/api/v1/auth/login", {"email": email, "password": PW}, format="json")
+        self.assertEqual(res.status_code, 200, res.data)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {res.data['access']}")
         return User.objects.get(email=email)
 
     def complete(self, fmt="json", **body):
         data = {"full_name": "Amina Warsame", "account_type": "academic", "plan": "pro", "billing_period": "year", **body}
         return self.client.post("/api/v1/onboarding/complete", data, format=fmt)
+
+
+class SignupGivesFreeAccountTests(APITestCase):
+    def test_signup_goes_straight_to_a_free_personal_account(self):
+        res = self.client.post("/api/v1/auth/register", {"email": "Free@Sores.test", "password": PW}, format="json")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertTrue(res.data["user"]["onboarding_completed"])
+        user = User.objects.get(email="free@sores.test")
+        self.assertEqual((user.role, user.full_name), (User.Role.RESEARCHER, "free"))
+        sub = Subscription.objects.get(user=user)
+        self.assertEqual((sub.plan.slug, sub.status), (catalog.FREE_SLUG, Subscription.Status.ACTIVE))
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {res.data['access']}")
+        self.assertEqual(self.client.get("/api/v1/billing/me").status_code, 200)
+        # Upgrading later: a paid plan goes to checkout (pending payment), nothing opens before that.
+        start = self.client.post("/api/v1/billing/checkout/start", {"plan": "pro", "billing_period": "year", "pricing": "standard"}, format="json")
+        self.assertEqual(start.status_code, 201, start.data)
+        self.assertEqual(start.data["next"], "/checkout")
+
+    def test_a_given_name_is_kept(self):
+        res = self.client.post("/api/v1/auth/register", {"email": "n@sores.test", "password": PW, "full_name": "Hodan Ali"}, format="json")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(User.objects.get(email="n@sores.test").full_name, "Hodan Ali")
 
 
 class GateTests(OnboardingBase):

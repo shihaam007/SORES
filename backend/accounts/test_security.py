@@ -147,7 +147,7 @@ class MaintenanceAndRegistrationTests(RBACBase):
             self.assertNotIn("platform.admin", res.data["user"]["permissions"])
             self.assertNotIn("research.supervise", res.data["user"]["permissions"])
             user = User.objects.get(email=f"n{i}@x.test")
-            self.assertEqual((user.signup_type, user.account_type, user.onboarding_completed), ("", "", False))
+            self.assertEqual((user.signup_type, user.account_type, user.onboarding_completed), ("", "", True))
 
         SystemSetting.objects.create(key="allow_registration", value=False)
         self.assertEqual(self.post("auth/register", {**data, "email": "n3@x.test"}).status_code, 403)

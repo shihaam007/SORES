@@ -139,7 +139,7 @@ def avatar_url(user):
 class RegisterSerializer(serializers.ModelSerializer):
     """
     Is-diiwaangelinta dadweynaha: email + password oo keliya (magaca waa ikhtiyaar).
-    Academic / Industry, magaca iyo qorshaha waxaa la doortaa /onboarding (onboarding/complete).
+    Akoonku wuxuu ku bilaabmaa Free plan (qorshe lama weydiiyo); dalacsiintu waa Upgrade -> /pricing -> checkout.
     Doorku waa "researcher" (Independent Researcher); lecturer / student waxaa bixiya jaamacadda ama admin-ka.
     Super Admin iyo maamulaha jaamacadda weligood halkan lagama diiwaangeliyo.
     """
@@ -165,8 +165,15 @@ class RegisterSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        # `role` / account type lama aqbalo halkan; onboarding-ka ayaa dhammeystira akoonka.
-        return User.objects.create_user(**validated_data, role=User.Role.RESEARCHER, onboarding_completed=False)
+        # `role` / account type lama aqbalo halkan. Akoonku isla markiiba waa diyaar (Free plan, dashboard-ka
+        # personal): qorshe lama weydiiyo; qofku wuxuu ku dalacsiin karaa Upgrade -> /pricing -> checkout.
+        from billing.services import start_onboarding_plan
+
+        if not validated_data.get("full_name", "").strip():
+            validated_data["full_name"] = validated_data["email"].split("@")[0][:150]
+        user = User.objects.create_user(**validated_data, role=User.Role.RESEARCHER, onboarding_completed=True)
+        start_onboarding_plan(user, "free", "academic", "month", request=self.context.get("request"))
+        return user
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
