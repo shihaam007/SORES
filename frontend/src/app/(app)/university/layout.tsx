@@ -23,6 +23,7 @@ export default function UniversityLayout({ children }: { children: React.ReactNo
   const pathname = usePathname();
   const u = RN_TEXT[locale].university;
   const uni = user?.university ?? null;
+  const org = uni?.kind === "institution";
   const allowed = canManageUniversity(user) || (!!uni && user?.role === "inst_admin");
   const entitled = canManageUniversity(user) && (uni ? uni.entitled : true);
 
@@ -46,7 +47,7 @@ export default function UniversityLayout({ children }: { children: React.ReactNo
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <PageHeader eyebrow={RN_TEXT[locale].nav.university} title={u.title(name)} subtitle={u.subtitle} />
+      <PageHeader eyebrow={org ? ({en:"Institution",so:"Hay’ad",ar:"مؤسسة"})[locale] : RN_TEXT[locale].nav.university} title={org ? name : u.title(name)} subtitle={org ? undefined : u.subtitle} />
       <nav className="mb-8 mt-6 flex gap-1 overflow-x-auto border-b border-line" aria-label={RN_TEXT[locale].nav.university}>
         {tabs.map((tab) => {
           const active = pathname === tab.href;

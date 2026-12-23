@@ -28,6 +28,11 @@ class UserSerializer(serializers.ModelSerializer):
             "id", "email", "role", "date_joined", "signup_type", "account_type", "onboarding_completed",
         ]
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["role"] = getattr(instance, "workspace_role", instance.role)
+        return data
+
     def get_plan_usage(self, obj) -> dict:
         """What the person's plan allows now and what they use (billing/entitlements.py)."""
         from billing.entitlements import usage
@@ -45,7 +50,7 @@ class UserSerializer(serializers.ModelSerializer):
         m = active_membership(obj)
         if m is None:
             return None
-        return {"id": str(m.institution_id), "name": m.institution.name, "role": m.role}
+        return {"id": str(m.institution_id), "name": m.institution.name, "kind": m.institution.kind, "role": m.role}
 
     def get_subscription(self, obj) -> dict | None:
         """Qorshaha qofka (individual) — onboarding-ka iyo banner-ka 'dooro qorshe'."""
@@ -62,7 +67,7 @@ class UserSerializer(serializers.ModelSerializer):
 
         inst, sub = m.institution, current_for(m.institution)
         return {
-            "id": str(inst.id), "name": inst.name, "status": inst.status,
+            "id": str(inst.id), "kind": inst.kind, "name": inst.name, "status": inst.status,
             "subscription_status": sub.status if sub else None,
             "billing_period": (sub.billing_period or sub.plan.interval) if sub else None,
             "trial_ends_at": sub.trial_ends_at.isoformat() if sub and sub.trial_ends_at else None,

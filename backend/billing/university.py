@@ -75,6 +75,10 @@ def amount_for(plan, period):
     return price
 
 
+def plan_kind(plan):
+    return "institution" if plan.segment == "industry" or plan.slug == "institution" else "university"
+
+
 def institution_plans():
     """Qorshayaasha jaamacadaha ee la iibsan karo: firfircoon, lacag leh (bilaash ma jiro)."""
     return Plan.objects.filter(audience=Plan.Audience.INSTITUTION, is_active=True, price__gt=0).order_by("price", "name")
@@ -185,9 +189,13 @@ def register_institution(data, *, request=None):
     from institutions.models import Institution, Membership
 
     plan, period = data["plan"], data["billing_period"]
-    if plan.audience != Plan.Audience.INSTITUTION or not plan.is_active or not plan.price or plan.price <= 0:
+    kind = data.get("kind", "university")
+    custom = plan.price is None and kind == "institution"
+    if plan_kind(plan) != kind or (custom and (data.get("start_trial") or data.get("provider") or data.get("reference"))):
+        raise ValidationError({"plan": "Select a matching workspace plan. Custom plans require a quote."})
+    if plan.audience != Plan.Audience.INSTITUTION or not plan.is_active or (not custom and not plan.price):
         raise ValidationError({"plan": "Choose a university plan."})
-    amount = amount_for(plan, period)
+    amount = None if custom else amount_for(plan, period)
     admin_email = data["admin_email"].lower()
     keys = trial_keys(name=data["name"], domain=data.get("domain", ""), emails=[admin_email])
     start_trial = data.get("start_trial", False)
@@ -205,6 +213,7 @@ def register_institution(data, *, request=None):
     now = timezone.now()
     with transaction.atomic():
         inst = Institution.objects.create(
+            kind=kind,
             name=data["name"], slug=Institution.unique_slug(data["name"]), domain=data.get("domain", ""),
             country=data.get("country", ""), city=data.get("city", ""), contact_phone=data.get("contact_phone", ""),
             message=data.get("message", ""), contact_name=data["admin_full_name"], contact_email=admin_email,
@@ -230,8 +239,8 @@ def register_institution(data, *, request=None):
                                    note=f"Submitted at registration ({period}ly billing).")
         log_action(admin, "institution.registered", inst, request=request, name=inst.name,
                    admin_email=admin_email, plan=plan.name, billing_period=period, subscription_status=sub.status)
-        _notify_super_admins(f"New university: {inst.name}",
-                             "A university registered and is waiting for review.", "/admin/institutions")
+        _notify_super_admins(f"New {kind}: {inst.name}",
+                             "An organization registered and is waiting for review.", "/admin/institutions")
         if reference:
             _notify_super_admins(f"Payment to verify: {inst.name}",
                                  f"{amount} {plan.currency} — reference {reference}.", "/admin/subscriptions")
@@ -250,7 +259,7 @@ def submit_payment(inst, *, actor, billing_period, provider, reference, plan=Non
         if sub.payments.filter(status=Payment.Status.PENDING).exists():
             raise ValidationError({"detail": "A payment is already waiting for verification."})
         if plan is not None and plan.id != sub.plan_id:
-            if plan.audience != Plan.Audience.INSTITUTION or not plan.is_active or not plan.price:
+            if plan_kind(plan) != inst.kind or plan.audience != Plan.Audience.INSTITUTION or not plan.is_active or not plan.price:
                 raise ValidationError({"plan": "Choose a university plan."})
             if sub.status == S.ACTIVE:
                 raise ValidationError({"plan": "Contact the SORES team to change the plan of an active subscription."})

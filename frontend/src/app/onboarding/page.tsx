@@ -66,7 +66,10 @@ export default function OnboardingPage() {
     if (!user) router.replace("/login");
     // Done: a paid plan that still waits for payment goes to checkout (which asks for the academic
     // verification itself if it is still missing), everyone else straight on.
-    else if (user.onboarding_completed !== false) router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
+    else if (user.onboarding_completed !== false) {
+      sessionStorage.removeItem("sores.planChoice");
+      router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
+    }
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -74,7 +77,14 @@ export default function OnboardingPage() {
       .pricing()
       .then((p) => {
         setCatalog(p.catalog);
-        setPlan(p.catalog.default_plan);
+        const [segment,interval,key] = (sessionStorage.getItem("sores.planChoice") ?? "").split("/");
+        const list = segment === "industry" ? "industry" : "academic";
+        const selected = [p.catalog.free,...p.catalog.plans[list]].find(item => item.key === key);
+        if (selected) {
+          setPricing(list === "industry" ? "standard" : "academic");
+          setPeriod(interval === "month" ? "month" : "year");
+        }
+        setPlan(selected?.key ?? p.catalog.default_plan);
       })
       .catch(() => setLoadError(true));
   }, []);

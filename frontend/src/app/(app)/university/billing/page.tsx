@@ -43,10 +43,11 @@ export default function UniversityBillingPage() {
   const date = (iso: string | null) => (iso ? fmt.format(new Date(iso)) : o.common.none);
   const blocked = inst.status === "rejected" || inst.status === "suspended";
   const canPay =
-    !!sub && !blocked && !sub.pending_payment && ["trial", "pending_payment", "expired", "rejected", "active"].includes(sub.status);
+    !!sub && !sub.plan.custom && !blocked && !sub.pending_payment && ["trial", "pending_payment", "expired", "rejected", "active"].includes(sub.status);
 
   return (
     <div className="space-y-6">
+      {sub?.plan.custom && sub.status === "pending_payment" && <p className="rounded-xl bg-page p-4">{({en:"Custom quote requested. Payment is unavailable until terms are agreed.",so:"Qiime ayaa la codsaday. Lacag lama bixinayo ilaa heshiis laga gaaro.",ar:"تم طلب عرض سعر. لا يتاح الدفع قبل الاتفاق."})[locale]}</p>}
       <div aria-live="polite" className="space-y-3">
         <Notice message={notice} />
         <ErrorNote message={error} />

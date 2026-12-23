@@ -11,7 +11,7 @@ class OwnedRepositoryMixin:
     serializer_class = RepositorySerializer
 
     def get_queryset(self):
-        return Repository.objects.filter(owner=self.request.user)
+        return Repository.objects.filter(owner=self.request.user, institution_id=getattr(self.request.user,"workspace_id",None))
 
 
 class RepositoryListCreateView(OwnedRepositoryMixin, generics.ListCreateAPIView):
@@ -28,7 +28,7 @@ class RepositoryListCreateView(OwnedRepositoryMixin, generics.ListCreateAPIView)
         return qs
 
     def perform_create(self, serializer):
-        serializer.save(owner=self.request.user)
+        serializer.save(owner=self.request.user, institution_id=getattr(self.request.user,"workspace_id",None))
 
 
 class RepositoryDetailView(OwnedRepositoryMixin, generics.RetrieveUpdateDestroyAPIView):
@@ -39,7 +39,7 @@ class RepositoryStatsView(APIView):
     """Counts of the signed-in user's repositories, by status."""
 
     def get(self, request):
-        counts = Repository.objects.filter(owner=request.user).aggregate(
+        counts = Repository.objects.filter(owner=request.user, institution_id=getattr(request.user,"workspace_id",None)).aggregate(
             total=Count("id"),
             **{s: Count("id", filter=Q(status=s)) for s in Repository.Status.values},
         )

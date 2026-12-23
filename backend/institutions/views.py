@@ -62,8 +62,13 @@ class PublicInstitutionPlansView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        kind = request.query_params.get("kind")
+        plans = university.institution_plans()
+        if kind == "institution":
+            from billing.models import Plan
+            plans = plans | Plan.objects.filter(audience="institution", is_active=True, price__isnull=True)
         return Response({
-            "plans": [university.plan_payload(p) for p in university.institution_plans()],
+            "plans": [university.plan_payload(p) for p in plans if not kind or university.plan_kind(p) == kind],
             "payment_methods": [{"value": p.value, "label": p.label} for p in services.SELF_SERVICE_PROVIDERS],
             "payment_instructions": get_setting("payment_instructions"),
             "trial_days": university.TRIAL_DAYS,

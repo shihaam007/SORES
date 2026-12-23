@@ -166,7 +166,7 @@ SPECTACULAR_SETTINGS = {
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
 # Public forms send a per-browser token for the "limit to 1 response" check (forms/public_views.py).
-CORS_ALLOW_HEADERS = (*default_headers, "x-respondent-token")
+CORS_ALLOW_HEADERS = (*default_headers, "x-respondent-token", "x-workspace")
 
 
 # Payments (billing/gateways.py). Secrets live only here, from the environment (backend/.env):

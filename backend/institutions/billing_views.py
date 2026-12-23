@@ -18,11 +18,11 @@ def billing_payload(inst):
     sub = university.current_for(inst)
     return {
         "institution": {
-            "id": str(inst.id), "name": inst.name, "status": inst.status,
+            "kind": inst.kind, "id": str(inst.id), "name": inst.name, "status": inst.status,
             "rejection_reason": inst.rejection_reason, "suspension_reason": inst.suspension_reason,
         },
         "subscription": university.subscription_payload(sub),
-        "plans": [university.plan_payload(p) for p in university.institution_plans()],
+        "plans": [university.plan_payload(p) for p in university.institution_plans() if university.plan_kind(p) == inst.kind],
         "payment_methods": [{"value": p.value, "label": p.label} for p in services.SELF_SERVICE_PROVIDERS],
         "payment_instructions": get_setting("payment_instructions"),
         "trial_days": university.TRIAL_DAYS,

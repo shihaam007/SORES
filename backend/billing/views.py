@@ -437,7 +437,7 @@ class AdminClientsView(APIView):
         kind = q.get("kind", "")
         status_ = q.get("status", "")
         if kind and kind not in clients.KINDS:
-            raise ValidationError({"kind": "Use individual or university."})
+            raise ValidationError({"kind": "Use individual, university or institution."})
         if status_ and status_ != "none" and status_ not in Subscription.Status.values:
             raise ValidationError({"status": "Unknown status."})
         try:
@@ -469,6 +469,6 @@ class AdminClientDetailView(APIView):
 
         if kind == "individual":
             return Response(clients.individual_detail(get_object_or_404(clients.individuals_qs(), pk=pk)))
-        if kind == "university":
-            return Response(clients.university_detail(get_object_or_404(Institution, pk=pk)))
-        raise ValidationError({"kind": "Use individual or university."})
+        if kind in ("university", "institution"):
+            return Response(clients.university_detail(get_object_or_404(Institution, pk=pk, kind=kind)))
+        raise ValidationError({"kind": "Use individual, university or institution."})

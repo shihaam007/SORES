@@ -18,6 +18,11 @@ class Institution(TimeStampedModel):
         REJECTED = "rejected", "Rejected"
         SUSPENDED = "suspended", "Suspended"
 
+    class Kind(models.TextChoices):
+        UNIVERSITY = "university", "University"
+        INSTITUTION = "institution", "Institution"
+
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.UNIVERSITY, db_default="university")
     name = models.CharField(max_length=200)
     slug = models.SlugField(unique=True)
     domain = models.CharField(max_length=120, blank=True, default="")  # tusaale simad.edu.so
@@ -63,10 +68,12 @@ class Membership(TimeStampedModel):
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
+        INVITED = "invited", "Invited"
         REMOVED = "removed", "Removed"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
     institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name="memberships")
+    department = models.CharField(max_length=120, blank=True, default="", db_default="")
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STUDENT)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
 

@@ -68,6 +68,12 @@ def for_user(user):
         return Entitlements("staff", "SORES team", dict(UNLIMITED), dict(EVERYTHING))
     membership = active_membership(user)
     if membership is not None:
+        from .university import current_for
+        team = current_for(membership.institution)
+        if team:
+            plan = team.plan
+            return Entitlements("university", plan.name,
+                                {**UNLIMITED, **(plan.limits or {})}, {**EVERYTHING, **(plan.features or {})})
         return Entitlements("university", membership.institution.name, dict(UNLIMITED), dict(EVERYTHING))
 
     sub = current_subscription("user", user)
@@ -111,7 +117,7 @@ def responses_this_month(owner):
     from forms.models import FormResponse
 
     return FormResponse.objects.filter(
-        form__owner=owner, status=FormResponse.Status.VALID, submitted_at__gte=month_start()
+        form__owner=owner, form__institution_id=getattr(owner,"workspace_id",None), status=FormResponse.Status.VALID, submitted_at__gte=month_start()
     ).count()
 
 
@@ -122,8 +128,8 @@ def usage(user):
 
     ent = for_user(user)
     used = {
-        "max_projects": ResearchProject.objects.filter(owner=user).count(),
-        "max_forms": Form.objects.filter(owner=user).count(),
+        "max_projects": ResearchProject.objects.filter(owner=user, institution_id=getattr(user,"workspace_id",None)).count(),
+        "max_forms": Form.objects.filter(owner=user, institution_id=getattr(user,"workspace_id",None)).count(),
         "max_responses_per_month": responses_this_month(user),
     }
     return {**ent.as_dict(), "used": used}

@@ -84,7 +84,7 @@ class InstitutionMemberViewSet(
     serializer_class = MemberSerializer
     pagination_class = AdminPagination
     filter_backends = [filters.SearchFilter]
-    search_fields = ["user__email", "user__full_name"]
+    search_fields = ["user__email", "user__full_name", "department"]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
@@ -113,6 +113,9 @@ class InstitutionMemberViewSet(
         email, role = body.validated_data["email"].lower(), body.validated_data["role"]
         temp_password = None
         with transaction.atomic():
+            from .workspaces import ensure_seat
+            from .models import Institution
+            ensure_seat(Institution.objects.select_for_update().get(pk=self.institution_id))
             user = User.objects.select_for_update().filter(email=email).first()
             if user is None:
                 full_name = body.validated_data.get("full_name")
@@ -162,7 +165,8 @@ class InstitutionMemberViewSet(
         with transaction.atomic():
             m.role = role
             m.save(update_fields=["role", "updated_at"])
-            User.objects.filter(pk=m.user_id).update(role=role)
+            if not Membership.objects.filter(user_id=m.user_id, status="active").exclude(pk=m.pk).exists():
+                User.objects.filter(pk=m.user_id).exclude(role="inst_admin").update(role=role)
             log_action(request.user, "institution.member_role_changed", m.institution, request=request,
                        email=m.user.email, **{"from": previous, "to": role})
         m.refresh_from_db()
@@ -174,7 +178,8 @@ class InstitutionMemberViewSet(
             m.status = Membership.Status.REMOVED
             m.save(update_fields=["status", "updated_at"])
             # Ka bax jaamacadda -> cilmi-baare madax-bannaan (mar dambe ma kormeero, xog jaamacad ma arko).
-            User.objects.filter(pk=m.user_id).update(role=User.Role.RESEARCHER)
+            if not Membership.objects.filter(user_id=m.user_id, status="active").exclude(pk=m.pk).exists():
+                User.objects.filter(pk=m.user_id).exclude(role="inst_admin").update(role=User.Role.RESEARCHER)
             log_action(request.user, "institution.member_removed", m.institution, request=request,
                        email=m.user.email, role=m.role)
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -3,7 +3,7 @@
 import { RobotMark } from "@/components/Logo";
 import { useLocale } from "@/lib/locale";
 
-/** A still example of an AI answer, shown under the hero's question box. */
+/** A still example of an AI answer, shown alongside the question box. */
 export function AnswerPreview({ question, className = "" }: { question: string; className?: string }) {
   const { t } = useLocale();
   const p = t.hero.preview;
@@ -12,18 +12,15 @@ export function AnswerPreview({ question, className = "" }: { question: string; 
     <figure
       className={`step-enter overflow-hidden rounded-3xl border border-line bg-white text-start shadow-[0_40px_90px_-40px_rgb(26_73_224/0.45)] [animation-delay:150ms] ${className}`}
     >
-      {/* The question, as it would appear in the chat. */}
-      <div className="flex items-center gap-3 border-b border-line-soft bg-page/60 px-4 py-3 sm:px-6">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent">
-          <RobotMark className="w-4" />
-        </span>
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{question}</p>
-        <figcaption className="hidden shrink-0 rounded-full bg-highlight px-3 py-1 text-xs font-semibold text-accent sm:block">
-          {p.label}
-        </figcaption>
-      </div>
-
-      <div className="px-4 py-5 sm:px-6 sm:py-6">
+      <figcaption className="flex items-center gap-3 bg-ink px-5 py-4 text-sm font-semibold text-white sm:px-6">
+        <RobotMark className="w-6 text-accent-light" />
+        SORES AI
+        <span className="ms-auto text-xs font-medium text-highlight">{p.label}</span>
+      </figcaption>
+      <div className="px-5 py-5 sm:px-6 sm:py-6">
+        <p className="mb-4 border-s-2 border-accent ps-4 font-display text-lg leading-snug font-bold text-primary sm:text-xl">
+          {question}
+        </p>
         <p className="max-w-[68ch] text-[15px] leading-relaxed sm:text-base">{p.summary}</p>
 
         <p className="mt-6 text-sm font-semibold text-muted">{p.evidenceTitle}</p>
