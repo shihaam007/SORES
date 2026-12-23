@@ -123,7 +123,7 @@ class InstitutionMemberViewSet(
     serializer_class = MemberSerializer
     pagination_class = AdminPagination
     filter_backends = [filters.SearchFilter]
-    search_fields = ["user__email", "user__full_name", "department__name"]
+    search_fields = ["user__email", "user__full_name"]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
@@ -224,9 +224,7 @@ class InstitutionMemberViewSet(
             with transaction.atomic():
                 m.role = role
                 m.save(update_fields=["role", "updated_at"])
-                # The account role follows only when this is their one institution (and never for an admin).
-                if not Membership.objects.filter(user_id=m.user_id, status="active").exclude(pk=m.pk).exists():
-                    User.objects.filter(pk=m.user_id).exclude(role="inst_admin").update(role=affiliation.USER_ROLE[role])
+                User.objects.filter(pk=m.user_id).update(role=affiliation.USER_ROLE[role])
                 log_action(request.user, "institution.member_role_changed", m.institution, request=request,
                            email=m.user.email, **{"from": previous, "to": role})
         m.refresh_from_db()
@@ -258,8 +256,7 @@ class InstitutionMemberViewSet(
             m.status = Membership.Status.REMOVED
             m.save(update_fields=["status", "updated_at"])
             # Ka bax jaamacadda -> cilmi-baare madax-bannaan (mar dambe ma kormeero, xog jaamacad ma arko).
-            if not Membership.objects.filter(user_id=m.user_id, status="active").exclude(pk=m.pk).exists():
-                User.objects.filter(pk=m.user_id).exclude(role="inst_admin").update(role=User.Role.RESEARCHER)
+            User.objects.filter(pk=m.user_id).update(role=User.Role.RESEARCHER)
             log_action(request.user, "institution.member_removed", m.institution, request=request,
                        email=m.user.email, role=m.role)
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -26,7 +26,6 @@ export default function UniversityLayout({ children }: { children: React.ReactNo
   const k = KINDS_TEXT[locale].admin;
   const kind = user?.university?.kind ?? user?.institution?.kind ?? "university";
   const uni = user?.university ?? null;
-  
   const allowed = canManageUniversity(user) || (!!uni && user?.role === "inst_admin");
   const entitled = canManageUniversity(user) && (uni ? uni.entitled : true);
 

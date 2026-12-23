@@ -15,10 +15,7 @@ export class ChatError extends Error {
   }
 }
 
-const key = (userId: string) => {
-  const workspace = sessionStorage.getItem("sores.workspace");
-  return workspace && workspace !== "personal" ? `sores.chat.${userId}.${workspace}` : `sores.chat.${userId}`;
-};
+const key = (userId: string) => `sores.chat.${userId}`;
 
 export function loadHistory(userId: string): ChatMessage[] {
   if (typeof window === "undefined") return [];

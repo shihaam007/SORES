@@ -27,7 +27,6 @@ export default function PlanPage() {
   const c = CHECKOUT_TEXT[locale];
   const router = useRouter();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [preferred,setPreferred] = useState("");
   const [period, setPeriod] = useState<Interval>("year");
   // The price list shown: academic (needs an academic verification) or standard. Starts from the account's own.
   const [pricing, setPricing] = useState<Pricing>(() => (user?.account_type === "industry" ? "standard" : "academic"));
@@ -39,14 +38,6 @@ export default function PlanPage() {
 
   useEffect(() => {
     const id = setTimeout(() => {
-      const choice = sessionStorage.getItem("sores.planChoice");
-      if (choice) {
-        const [segment, interval, key] = choice.split("/");
-        setPricing(segment === "industry" ? "standard" : "academic");
-        setPeriod(interval === "month" ? "month" : "year");
-        setPreferred(key);
-        sessionStorage.removeItem("sores.planChoice");
-      }
       billingApi
         .pricing()
         .then((d) => setCatalog(d.catalog))
@@ -136,7 +127,7 @@ export default function PlanPage() {
                 <Button
                   size="lg"
                   variant={plan.recommended && !isCurrent ? "primary" : "outline"}
-                  className={preferred === plan.key ? "w-full ring-4 ring-accent-light" : "w-full"}
+                  className="w-full"
                   disabled={isCurrent || onPaid || busy !== null}
                   onClick={() => choose(plan)}
                 >

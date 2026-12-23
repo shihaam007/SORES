@@ -35,7 +35,7 @@ from accounts.models import User
 from accounts.security import SoresJWTAuthentication, ensure_not_in_maintenance
 from notifications.services import notify
 
-from .access import form_role, form_quota
+from .access import form_role, monthly_quota
 from .answers import check_submission, section_order
 from .files import IMAGE_EXT, display_name, extension
 from .models import Form, FormResponse, FormResponseAnswer
@@ -228,7 +228,7 @@ class PublicSubmitView(PublicBase):
             # The owner's monthly limit is shared by all their forms: lock the owner row so two
             # forms of the same person cannot both take the last free place.
             User.objects.select_for_update().filter(pk=form.owner_id).first()
-            quota, valid = form_quota(form)
+            quota, valid = monthly_quota(form.owner)
             held = quota is not None and valid >= quota
             edit_token = secrets.token_urlsafe(24) if settings["allow_edit"] else ""
             resp = FormResponse.objects.create(

@@ -1,6 +1,5 @@
 "use client";
 
-import { WorkspacePicker } from "@/components/WorkspacePicker";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -176,7 +175,6 @@ function SidebarContent({
       </div>
 
       <nav className="mt-6 flex-1 space-y-5 overflow-x-hidden overflow-y-auto">
-        {user && !isAdmin && !collapsed && <WorkspacePicker user={user} />}
         {groups.map((group) => (
           <div key={group.id}>
             {group.label && collapsed && <hr className="mx-2 mb-3 border-line" />}
@@ -303,8 +301,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!loading && !user) router.replace(takeLogoutTarget() ?? "/login");
     // First-time accounts finish /onboarding first (the API also refuses them: 403 onboarding_required).
     else if (user && user.onboarding_completed === false) router.replace("/onboarding");
-    else if (user?.university && !user.university.entitled && pathname === "/dashboard") router.replace("/university/billing");
-  }, [loading, user, router, pathname]);
+  }, [loading, user, router]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -315,10 +312,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (loading || !user || user.onboarding_completed === false) {
     return <div className="grid min-h-screen place-items-center text-sm text-muted">{t.common.loading}</div>;
-  }
-
-  if (/^\/forms\/[^/]+\/?$/.test(pathname)) {
-    return <main className="min-h-screen bg-soft/60">{children}</main>;
   }
 
   return (

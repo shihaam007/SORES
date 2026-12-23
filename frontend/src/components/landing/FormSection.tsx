@@ -1,114 +1,71 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { BookIcon, CheckIcon, ChartIcon, FileIcon, FormIcon, SearchIcon } from "@/components/icons";
 import { useLocale } from "@/lib/locale";
 import { AiPrompt } from "./AiPrompt";
-import { researchSteps } from "./researchSteps";
 
-import styles from "./ResearchProgress.module.css";
-
-const icons = [SearchIcon, FileIcon, FormIcon, ChartIcon, BookIcon];
-
+/** "Create a data collection form": a topic prompt beside an example of the kind of form it drafts. */
 export function FormSection() {
-  const { t, locale } = useLocale();
-  const copy = researchSteps[locale];
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const section = useRef<HTMLElement>(null);
-  const [title, description, example, ...rows] = copy.steps[index];
-  const survey = t.formSection.example;
-
-  useEffect(() => {
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const stop = () => { if (motion.matches) setPaused(true); };
-    stop();
-    motion.addEventListener("change", stop);
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.intersectionRatio >= 0.25), { threshold: 0.25 });
-    observer.observe(section.current!);
-    return () => {
-      observer.disconnect();
-      motion.removeEventListener("change", stop);
-    };
-  }, []);
+  const { t } = useLocale();
+  const f = t.formSection;
+  const x = f.example;
 
   return (
-    <section id="forms" ref={section} className="mx-auto max-w-[1200px] scroll-mt-20 px-4 py-12 sm:px-6 sm:py-16">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-2xl leading-tight sm:text-4xl">{copy.title}</h2>
-        <button type="button" onClick={() => setPaused(!paused)} className="shrink-0 rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-accent">
-          <span aria-hidden>{paused ? "▶" : "Ⅱ"}</span> {paused ? copy.play : copy.pause}
-        </button>
-      </div>
-      <div className={styles.track} role="group" aria-label={copy.title}>
-        <div className={styles.rail} aria-hidden>
-          <div className={styles.fill} style={{ width: (index / (icons.length - 1)) * 100 + "%" }} />
+    <section id="forms" className="scroll-mt-20">
+      <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:gap-16">
+        <div className="min-w-0">
+          <h2 className="font-display text-[28px] leading-[1.1] sm:text-[40px]">
+            {f.title1} <span className="text-accent-strong">{f.title2}</span>
+          </h2>
+          <p className="mt-4 max-w-xl leading-relaxed text-muted">{f.subtitle}</p>
+          <AiPrompt
+            className="mt-8"
+            label={f.label}
+            placeholder={f.placeholder}
+            submitLabel={f.submit}
+            toQuestion={f.prompt}
+          />
         </div>
-        {copy.labels.map((label, i) => {
-          const Icon = i < index ? CheckIcon : icons[i];
-          const active = i === index;
-          return (
-            <button id={"research-step-" + i} key={i} type="button" aria-pressed={active} aria-current={active ? "step" : undefined}
-              aria-label={i+1 + ". " + label}
-              onClick={() => { setPaused(true); setIndex(i); }}
-              className={styles.step + (i < index ? " " + styles.done : "")}>
-              <span className={styles.node} aria-hidden>
-                <Icon className="size-5 sm:size-6" />
-                {active && (
-                  <svg className={styles.clock} viewBox="0 0 80 80">
-                    <circle cx="40" cy="40" r="38" fill="none" stroke="currentColor" className="text-accent"
-                      strokeWidth="3.5" strokeLinecap="round" pathLength="100"
-                      style={{ animationPlayState: visible && !paused ? "running" : "paused" }}
-                      onAnimationEnd={() => setIndex(current => (current + 1) % icons.length)} />
-                  </svg>
-                )}
-              </span>
-              <span className="hidden sm:block">{label}</span>
-              <span className="sm:hidden">0{i+1}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="grid items-center gap-6 rounded-3xl border border-line bg-white p-5 sm:p-8 lg:grid-cols-2 lg:gap-12">
-        <div onFocusCapture={() => setPaused(true)}>
-          <div key={index} className="step-enter lg:min-h-48">
-            <p className="text-sm font-bold text-accent" dir="ltr">0{index+1} / 05 <span className="sm:hidden">· {copy.labels[index]}</span></p>
-            <h3 className="mt-3 font-display text-2xl leading-tight sm:text-3xl">{title}</h3>
-            <p className="mt-3 leading-relaxed text-muted">{description}</p>
-          </div>
-          <AiPrompt className="mt-5" label={copy.input} placeholder={copy.input} submitLabel={copy.submit}
-            toQuestion={index === 2 ? t.formSection.prompt : topic => [title, topic].join(" — ")} />
-        </div>
-        <div className="rounded-2xl bg-page p-3 sm:p-6">
-          <div key={index} className="step-enter min-h-72 rounded-xl border border-line bg-white p-5 shadow-soft">
-            <p className="text-xs font-semibold text-accent">{copy.sample}</p>
-            <h4 className="mt-2 font-display text-xl">{example}</h4>
-            {index === 2 ? (
-              <div className="mt-4 space-y-3 text-sm">
-                <p>{survey.q2}</p>
-                <div className="flex gap-2">{survey.a2.map(a => <span key={a} className="flex-1 rounded-lg border border-line p-2 text-center first:bg-page">{a}</span>)}</div>
-                <p>{survey.q3}</p>
-                {survey.a3.map(a => <p key={a} className="text-muted">○ {a}</p>)}
-              </div>
-            ) : index === 3 ? (
-              <div className="mt-4 space-y-4 text-sm">
-                <p className="text-muted">{rows[0]}</p>
-                {survey.a3.map((a,i) => {
-                  const value = [86, 64, 42][i];
-                  return <div key={a}>
-                    <div className="mb-1 flex justify-between"><span>{a}</span><strong>{value}%</strong></div>
-                    <div className="h-3 rounded-full bg-page"><div className="h-full rounded-full bg-accent" style={{width: value + "%"}} /></div>
-                  </div>;
-                })}
-              </div>
-            ) : (
-              <ol className="mt-4 space-y-3 text-sm">
-                {rows.map((row,i) => <li key={row} className="step-enter flex items-start gap-3 rounded-lg bg-page/70 p-3" style={{animationDelay: i*120+"ms"}}>
-                  <span className="font-bold text-accent">{index === 4 ? "□" : "0"+(i+1)}</span>{row}
-                </li>)}
+
+        {/* Illustration only: nothing here can be filled in. */}
+        <div className="rounded-3xl bg-highlight p-4 sm:p-8">
+          <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-lift">
+            <div className="h-1.5 bg-accent" />
+            <div className="p-5 sm:p-6">
+              <p className="text-xs font-semibold text-primary-hover">{x.tag}</p>
+              <p className="mt-1 font-display text-xl leading-tight">{x.title}</p>
+              <ol className="mt-5 space-y-5 text-sm">
+                <li>
+                  <p className="font-medium">1. {x.q1}</p>
+                  <div className="mt-2 rounded-lg border border-line px-3 py-2.5 text-muted">{x.a1}</div>
+                </li>
+                <li>
+                  <p className="font-medium">2. {x.q2}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {x.a2.map((a, i) => (
+                      <span
+                        key={a}
+                        className={`rounded-lg border px-3 py-2.5 text-center ${
+                          i === 0 ? "border-accent bg-highlight/60 font-medium" : "border-line text-muted"
+                        }`}
+                      >
+                        {a}
+                      </span>
+                    ))}
+                  </div>
+                </li>
+                <li>
+                  <p className="font-medium">3. {x.q3}</p>
+                  <ul className="mt-2 space-y-2 text-muted">
+                    {x.a3.map((a, i) => (
+                      <li key={a} className="flex items-center gap-2.5">
+                        <span className={`size-4 shrink-0 rounded-full border ${i === 1 ? "border-[5px] border-accent" : "border-muted/50"}`} />
+                        {a}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
               </ol>
-            )}
+            </div>
           </div>
         </div>
       </div>

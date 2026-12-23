@@ -18,7 +18,7 @@ def billing_payload(inst):
     sub = university.current_for(inst)
     return {
         "institution": {
-            "kind": inst.kind, "id": str(inst.id), "name": inst.name, "status": inst.status,
+            "id": str(inst.id), "name": inst.name, "status": inst.status,
             "rejection_reason": inst.rejection_reason, "suspension_reason": inst.suspension_reason,
         },
         "subscription": university.subscription_payload(sub),

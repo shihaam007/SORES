@@ -23,7 +23,7 @@ import type { Locale } from "@/lib/i18n";
 import { AnalyzePanel } from "./AnalyzePanel";
 import { IconButton, Tabs } from "./parts";
 
-type View = "question" | "summary" | "analyze" | "individual" | "table";
+type View = "summary" | "analyze" | "individual" | "table";
 
 const fmtDate = (iso: string, locale: Locale, withTime = true) =>
   new Intl.DateTimeFormat(locale === "so" ? "en-GB" : locale, {
@@ -98,7 +98,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
   if (!results || !rows) return <p className="py-10 text-center text-muted">{t.common.loading}</p>;
 
   return (
-    <div className={`mx-auto space-y-5 ${view === "table" ? "max-w-full" : view === "analyze" ? "max-w-[1100px]" : "max-w-[900px]"}`}>
+    <div className={`mx-auto space-y-5 ${view === "analyze" ? "max-w-[1100px]" : "max-w-[900px]"}`}>
       <div className="rounded-xl border border-line bg-white p-5 shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -128,9 +128,8 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
               onChange={setView}
               tabs={[
                 { key: "summary", label: t.results.summary },
-                { key: "question", label: t.builder.question },
-                { key: "individual", label: t.results.individual },
                 { key: "analyze", label: t.results.analyze },
+                { key: "individual", label: t.results.individual },
                 { key: "table", label: t.results.table },
               ]}
             />
@@ -144,7 +143,6 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
       ) : (
         <div role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
           {view === "summary" && <Summary results={results} t={t} locale={locale} />}
-          {view === "question" && <QuestionView results={results} questions={questions} rows={rows} t={t} more={more} hasMore={hasMore} />}
           {view === "analyze" && <AnalyzePanel results={results} questions={questions} t={t} />}
           {view === "individual" && (
             <Individual rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} onDelete={canDelete ? remove : undefined} />
@@ -172,93 +170,12 @@ function Summary({ results, t, locale }: { results: FormResults; t: FormsText; l
             {q.average != null && ` · ${t.results.average(q.average)}`}
           </p>
           <div className="mt-4">
-            <Distribution q={q} t={t} />
+            <QuestionChart q={q} t={t} />
           </div>
         </div>
       ))}
     </div>
   );
-}
-
-function QuestionView({ results, questions, rows, t, more, hasMore }: {
-  results: FormResults; questions: Question[]; rows: FormResponseRow[]; t: FormsText; more: () => Promise<void>; hasMore: boolean;
-}) {
-  const [index, select] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const q = results.questions[index];
-  const field = questions.find(item => item.id === q?.question_id);
-  if (!q || !field) return <p>{t.results.noAnswer}</p>;
-  return <section className="space-y-5 rounded-2xl border border-line bg-white p-4 shadow-soft sm:p-6">
-    <div className="flex items-center gap-2 border-b border-line pb-4">
-      <select className="min-w-0 flex-1 truncate rounded-lg border border-line bg-white p-2" aria-label={t.builder.question} value={index} onChange={e=>select(Number(e.target.value))}>
-        {results.questions.map((item,i)=><option key={item.question_id} value={i}>{i+1}. {item.label || t.common.untitledQuestion}</option>)}
-      </select>
-      <button className="size-9 rounded-full bg-soft text-xl disabled:opacity-30 rtl:rotate-180" aria-label={t.results.previous} disabled={!index} onClick={()=>select(index-1)}>‹</button>
-      <span className="text-sm tabular-nums" dir="ltr">{index+1} / {results.questions.length}</span>
-      <button className="size-9 rounded-full bg-soft text-xl disabled:opacity-30 rtl:rotate-180" aria-label={t.results.next} disabled={index+1>=results.questions.length} onClick={()=>select(index+1)}>›</button>
-    </div>
-    <div><h3 dir="auto" className="text-lg font-semibold wrap-anywhere">{q.label || t.common.untitledQuestion}</h3>
-      <p className="text-sm text-muted">{t.results.answered(q.answered)} · {t.types[q.type]}</p></div>
-    {!q.recent && <Distribution key={field.id} q={q} t={t}/>}
-    <ol className="divide-y divide-line">
-      {rows.map((row,i)=>{
-        const value = row.answers[field.id];
-        return <li className="flex gap-4 py-3 text-sm" key={row.id}>
-          <span className="text-muted">{i+1}.</span>
-          <div className="min-w-0 whitespace-pre-line wrap-anywhere" dir="auto">{field.type==="file_upload" && Array.isArray(value) && value.length ? <Files files={value as FileAnswer[]} t={t}/> : answerText(field,value) || t.results.noAnswer}</div>
-        </li>
-      })}
-    </ol>
-    {hasMore && <Button disabled={loading} variant="outline" onClick={async()=>{setLoading(true);try{await more()}finally{setLoading(false)}}}>{loading?t.common.loading:t.results.loadMore}</Button>}
-  </section>;
-}
-
-const palette = ["#2855e7","#e65142","#f4a51c","#149672","#8956d7","#009fca","#d84b90","#63738c"];
-
-function Distribution({q,t}:{q:QuestionSummary;t:FormsText}) {
-  const [active, highlight] = useState<number|null>(null);
-  const [bars, toggle] = useState(false);
-  const items = q.choices;
-  if (!items || !q.answered || !["multiple_choice","dropdown"].includes(q.type) ||
-      items.length > palette.length || items.reduce((sum,c)=>sum+c.count,0)!==q.answered)
-    return <QuestionChart q={q} t={t}/>;
-  const selected = active===null ? null : items[active];
-  const percent = (count:number)=>Math.round(count*1000/q.answered)/10;
-  return <div>
-    <div className="mb-3 flex justify-end gap-1">
-      {[false,true].map(mode=><button key={String(mode)} type="button" aria-pressed={bars===mode} onClick={()=>toggle(mode)}
-        className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted aria-pressed:bg-soft aria-pressed:text-accent">
-        {mode ? t.results.barChart : t.results.ringChart}
-      </button>)}
-    </div>
-    {bars ? <QuestionChart q={q} t={t}/> :
-    <div className="grid items-center gap-6 pb-3 sm:grid-cols-[42%_1fr]">
-      <div className="relative mx-auto size-48 sm:size-56" aria-hidden>
-        <svg viewBox="0 0 120 120" className="size-full -rotate-90" onMouseLeave={()=>highlight(null)}>
-          {items.map((c,i)=>{
-            const start=items.slice(0,i).reduce((sum,item)=>sum+item.count,0)*100/q.answered;
-            const size=c.count*100/q.answered;
-            return c.count>0 && <circle key={c.id} cx="60" cy="60" r="46" fill="none" pathLength="100"
-              stroke={palette[i]} strokeWidth={active===i?26:21} strokeDasharray={String(size-Math.min(size*.05,size===100?0:.35))+" 100"} strokeDashoffset={-start}
-              opacity={selected && active!==i?.42:1} className="motion-safe:transition-all" onMouseEnter={()=>highlight(i)} onClick={()=>highlight(i)}>
-              <title>{c.label} · {c.count} ({percent(c.count)}%)</title></circle>
-          })}
-        </svg>
-        <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <strong className="text-2xl tabular-nums">{selected?percent(selected.count)+"%":q.answered}</strong>
-          <span className="max-w-24 truncate text-xs text-muted">{selected?selected.label:t.tabs.responses}</span>
-        </div>
-      </div>
-      <ul className="min-w-0 space-y-1">{items.map((c,i)=><li key={c.id}>
-        <button className="flex w-full items-center gap-3 rounded-lg p-2 text-start text-sm hover:bg-soft aria-pressed:bg-soft"
-          onMouseEnter={()=>highlight(i)} onMouseLeave={()=>highlight(null)} onFocus={()=>highlight(i)} onBlur={()=>highlight(null)} aria-pressed={active===i} onClick={()=>highlight(i)}>
-          <span className="size-3 shrink-0 rounded-full" style={{background:palette[i]}}/>
-          <span className="min-w-0 flex-1 wrap-anywhere" dir="auto">{c.label}</span>
-          <strong className="tabular-nums">{c.count}</strong><span className="w-14 text-end text-muted tabular-nums">{percent(c.count)}%</span>
-        </button>
-      </li>)}</ul>
-    </div>}
-  </div>
 }
 
 function QuestionChart({ q, t }: { q: QuestionSummary; t: FormsText }) {
@@ -276,10 +193,10 @@ function QuestionChart({ q, t }: { q: QuestionSummary; t: FormsText }) {
                 {c.label}
               </span>
               <span className="group relative flex items-center gap-2" title={`${c.label}: ${c.count} (${pct}%)`}>
-                <span className="h-5 min-w-0 rounded-e bg-accent transition-[width]" style={{ width: `${Math.max(c.count ? 2 : 0, (c.count / max) * 85)}%` }} aria-hidden />
+                <span className="h-5 rounded-e bg-accent transition-[width]" style={{ width: `${Math.max(c.count ? 2 : 0, (c.count / max) * 85)}%` }} aria-hidden />
                 <span className="shrink-0 tabular-nums text-primary">
                   {c.count}
-                  <span className="text-xs text-muted"> ({pct}%)</span>
+                  <span className="sr-only"> ({pct}%)</span>
                 </span>
                 <span className="pointer-events-none absolute -top-8 start-0 z-10 hidden rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-white shadow-lift group-hover:block">
                   {c.count} · {pct}%

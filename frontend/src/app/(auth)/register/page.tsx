@@ -1,6 +1,5 @@
 "use client";
 
-import { AudienceLinks } from "@/components/pricing/Audiences";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -74,7 +73,6 @@ export default function RegisterPage() {
   return (
     <>
       <h1 className="text-center font-display text-[32px] leading-[1.1]">{t.auth.signUpTitle}</h1>
-      <AudienceLinks compact current="individual" />
       <p className="mt-2 text-center text-sm text-muted">{t.auth.signUpSubtitle}</p>
 
       <div className="mt-8">
