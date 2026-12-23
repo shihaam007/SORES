@@ -178,8 +178,6 @@ class Payment(TimeStampedModel):
     failure_reason = models.CharField(max_length=300, blank=True, default="")
     payer_account = models.CharField(max_length=32, blank=True, default="")  # masked phone, e.g. 2526****111
     checkout_url = models.URLField(max_length=500, blank=True, default="")
-    # An institution upgrading from a free plan: the plan it moves to once this payment is confirmed.
-    plan = models.ForeignKey("Plan", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     # When the server last confirmed the status with the gateway (never from the browser).
     verified_at = models.DateTimeField(null=True, blank=True)
     checked_at = models.DateTimeField(null=True, blank=True)

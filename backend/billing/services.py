@@ -166,8 +166,7 @@ def choose_plan(user, plan, *, billing_period="", provider="", reference="", req
     """
     from accounts.models import User
 
-    # Students, lecturers and researchers buy their own plan (also while in a university).
-    if user.role not in (User.Role.STUDENT, User.Role.RESEARCHER, User.Role.LECTURER):
+    if user.role not in (User.Role.STUDENT, User.Role.RESEARCHER):
         raise ValidationError({"detail": "Your plan is managed by your university or the SORES team."})
     check_audience(plan, user=user)
     if plan.price is None:

@@ -8,7 +8,6 @@ import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
 import { canManageUniversity } from "@/lib/reports-api";
 import { RN_TEXT } from "@/lib/rn-text";
-import { KINDS_TEXT } from "@/lib/kinds-text";
 import { UNI_TEXT } from "@/lib/uni-text";
 
 const BILLING = "/university/billing";
@@ -23,8 +22,6 @@ export default function UniversityLayout({ children }: { children: React.ReactNo
   const router = useRouter();
   const pathname = usePathname();
   const u = RN_TEXT[locale].university;
-  const k = KINDS_TEXT[locale].admin;
-  const kind = user?.university?.kind ?? user?.institution?.kind ?? "university";
   const uni = user?.university ?? null;
   const allowed = canManageUniversity(user) || (!!uni && user?.role === "inst_admin");
   const entitled = canManageUniversity(user) && (uni ? uni.entitled : true);
@@ -41,9 +38,6 @@ export default function UniversityLayout({ children }: { children: React.ReactNo
     ...(entitled
       ? [
           { href: "/university", label: u.views.reports },
-          { href: "/university/members", label: k.tabs.members },
-          { href: "/university/departments", label: k.tabs.departments },
-          { href: "/university/research", label: k.tabs.research },
           { href: "/university/notifications", label: u.views.notifications },
         ]
       : []),
@@ -52,12 +46,8 @@ export default function UniversityLayout({ children }: { children: React.ReactNo
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8 sm:py-14">
-      <PageHeader
-        eyebrow={kind === "organization" ? k.orgNav : RN_TEXT[locale].nav.university}
-        title={u.title(name)}
-        subtitle={KINDS_TEXT[locale].dashboard.adminText}
-      />
-      <nav className="mb-8 mt-6 flex gap-1 overflow-x-auto border-b border-line" aria-label={kind === "organization" ? k.orgNav : RN_TEXT[locale].nav.university}>
+      <PageHeader eyebrow={RN_TEXT[locale].nav.university} title={u.title(name)} subtitle={u.subtitle} />
+      <nav className="mb-8 mt-6 flex gap-1 overflow-x-auto border-b border-line" aria-label={RN_TEXT[locale].nav.university}>
         {tabs.map((tab) => {
           const active = pathname === tab.href;
           return (

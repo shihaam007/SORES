@@ -17,13 +17,12 @@ const en = {
   research: {
     title: "My research",
     subtitle: "Write up your research and ask for it to be published on SORES.",
-    views: { mine: "My research", supervising: "Supervising", published: "Published research" },
+    views: { mine: "My research", published: "Published research" },
     add: "New research",
     private: "Private",
     published: "Published",
     empty: {
       mine: "You have no research yet. Start with a title and an abstract.",
-      supervising: "No student has chosen you as supervisor yet.",
       published: "No research has been published yet.",
     },
     fields: {
@@ -265,13 +264,12 @@ const so: RSText = {
   research: {
     title: "Cilmi-baaristayda",
     subtitle: "Qor cilmi-baaristaada oo codso in lagu daabaco SORES.",
-    views: { mine: "Cilmi-baaristayda", supervising: "Kuwa aan kormeero", published: "Cilmi-baarisyada la daabacay" },
+    views: { mine: "Cilmi-baaristayda", published: "Cilmi-baarisyada la daabacay" },
     add: "Cilmi-baaris cusub",
     private: "Gaar",
     published: "La daabacay",
     empty: {
       mine: "Weli cilmi-baaris ma lihid. Ku bilow cinwaan iyo soo koobid.",
-      supervising: "Weli arday kuma dooran kormeere.",
       published: "Weli cilmi-baaris lama daabicin.",
     },
     fields: {
@@ -511,13 +509,12 @@ const ar: RSText = {
   research: {
     title: "أبحاثي",
     subtitle: "اكتب بحثك واطلب نشره على SORES.",
-    views: { mine: "أبحاثي", supervising: "بإشرافي", published: "الأبحاث المنشورة" },
+    views: { mine: "أبحاثي", published: "الأبحاث المنشورة" },
     add: "بحث جديد",
     private: "خاص",
     published: "منشور",
     empty: {
       mine: "ليس لديك أبحاث بعد. ابدأ بعنوان وملخص.",
-      supervising: "لم يخترك أي طالب مشرفًا بعد.",
       published: "لم يُنشر أي بحث بعد.",
     },
     fields: {

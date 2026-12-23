@@ -35,9 +35,6 @@ class SubscriptionBriefSerializer(serializers.Serializer):
 
 
 class InstitutionSerializer(serializers.ModelSerializer):
-    members_count = serializers.IntegerField(read_only=True, default=0)
-    pending_count = serializers.IntegerField(read_only=True, default=0)
-    member_limit = serializers.SerializerMethodField()
     students_count = serializers.IntegerField(read_only=True)
     lecturers_count = serializers.IntegerField(read_only=True)
     admins_count = serializers.IntegerField(read_only=True)
@@ -48,16 +45,10 @@ class InstitutionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Institution
         fields = [
-            "id", "kind", "name", "slug", "domain", "contact_name", "contact_email", "contact_phone", "country", "city",
+            "id", "name", "slug", "domain", "contact_name", "contact_email", "contact_phone", "country", "city",
             "message", "verified", "status", "rejection_reason", "suspension_reason", "decided_at", "decided_by",
-            "students_count", "lecturers_count", "admins_count", "members_count", "pending_count", "member_limit",
-            "trial_used", "subscription", "created_at",
+            "students_count", "lecturers_count", "admins_count", "trial_used", "subscription", "created_at",
         ]
-
-    def get_member_limit(self, obj) -> int | None:
-        from .affiliation import member_limit
-
-        return member_limit(obj)
 
     def get_subscription(self, obj):
         sub = next((s for s in obj.subscriptions.all() if s.status != "cancelled"), None)
@@ -162,15 +153,10 @@ class UniversityAdminSerializer(serializers.Serializer):
 
 class MemberSerializer(serializers.ModelSerializer):
     user = serializers.SerializerMethodField()
-    department = serializers.SerializerMethodField()
 
     class Meta:
         model = Membership
-        fields = ["id", "user", "role", "status", "department", "verified_email", "note", "decided_at", "created_at"]
-
-    def get_department(self, obj) -> dict | None:
-        d = obj.department
-        return {"id": str(d.id), "name": d.name} if d else None
+        fields = ["id", "user", "role", "status", "created_at"]
 
     def get_user(self, obj):
         u = obj.user

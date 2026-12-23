@@ -2,10 +2,8 @@
 What a person's plan allows right now: limits and features, enforced on the server.
 
 Rules, in order:
-1. Super Admins, and the admins of a university or organization whose workspace is usable
-   (accounts.rbac.managed_institution_id), have no plan limits: the institution pays for its workspace.
-   Students, lecturers and organization members keep their OWN plan (Free, or one they buy): being in an
-   institution links them to it but does not change what their personal plan allows.
+1. Super Admins, and members of a university whose workspace is usable (accounts.rbac.active_membership),
+   have no plan limits: universities are billed and managed separately (University Pro / Scale workspace).
 2. A person's own plan counts only while it is paid and running (billing.university.is_entitled):
    a plan picked on /onboarding that waits for payment (pending_payment) unlocks nothing.
 3. Everyone else -- Free, waiting for payment, expired, suspended or no plan at all -- gets the Free plan.
@@ -60,7 +58,7 @@ class PlanLimitReached(APIException):
 
 def for_user(user):
     from accounts.models import User
-    from accounts.rbac import managed_institution_id
+    from accounts.rbac import active_membership
 
     from .models import Plan
     from .services import current_subscription
@@ -68,12 +66,9 @@ def for_user(user):
 
     if getattr(user, "role", None) == User.Role.SUPER_ADMIN:
         return Entitlements("staff", "SORES team", dict(UNLIMITED), dict(EVERYTHING))
-    inst_id = managed_institution_id(user)
-    if inst_id is not None:
-        from institutions.models import Institution
-
-        name = Institution.objects.filter(pk=inst_id).values_list("name", flat=True).first() or ""
-        return Entitlements("university", name, dict(UNLIMITED), dict(EVERYTHING))
+    membership = active_membership(user)
+    if membership is not None:
+        return Entitlements("university", membership.institution.name, dict(UNLIMITED), dict(EVERYTHING))
 
     sub = current_subscription("user", user)
     if sub is not None and is_entitled(sub):

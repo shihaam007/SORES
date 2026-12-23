@@ -14,7 +14,6 @@ class UserSerializer(serializers.ModelSerializer):
     institution = serializers.SerializerMethodField()
     subscription = serializers.SerializerMethodField()
     university = serializers.SerializerMethodField()
-    affiliation = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
     plan_usage = serializers.SerializerMethodField()
 
@@ -22,7 +21,7 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution",
-            "phone", "organization", "research_interests", "bio", "signup_type", "subscription", "university", "affiliation",
+            "phone", "organization", "research_interests", "bio", "signup_type", "subscription", "university",
             "account_type", "onboarding_completed", "avatar_url", "plan_usage",
         ]
         read_only_fields = [
@@ -46,13 +45,7 @@ class UserSerializer(serializers.ModelSerializer):
         m = active_membership(obj)
         if m is None:
             return None
-        return {"id": str(m.institution_id), "name": m.institution.name, "role": m.role, "kind": m.institution.kind}
-
-    def get_affiliation(self, obj) -> dict | None:
-        """Students / lecturers: their join request or membership (any status), for the dashboard."""
-        from institutions.affiliation import current, out
-
-        return out(current(obj))
+        return {"id": str(m.institution_id), "name": m.institution.name, "role": m.role}
 
     def get_subscription(self, obj) -> dict | None:
         """Qorshaha qofka (individual) — onboarding-ka iyo banner-ka 'dooro qorshe'."""
@@ -69,8 +62,7 @@ class UserSerializer(serializers.ModelSerializer):
 
         inst, sub = m.institution, current_for(m.institution)
         return {
-            "id": str(inst.id), "name": inst.name, "status": inst.status, "kind": inst.kind,
-            "plan": {"slug": sub.plan.slug, "name": sub.plan.name, "is_free": sub.plan.is_free} if sub else None,
+            "id": str(inst.id), "name": inst.name, "status": inst.status,
             "subscription_status": sub.status if sub else None,
             "billing_period": (sub.billing_period or sub.plan.interval) if sub else None,
             "trial_ends_at": sub.trial_ends_at.isoformat() if sub and sub.trial_ends_at else None,

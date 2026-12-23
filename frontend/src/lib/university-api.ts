@@ -19,7 +19,6 @@ export interface UniversityPlan {
   trial_days: number;
   limits: Partial<Record<string, number | null>>;
   features: Record<string, boolean>;
-  is_free?: boolean;
 }
 
 export interface PaymentOptions {

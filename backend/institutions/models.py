@@ -18,14 +18,6 @@ class Institution(TimeStampedModel):
         REJECTED = "rejected", "Rejected"
         SUSPENDED = "suspended", "Suspended"
 
-    class Kind(models.TextChoices):
-        UNIVERSITY = "university", "University"
-        ORGANIZATION = "organization", "Organization"
-
-    # University (academic sector) or organization (industry sector). Same admin dashboard, members,
-    # approval and institutional subscription; only the wording, plans and member roles differ.
-    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.UNIVERSITY, db_default="university",
-                            db_index=True)
     name = models.CharField(max_length=200)
     slug = models.SlugField(unique=True)
     domain = models.CharField(max_length=120, blank=True, default="")  # tusaale simad.edu.so
@@ -61,53 +53,22 @@ class Institution(TimeStampedModel):
         return slug
 
 
-class Department(TimeStampedModel):
-    """A department (faculty, team…) of one institution, managed by its admin."""
-
-    institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name="departments")
-    name = models.CharField(max_length=150)
-
-    class Meta:
-        db_table = "departments"
-        ordering = ["name"]
-        constraints = [models.UniqueConstraint(fields=["institution", "name"], name="uniq_department_name")]
-
-    def __str__(self):
-        return self.name
-
-
 class Membership(TimeStampedModel):
-    """
-    Xubin jaamacad (ama organization): admin, macallin, arday ama xubin.
-
-    Affiliation is separate from the user's role and plan. A person who asks to join (after verifying an email
-    address of the institution's domain) is `pending` until the institution admin approves it; only then do they
-    count as a member (and a lecturer gets the supervisor role). Admins of the institution are never made this way.
-    """
+    """Xubin jaamacad: admin, macallin ama arday."""
 
     class Role(models.TextChoices):
         ADMIN = "admin", "University admin"
         LECTURER = "lecturer", "Lecturer"
         STUDENT = "student", "Student"
-        MEMBER = "member", "Member"  # organizations
 
     class Status(models.TextChoices):
-        PENDING = "pending", "Waiting for approval"
         ACTIVE = "active", "Active"
-        REJECTED = "rejected", "Rejected"
         REMOVED = "removed", "Removed"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
     institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name="memberships")
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STUDENT)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
-    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.SET_NULL, related_name="members")
-    # The institution address the person proved they own (join requests); empty for members added by the admin.
-    verified_email = models.EmailField(blank=True, default="", db_default="")
-    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
-                                   related_name="+")
-    decided_at = models.DateTimeField(null=True, blank=True)
-    note = models.CharField(max_length=500, blank=True, default="", db_default="")  # reason when rejected
 
     class Meta:
         db_table = "memberships"
