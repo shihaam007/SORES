@@ -1,14 +1,15 @@
 "use client";
 
+import { DeleteToast, DeletedToast } from "@/components/forms/DeleteToast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { StatusBadge } from "@/components/forms/parts";
-import { FormIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import { FormIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { Button, ErrorNote } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { createForm, listForms, type FormLimits, type FormStatus, type FormSummaryRow } from "@/lib/forms-api";
+import { createForm, deleteForm, listForms, type FormLimits, type FormStatus, type FormSummaryRow } from "@/lib/forms-api";
 import { FORMS_TEXT } from "@/lib/forms-text";
 import { useLocale } from "@/lib/locale";
 
@@ -26,6 +27,30 @@ export default function FormsPage() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
+  const [pending, setPending] = useState<FormSummaryRow | null>(null);
+  const [deleted, setDeleted] = useState(false);
+  const dismiss = useCallback(() => setDeleted(false), []);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+
+  async function remove(form: FormSummaryRow) {
+    if (deleting || form.role !== "owner") return;
+    setDeleting(form.id);
+    setError(null);
+    try {
+      await deleteForm(form.id);
+      setDeleted(true);
+      setForms(current => current?.filter(item => item.id !== form.id) ?? null);
+      setLimits(current => current && { ...current, owned: Math.max(0, current.owned - 1) });
+      setReload(value => value + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.common.error);
+    } finally {
+      setPending(null);
+      setDeleting(null);
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
@@ -42,7 +67,7 @@ export default function FormsPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, status]);
+  }, [search, status, reload]);
 
   const atLimit = limits?.max_forms != null && limits.owned >= limits.max_forms;
 
@@ -63,6 +88,8 @@ export default function FormsPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-8 sm:py-10">
+      {pending && <DeleteToast key={pending.id} t={t} title={pending.title} busy={!!deleting} cancel={() => setPending(null)} confirm={() => remove(pending)} />}
+      {deleted && <DeletedToast t={t} close={dismiss} />}
       <PageHeader
         eyebrow={t.list.eyebrow}
         title={t.list.title}
@@ -136,10 +163,10 @@ export default function FormsPage() {
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {forms.map((f) => (
-              <li key={f.id}>
+              <li key={f.id} className="group relative rounded-xl transition hover:-translate-y-0.5">
                 <Link
-                  href={`/forms/${f.id}`}
-                  className="flex h-full flex-col rounded-xl border border-line bg-white p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-primary-hover/40 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
+                  href={`/forms/${f.id}?tab=questions`}
+                  className="flex h-full flex-col rounded-xl border border-line bg-white p-5 shadow-soft transition hover:border-primary-hover/40 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-highlight text-accent">
@@ -166,7 +193,23 @@ export default function FormsPage() {
                       {f.role === "owner" ? t.list.updated(dateFmt.format(new Date(f.updated_at))) : `${t.list.sharedBy(f.owner.full_name)} · ${t.roles[f.role]}`}
                     </p>
                   </div>
+                  {f.role !== "viewer" && (
+                    <span className="mt-4 flex min-h-10 items-center gap-2 border-t border-line pt-3 pe-24 text-sm font-medium text-accent">
+                      <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                        <path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4" />
+                      </svg>
+                      {t.common.edit}
+                    </span>
+                  )}
                 </Link>
+                {f.role === "owner" && (
+                  <button type="button" disabled={deleting !== null} onClick={() => { dismiss(); setPending(f); }}
+                    aria-label={t.common.delete + " " + f.title}
+                    className="absolute end-3 bottom-4 inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50">
+                    <TrashIcon className="size-4" />
+                    {deleting === f.id ? t.common.loading : t.common.delete}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

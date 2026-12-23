@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { DeleteToast } from "./DeleteToast";
 import { RefreshIcon, TrashIcon } from "@/components/icons";
 import { Button, ErrorNote } from "@/components/ui";
 import { fieldErrors } from "@/lib/api";
@@ -35,6 +36,7 @@ const Row = ({ children }: { children: React.ReactNode }) => <div className="px-
 
 export function SettingsPanel({ form, onForm, t }: { form: FormDetail; onForm: (f: FormDetail) => void; t: FormsText }) {
   const router = useRouter();
+  const [deletion, setDeletion] = useState<"confirm" | "busy" | null>(null);
   const s = form.settings;
   const canEdit = form.role !== "viewer";
   const isOwner = form.role === "owner";
@@ -200,17 +202,21 @@ export function SettingsPanel({ form, onForm, t }: { form: FormDetail; onForm: (
         <section className="rounded-xl border border-red-200 bg-white p-5 shadow-soft">
           <h2 className="font-display text-lg text-red-800">{t.settings.dangerZone}</h2>
           <p className="mt-1 text-sm text-muted">{t.settings.deleteHelp}</p>
-          <button
-            type="button"
-            onClick={async () => {
-              if (!window.confirm(t.settings.deleteConfirm(form.title))) return;
+          {deletion && <DeleteToast title={form.title} t={t} busy={deletion === "busy"} cancel={() => setDeletion(null)}
+            confirm={async () => {
+              setDeletion("busy");
               try {
                 await deleteForm(form.id);
                 router.replace("/forms");
               } catch (e) {
+                setDeletion(null);
                 setError(e instanceof Error ? e.message : t.common.error);
               }
-            }}
+            }} />}
+          <button
+            type="button"
+            disabled={deletion === "busy"}
+            onClick={() => setDeletion("confirm")}
             className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
           >
             <TrashIcon className="size-4" />
