@@ -21,7 +21,7 @@ from .models import Payment, Subscription
 
 S = Subscription.Status
 CLIENT_ROLES = [User.Role.STUDENT, User.Role.RESEARCHER, User.Role.LECTURER]
-KINDS = ("individual", "university", "organization")
+KINDS = ("individual", "university")
 SEGMENTS = ("academic", "industry")
 OPEN_TICKETS = [SupportTicket.Status.OPEN, SupportTicket.Status.IN_PROGRESS, SupportTicket.Status.WAITING_USER]
 
@@ -41,11 +41,10 @@ def _money(rows):
 def individuals_qs():
     """Isticmaalayaasha macaamiisha ah: arday / cilmi-baare / macallin aan xubin ka ahayn jaamacad."""
     member = Membership.objects.filter(user=OuterRef("pk"), status=Membership.Status.ACTIVE)
-    personal = Subscription.objects.filter(user=OuterRef("pk")).exclude(status=S.CANCELLED)
     return (
-        User.objects.filter(Q(role__in=CLIENT_ROLES) | Exists(personal), is_superuser=False)
+        User.objects.filter(role__in=CLIENT_ROLES, is_superuser=False)
         .exclude(status=User.Status.DELETED)
-        .filter(~Exists(member) | Exists(personal))
+        .exclude(Exists(member))
     )
 
 
@@ -67,11 +66,8 @@ def segment_of_user(user):
 
 def filtered(kind="", status="", plan="", search="", segment=""):
     users = individuals_qs() if kind in ("", "individual") else User.objects.none()
-    unis = Institution.objects.all()
-    if kind:
-        unis = unis.filter(kind=kind)
-    if segment:
-        unis = unis.filter(kind="organization" if segment == "industry" else "university")
+    # Jaamacaduhu had iyo jeer waa Academic.
+    unis = Institution.objects.all() if kind in ("", "university") and segment != "industry" else Institution.objects.none()
     if segment == "industry":
         users = users.filter(signup_type=User.SignupType.INDUSTRY)
     elif segment == "academic":
@@ -110,8 +106,7 @@ def summary():
     return {
         "total": users.count() + unis.count(),
         "individuals": users.count(),
-        "universities": unis.filter(kind="university").count(),
-        "institutions": unis.filter(kind="organization").count(),
+        "universities": unis.count(),
         "active": by_status[S.ACTIVE],
         "trial": by_status[S.TRIAL],
         "awaiting_payment": Payment.objects.filter(status=Payment.Status.PENDING, subscription__in=subs).values("subscription").distinct().count(),
@@ -168,12 +163,12 @@ def _sub_brief(sub):
 def page_rows(users, unis, page, page_size):
     """Liis isku-dhafan (ugu cusub marka hore), kadib xogta bogga oo keliya ayaa la buuxiyaa."""
     light = [("individual", pk, created) for pk, created in users.values_list("pk", "created_at")]
-    light += list(unis.values_list("kind", "pk", "created_at"))
+    light += [("university", pk, created) for pk, created in unis.values_list("pk", "created_at")]
     light.sort(key=lambda r: r[2], reverse=True)
     count = len(light)
     chunk = light[(page - 1) * page_size : page * page_size]
     user_ids = [pk for kind, pk, _ in chunk if kind == "individual"]
-    uni_ids = [pk for kind, pk, _ in chunk if kind != "individual"]
+    uni_ids = [pk for kind, pk, _ in chunk if kind == "university"]
 
     people = {u.pk: u for u in User.objects.filter(pk__in=user_ids)}
     schools = {i.pk: i for i in Institution.objects.filter(pk__in=uni_ids)}
@@ -208,7 +203,7 @@ def page_rows(users, unis, page, page_size):
             i = schools[pk]
             admin = admins.get(pk)
             rows.append({
-                "kind": kind, "id": str(i.pk), "name": i.name, "segment": "industry" if i.kind == "organization" else "academic", "signup_type": "",
+                "kind": kind, "id": str(i.pk), "name": i.name, "segment": "academic", "signup_type": "",
                 "email": admin.email if admin else i.contact_email, "phone": i.contact_phone or (admin.phone if admin else ""),
                 "location": ", ".join(x for x in (i.city, i.country) if x), "account_status": i.status, "role": None,
                 "subscription": _sub_brief(i_subs.get(pk)), "paid": i_paid.get(pk, {}),
@@ -302,7 +297,7 @@ def university_detail(inst):
         if m.status == Membership.Status.ACTIVE:
             by_role[m.role] += 1
     return {
-        "kind": inst.kind,
+        "kind": "university",
         "profile": {
             "id": str(inst.pk), "name": inst.name, "domain": inst.domain, "country": inst.country, "city": inst.city,
             "contact_name": inst.contact_name, "contact_email": inst.contact_email, "contact_phone": inst.contact_phone,

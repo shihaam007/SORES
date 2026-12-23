@@ -6,17 +6,12 @@ marnaba URL-ka ama body-ga. Sidaas darteed jaamacad kale xogteeda lama gaari kar
 xubin jaamacad kale ka tirsan -> 404.
 
 GET/PATCH institution                    profile-ka (xiriirka oo keliya; magaca/domain-ka Super Admin)
-GET/POST  institution/members            ?role=student|lecturer|member|admin&status=active|pending|rejected&search=
-PATCH     institution/members/{id}       {role?, department?}
+GET/POST  institution/members            ?role=student|lecturer|admin&search=
+PATCH     institution/members/{id}       {role: student|lecturer}
 DELETE    institution/members/{id}       ka saar jaamacadda
-POST      institution/members/{id}/approve {role?, department?}   join request -> active
-POST      institution/members/{id}/reject  {reason}
-GET/POST  institution/departments        · PATCH/DELETE institution/departments/{id}
 """
 
 import secrets
-
-from django.utils import timezone
 
 from django.db import transaction
 from drf_spectacular.utils import extend_schema
@@ -30,14 +25,11 @@ from accounts.models import User
 from accounts.pagination import AdminPagination
 from accounts.rbac import HasPerm, IsInstitutionAdminWithInstitution, P
 
-from rest_framework.decorators import action
-
-from . import affiliation
-from .models import Department, Institution, Membership
+from .models import Membership
 from .serializers import InstitutionSerializer, MemberSerializer
 from .views import institution_queryset
 
-MEMBER_ROLES = [Membership.Role.STUDENT, Membership.Role.LECTURER, Membership.Role.MEMBER]
+MEMBER_ROLES = [Membership.Role.STUDENT, Membership.Role.LECTURER]
 CONTACT_FIELDS = ["contact_name", "contact_email", "contact_phone", "country", "city"]
 
 
@@ -82,38 +74,7 @@ class AddMemberSerializer(serializers.Serializer):
 
 
 class MemberRoleSerializer(serializers.Serializer):
-    role = serializers.ChoiceField(choices=MEMBER_ROLES, required=False)
-    department = serializers.UUIDField(required=False, allow_null=True)
-
-
-class DecisionSerializer(serializers.Serializer):
-    role = serializers.ChoiceField(choices=MEMBER_ROLES, required=False)
-    department = serializers.UUIDField(required=False, allow_null=True)
-    reason = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
-
-
-class DepartmentSerializer(serializers.ModelSerializer):
-    members_count = serializers.IntegerField(read_only=True, default=0)
-
-    class Meta:
-        model = Department
-        fields = ["id", "name", "members_count", "created_at"]
-        read_only_fields = ["id", "members_count", "created_at"]
-
-    def validate_name(self, value):
-        value = value.strip()
-        if len(value) < 2:
-            raise serializers.ValidationError("Enter a name.")
-        return value
-
-
-def _department(institution_id, value):
-    if value is None:
-        return None
-    d = Department.objects.filter(pk=value, institution_id=institution_id).first()
-    if d is None:
-        raise ValidationError({"department": "Unknown department."})
-    return d
+    role = serializers.ChoiceField(choices=MEMBER_ROLES)
 
 
 class InstitutionMemberViewSet(
@@ -123,27 +84,17 @@ class InstitutionMemberViewSet(
     serializer_class = MemberSerializer
     pagination_class = AdminPagination
     filter_backends = [filters.SearchFilter]
-    search_fields = ["user__email", "user__full_name", "department__name"]
+    search_fields = ["user__email", "user__full_name"]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):  # schema-ga OpenAPI
             return Membership.objects.none()
-        status_ = self.request.query_params.get("status") if self.action == "list" else None
-        if self.action in ("approve", "reject"):
-            statuses = [Membership.Status.PENDING]
-        elif status_ in (Membership.Status.PENDING, Membership.Status.REJECTED):
-            statuses = [status_]
-        else:
-            statuses = [Membership.Status.ACTIVE]
         qs = (
-            Membership.objects.filter(institution_id=self.institution_id, status__in=statuses)
-            .select_related("user", "department")
+            Membership.objects.filter(institution_id=self.institution_id, status=Membership.Status.ACTIVE)
+            .select_related("user")
             .order_by("-created_at")
         )
-        dept = self.request.query_params.get("department")
-        if self.action == "list" and dept:
-            qs = qs.filter(department_id=dept)
         role = self.request.query_params.get("role")
         if self.action == "list" and role in Membership.Role.values:
             qs = qs.filter(role=role)
@@ -160,10 +111,6 @@ class InstitutionMemberViewSet(
         body = AddMemberSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         email, role = body.validated_data["email"].lower(), body.validated_data["role"]
-        inst = Institution.objects.get(pk=self.institution_id)
-        if role not in affiliation.roles_for(inst):
-            raise ValidationError({"role": "This role is not available here."})
-        affiliation.check_member_room(inst)
         temp_password = None
         with transaction.atomic():
             user = User.objects.select_for_update().filter(email=email).first()
@@ -172,8 +119,7 @@ class InstitutionMemberViewSet(
                 if not full_name:
                     raise ValidationError({"full_name": "Required for a new account."})
                 temp_password = secrets.token_urlsafe(12)
-                user = User.objects.create_user(email, temp_password, full_name=full_name,
-                                                role=affiliation.USER_ROLE[role])
+                user = User.objects.create_user(email, temp_password, full_name=full_name, role=role)
                 previous_role = None
             else:
                 if user.role in (User.Role.SUPER_ADMIN, User.Role.INST_ADMIN):
@@ -190,13 +136,12 @@ class InstitutionMemberViewSet(
                                              status=Membership.Status.ACTIVE).exists():
                     raise ValidationError({"email": "This user is already a member."})
                 previous_role = user.role
-                if user.role != affiliation.USER_ROLE[role]:
-                    user.role = affiliation.USER_ROLE[role]
+                if user.role != role:
+                    user.role = role
                     user.save(update_fields=["role", "updated_at"])
             m, _ = Membership.objects.update_or_create(
                 user=user, institution_id=self.institution_id,
-                defaults={"role": role, "status": Membership.Status.ACTIVE, "decided_by": request.user,
-                          "decided_at": timezone.now(), "note": ""},
+                defaults={"role": role, "status": Membership.Status.ACTIVE},
             )
             log_action(request.user, "institution.member_added", m.institution, request=request,
                        email=email, role=role, previous_role=previous_role, new_account=temp_password is not None)
@@ -210,46 +155,17 @@ class InstitutionMemberViewSet(
         m = self._editable()
         body = MemberRoleSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        v = body.validated_data
-        if "department" in v:
-            m.department = _department(self.institution_id, v["department"])
-            m.save(update_fields=["department", "updated_at"])
-            log_action(request.user, "institution.member_department", m.institution, request=request,
-                       email=m.user.email, department=m.department.name if m.department else None)
-        role = v.get("role")
-        if role and role != m.role:
-            if role not in affiliation.roles_for(m.institution):
-                raise ValidationError({"role": "This role is not available here."})
-            previous = m.role
-            with transaction.atomic():
-                m.role = role
-                m.save(update_fields=["role", "updated_at"])
-                # The account role follows only when this is their one institution (and never for an admin).
-                if not Membership.objects.filter(user_id=m.user_id, status="active").exclude(pk=m.pk).exists():
-                    User.objects.filter(pk=m.user_id).exclude(role="inst_admin").update(role=affiliation.USER_ROLE[role])
-                log_action(request.user, "institution.member_role_changed", m.institution, request=request,
-                           email=m.user.email, **{"from": previous, "to": role})
+        role = body.validated_data["role"]
+        if role == m.role:
+            raise ValidationError({"role": "The member already has this role."})
+        previous = m.role
+        with transaction.atomic():
+            m.role = role
+            m.save(update_fields=["role", "updated_at"])
+            User.objects.filter(pk=m.user_id).update(role=role)
+            log_action(request.user, "institution.member_role_changed", m.institution, request=request,
+                       email=m.user.email, **{"from": previous, "to": role})
         m.refresh_from_db()
-        return Response(MemberSerializer(m).data)
-
-    @extend_schema(request=DecisionSerializer, responses=MemberSerializer)
-    @action(detail=True, methods=["post"])
-    def approve(self, request, pk=None):
-        m = self.get_object()
-        body = DecisionSerializer(data=request.data)
-        body.is_valid(raise_exception=True)
-        v = body.validated_data
-        dept = _department(self.institution_id, v.get("department")) if v.get("department") else None
-        m = affiliation.decide(m, approve=True, actor=request.user, role=v.get("role"), department=dept, request=request)
-        return Response(MemberSerializer(m).data)
-
-    @extend_schema(request=DecisionSerializer, responses=MemberSerializer)
-    @action(detail=True, methods=["post"])
-    def reject(self, request, pk=None):
-        m = self.get_object()
-        body = DecisionSerializer(data=request.data)
-        body.is_valid(raise_exception=True)
-        m = affiliation.decide(m, approve=False, actor=request.user, reason=body.validated_data["reason"], request=request)
         return Response(MemberSerializer(m).data)
 
     def destroy(self, request, pk=None):
@@ -258,47 +174,7 @@ class InstitutionMemberViewSet(
             m.status = Membership.Status.REMOVED
             m.save(update_fields=["status", "updated_at"])
             # Ka bax jaamacadda -> cilmi-baare madax-bannaan (mar dambe ma kormeero, xog jaamacad ma arko).
-            if not Membership.objects.filter(user_id=m.user_id, status="active").exclude(pk=m.pk).exists():
-                User.objects.filter(pk=m.user_id).exclude(role="inst_admin").update(role=User.Role.RESEARCHER)
+            User.objects.filter(pk=m.user_id).update(role=User.Role.RESEARCHER)
             log_action(request.user, "institution.member_removed", m.institution, request=request,
                        email=m.user.email, role=m.role)
         return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class DepartmentViewSet(viewsets.ModelViewSet):
-    """The institution admin's departments (their own institution only)."""
-
-    permission_classes = [IsInstitutionAdminWithInstitution, HasPerm.of(P.INSTITUTION_MEMBERS)]
-    serializer_class = DepartmentSerializer
-    pagination_class = None
-    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-
-    def get_queryset(self):
-        from django.db.models import Count, Q
-
-        if getattr(self, "swagger_fake_view", False):
-            return Department.objects.none()
-        return Department.objects.filter(institution_id=self.institution_id).annotate(
-            members_count=Count("members", filter=Q(members__status=Membership.Status.ACTIVE)))
-
-    def _unique(self, name, exclude=None):
-        qs = Department.objects.filter(institution_id=self.institution_id, name__iexact=name)
-        if exclude is not None:
-            qs = qs.exclude(pk=exclude.pk)
-        if qs.exists():
-            raise ValidationError({"name": "A department with this name already exists."})
-
-    def perform_create(self, serializer):
-        self._unique(serializer.validated_data["name"])
-        d = serializer.save(institution_id=self.institution_id)
-        log_action(self.request.user, "institution.department_created", d.institution, request=self.request, name=d.name)
-
-    def perform_update(self, serializer):
-        self._unique(serializer.validated_data.get("name", serializer.instance.name), exclude=serializer.instance)
-        d = serializer.save()
-        log_action(self.request.user, "institution.department_renamed", d.institution, request=self.request, name=d.name)
-
-    def perform_destroy(self, instance):
-        log_action(self.request.user, "institution.department_deleted", instance.institution, request=self.request,
-                   name=instance.name)
-        instance.delete()

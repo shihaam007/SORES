@@ -152,13 +152,6 @@ class SoresJWTAuthentication(JWTAuthentication):
             raise exceptions.PermissionDenied(
                 "Finish setting up your account first.", code="onboarding_required"
             )
-        from institutions.workspaces import resolve_workspace
-        resolve_workspace(user, request.headers.get("X-Workspace"))
-        if getattr(user, "workspace_locked", False):
-            # Keep billing, account and workspace switching available during review.
-            resource = request.path.split("/api/v1/")[-1].split("/")[0]
-            if resource in {"forms", "repositories", "research", "chat"}:
-                raise exceptions.PermissionDenied("Switch to Personal or activate your workspace plan.")
         return user, token
 
 

@@ -1,21 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Notice, PAY_TONE, SUB_TONE, Select, errorText } from "@/components/admin/AdminKit";
+import { Badge, Notice, PAY_TONE, SUB_TONE, errorText } from "@/components/admin/AdminKit";
 import { PaymentFields } from "@/components/university/PaymentFields";
 import { Button, Card, ErrorNote } from "@/components/ui";
 import { formatMoney, type Interval } from "@/lib/admin-org-api";
 import { ORG_TEXT } from "@/lib/admin-org-text";
 import { useAuth } from "@/lib/auth";
 import type { PayMethod } from "@/lib/billing-api";
-import { KINDS_TEXT } from "@/lib/kinds-text";
 import { useLocale } from "@/lib/locale";
 import { UNI_TEXT, timeUntil } from "@/lib/uni-text";
 import { priceFor, universityApi, type UniversityBilling } from "@/lib/university-api";
 
 /** University admin: subscription status, trial / paid period, submit a payment, payment history. */
 export default function UniversityBillingPage() {
-  const { user, refresh } = useAuth();
+  const { refresh } = useAuth();
   const { locale } = useLocale();
   const t = UNI_TEXT[locale];
   const o = ORG_TEXT[locale];
@@ -43,19 +42,11 @@ export default function UniversityBillingPage() {
   const fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const date = (iso: string | null) => (iso ? fmt.format(new Date(iso)) : o.common.none);
   const blocked = inst.status === "rejected" || inst.status === "suspended";
-  // Registered from onboarding: SORES reviews the institution first, payment comes after approval.
-  const reviewFirst = inst.status === "pending" && (user?.signup_type === "university" || user?.signup_type === "organization");
   const canPay =
-    !!sub &&
-    !sub.plan.custom &&
-    !blocked &&
-    !reviewFirst &&
-    !sub.pending_payment &&
-    ["trial", "pending_payment", "expired", "rejected", "active"].includes(sub.status);
+    !!sub && !blocked && !sub.pending_payment && ["trial", "pending_payment", "expired", "rejected", "active"].includes(sub.status);
 
   return (
     <div className="space-y-6">
-      {sub?.plan.custom && sub.status === "pending_payment" && <p className="rounded-xl bg-page p-4">{({en:"Custom quote requested. Payment is unavailable until terms are agreed.",so:"Qiime ayaa la codsaday. Lacag lama bixinayo ilaa heshiis laga gaaro.",ar:"تم طلب عرض سعر. لا يتاح الدفع قبل الاتفاق."})[locale]}</p>}
       <div aria-live="polite" className="space-y-3">
         <Notice message={notice} />
         <ErrorNote message={error} />
@@ -154,7 +145,7 @@ export default function UniversityBillingPage() {
       {sub && canPay && (
         <PayForm
           data={data}
-          title={sub.plan.is_free ? KINDS_TEXT[locale].dashboard.upgradeTitle : sub.status === "active" ? t.billing.renewTitle : t.billing.payTitle}
+          title={sub.status === "active" ? t.billing.renewTitle : t.billing.payTitle}
           onDone={(d) => {
             setData(d);
             setNotice(t.billing.submitted);
@@ -207,10 +198,7 @@ function PayForm({ data, title, onDone }: { data: UniversityBilling; title: stri
   const { locale } = useLocale();
   const t = UNI_TEXT[locale];
   const sub = data.subscription!;
-  // On a free plan the admin picks the paid plan to upgrade to (it starts when the payment is confirmed).
-  const upgrading = !!sub.plan.is_free;
-  const [target, setTarget] = useState<string | undefined>(upgrading ? data.plans[0]?.slug : undefined);
-  const plan = data.plans.find((p) => p.slug === (target ?? sub.plan.slug)) ?? sub.plan;
+  const plan = data.plans.find((p) => p.slug === sub.plan.slug) ?? sub.plan;
   const [period, setPeriod] = useState<Interval>(priceFor(plan, sub.billing_period) ? sub.billing_period : "month");
   const [method, setMethod] = useState<PayMethod | "">("");
   const [reference, setReference] = useState("");
@@ -225,7 +213,7 @@ function PayForm({ data, title, onDone }: { data: UniversityBilling; title: stri
     setError(null);
     setPending(true);
     try {
-      onDone(await universityApi.pay({ billing_period: period, provider: method, reference: reference.trim(), plan: target }));
+      onDone(await universityApi.pay({ billing_period: period, provider: method, reference: reference.trim() }));
     } catch (err) {
       setError(errorText(err, ORG_TEXT[locale].common.loadError));
       setPending(false);
@@ -236,18 +224,6 @@ function PayForm({ data, title, onDone }: { data: UniversityBilling; title: stri
     <Card className="p-6">
       <form onSubmit={submit} noValidate>
         <h2 className="font-display text-lg font-semibold">{title}</h2>
-        {upgrading && data.plans.length > 1 && (
-          <div className="mt-4 max-w-sm">
-            <Select label={t.plan.title} value={target} onChange={(e) => setTarget(e.target.value)}>
-              {data.plans.map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-        )}
-        {upgrading && data.plans.length === 1 && <p className="mt-1 text-sm text-muted">{plan.name}</p>}
         <div role="radiogroup" aria-label={t.plan.period} className="mt-4 grid gap-3 sm:grid-cols-2">
           {(["month", "year"] as Interval[]).map((p) => {
             const price = priceFor(plan, p);

@@ -133,8 +133,6 @@ class MeView(generics.RetrieveUpdateAPIView):
         ser = ProfileUpdateSerializer(user, data=request.data, partial=True, context=self.get_serializer_context())
         ser.is_valid(raise_exception=True)
         ser.save()
-        if "role" in ser.validated_data:
-            user.workspace_role = user.role
         changes = diff(before, {f: getattr(user, f) for f in self.PROFILE_FIELDS})
         if changes:
             log_action(user, "user.profile_updated", user, request=request, changes=changes)

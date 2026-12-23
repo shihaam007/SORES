@@ -20,17 +20,11 @@ class EntitlementTests(RBACBase):
         Subscription.objects.filter(user=self.researcher, status="active").update(status="pending_payment")
         self.assertEqual(entitlements.for_user(self.researcher).tier, "free")
 
-    def test_institution_admins_and_staff_are_unlimited_members_keep_their_own_plan(self):
-        for user in (self.uni["a"]["admin"], self.root):
+    def test_university_members_and_staff_are_unlimited(self):
+        for user in (self.uni["a"]["student"], self.root):
             ent = entitlements.for_user(user)
             self.assertIsNone(ent.limit("max_projects"))
             self.assertTrue(ent.has("csv_export"))
-        # Students and lecturers: their personal plan (Free here), even inside a university.
-        for user in (self.uni["a"]["student"], self.uni["a"]["lecturer"]):
-            ent = entitlements.for_user(user)
-            self.assertEqual((ent.tier, ent.limit("max_projects")), ("free", 2))
-        give_plan(self.uni["a"]["student"], "pro")
-        self.assertEqual(entitlements.for_user(self.uni["a"]["student"]).tier, "pro")
 
     def test_admin_edited_limits_win(self):
         give_plan(self.researcher, "plus", limits={**catalog.LIMITS["plus"], "max_projects": 7})

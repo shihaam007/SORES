@@ -1,5 +1,6 @@
 // AI chat: history is kept in localStorage per user; replies come from /api/v1/chat.
 
+import { clearPlanChoice, readPlanChoice } from "@/lib/plan-choice";
 import { api, ApiError, type Role } from "./api";
 
 export interface ChatMessage {
@@ -15,10 +16,7 @@ export class ChatError extends Error {
   }
 }
 
-const key = (userId: string) => {
-  const workspace = sessionStorage.getItem("sores.workspace");
-  return workspace && workspace !== "personal" ? `sores.chat.${userId}.${workspace}` : `sores.chat.${userId}`;
-};
+const key = (userId: string) => `sores.chat.${userId}`;
 
 export function loadHistory(userId: string): ChatMessage[] {
   if (typeof window === "undefined") return [];
@@ -51,6 +49,10 @@ export const RETURN_TO = "sores.returnTo";
 export function afterSignIn(user?: { role: Role; onboarding_completed?: boolean }) {
   if (user && user.onboarding_completed === false) return "/onboarding";
   const role = user?.role;
+  // A paid plan picked on /pricing goes on to /plan (which starts checkout); Free needs nothing more.
+  const picked = readPlanChoice();
+  if (picked?.key === "free") clearPlanChoice();
+  else if (role && ["student", "researcher", "lecturer"].includes(role) && picked) return "/plan";
   const back = sessionStorage.getItem(RETURN_TO);
   if (back) {
     sessionStorage.removeItem(RETURN_TO);

@@ -19,13 +19,11 @@ RANK = {"viewer": 1, "editor": 2, "owner": 3}
 
 
 def accessible_forms(user):
-    return Form.objects.filter(Q(owner=user) | Q(collaborators__user=user), institution_id=getattr(user,"workspace_id",None)).distinct()
+    return Form.objects.filter(Q(owner=user) | Q(collaborators__user=user)).distinct()
 
 
 def form_role(user, form):
     if not getattr(user, "is_authenticated", False):
-        return None
-    if form.institution_id != getattr(user,"workspace_id",None) and (form.institution_id or form.owner_id == user.id):
         return None
     if form.owner_id == user.id:
         return "owner"
@@ -49,17 +47,6 @@ def max_forms(user):
     return entitlements.for_user(user).limit("max_forms")
 
 
-def scoped_owner(form):
-    from copy import copy
-    owner = copy(form.owner)
-    owner.workspace_id = form.institution_id
-    return owner
-
-
-def form_quota(form):
-    return monthly_quota(scoped_owner(form))
-
-
 def monthly_quota(owner):
     """(limit, used): valid responses this calendar month across all of the owner's forms (limit None = no limit)."""
     limit = entitlements.for_user(owner).limit("max_responses_per_month")
@@ -72,7 +59,7 @@ def response_quota(form):
     New responses past it are kept as "held" and released oldest-first once there is room again
     (next month, after an upgrade, or after a Super Admin raises the plan's limit).
     """
-    return form_quota(form)[0]
+    return monthly_quota(form.owner)[0]
 
 
 def release_held(form):
@@ -80,7 +67,7 @@ def release_held(form):
     held = form.responses.filter(status=FormResponse.Status.HELD)
     if not held.exists():
         return 0
-    limit, used = form_quota(form)
+    limit, used = monthly_quota(form.owner)
     if limit is None:
         return held.update(status=FormResponse.Status.VALID)
     room = limit - used

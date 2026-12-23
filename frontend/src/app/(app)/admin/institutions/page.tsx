@@ -15,7 +15,6 @@ import {
   type SubStatus,
 } from "@/lib/admin-org-api";
 import { ORG_TEXT, type OrgText } from "@/lib/admin-org-text";
-import { KINDS_TEXT } from "@/lib/kinds-text";
 import { useLocale } from "@/lib/locale";
 import { uniText } from "@/lib/uni-text";
 
@@ -175,14 +174,7 @@ export default function AdminInstitutionsPage() {
             {rows.map((inst) => (
               <tr key={inst.id} className="border-b border-line-soft align-top last:border-0">
                 <td className="px-4 py-3">
-                  <p className="font-medium">
-                    {inst.name}
-                    {inst.kind === "organization" && (
-                      <span className="ms-2 align-middle">
-                        <Badge tone="blue">{KINDS_TEXT[locale].admin.orgNav}</Badge>
-                      </span>
-                    )}
-                  </p>
+                  <p className="font-medium">{inst.name}</p>
                   {(inst.domain || inst.contact_email) && (
                     <p className="text-xs text-muted" dir="ltr">
                       {[inst.domain, inst.contact_email].filter(Boolean).join(" · ")}

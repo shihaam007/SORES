@@ -1,17 +1,21 @@
 "use client";
 
+import { useAuth } from "@/lib/auth";
+import { AccountMenu } from "@/components/auth/AccountMenu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRightIcon, CloseIcon, MenuIcon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { Solutions } from "@/components/pricing/Audiences";
+import { Solutions } from "./Solutions";
 import { ResearchMenu } from "./ResearchMenu";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
 import { useLocale } from "@/lib/locale";
 
 export function LandingNav() {
+  const { user, loading } = useAuth();
+  const appHome = !user ? "/login" : user.onboarding_completed === false ? "/onboarding" : user.role === "super_admin" ? "/admin" : "/dashboard";
   const { t } = useLocale();
   const header = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -80,7 +84,7 @@ export function LandingNav() {
 
   return (
     <header ref={header} className="pointer-events-none sticky top-0 z-40 h-20 px-2 pt-2 sm:px-5 sm:pt-3">
-      <div className={`pointer-events-auto relative mx-auto max-w-[1280px] rounded-[22px] border backdrop-blur-xl transition-[background-color,box-shadow,border-color,transform] duration-300 motion-reduce:transition-none ${
+      <div style={{ pointerEvents: "auto" }} className={`relative mx-auto max-w-[1280px] rounded-[22px] border backdrop-blur-xl transition-[background-color,box-shadow,border-color,transform] duration-300 motion-reduce:transition-none ${
         scrolled || open
           ? "-translate-y-1 border-line/80 bg-white/95 shadow-[0_10px_32px_#102d751a]"
           : "border-white bg-white/85 shadow-[0_6px_28px_#164ec412,0_0_0_1px_#194de010]"
@@ -110,7 +114,20 @@ export function LandingNav() {
               <LanguageSwitcher compact />
             </div>
             <span aria-hidden className="hidden h-5 w-px bg-line sm:block" />
-            {/* Wrapped so "hidden" isn't overridden by the button's own inline-flex. */}
+            {user ? (
+              <div className="flex items-center gap-2">
+                {/* Wrapped so "hidden" isn't overridden by the button's own inline-flex. */}
+                <div className="hidden lg:block">
+                  <Link href={appHome} className={buttonClass("primary", "md", "whitespace-nowrap rounded-full!")}>
+                    {t.notFound.dashboard}
+                  </Link>
+                </div>
+                <AccountMenu />
+              </div>
+            ) : loading ? (
+              // Still checking the session: show neither, so a signed-in visitor never sees "Sign in" flash.
+              <span aria-hidden className="hidden h-10 w-40 sm:block" />
+            ) : (
             <div className="hidden items-center gap-2 sm:flex">
               <Link href="/login" className={buttonClass("ghost", "md", "whitespace-nowrap rounded-full!")}>
                 {t.landingNav.signIn}
@@ -120,6 +137,7 @@ export function LandingNav() {
                 <ArrowRightIcon className="size-4 transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
               </Link>
             </div>
+            )}
             <button
               type="button"
               onClick={() => setOpen((o) => !o)}
@@ -151,14 +169,22 @@ export function LandingNav() {
                   <ArrowRightIcon className="size-4 text-accent rtl:rotate-180" />
                 </a>
               ))}
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-4 sm:hidden">
-                <Link href="/login" className={buttonClass("secondary")}>
-                  {t.landingNav.signIn}
-                </Link>
-                <Link href="/register" className={buttonClass("primary")}>
-                  {t.landingNav.signUp}
-                </Link>
-              </div>
+              {user ? (
+                <div className="mt-3 border-t border-line pt-4 sm:hidden">
+                  <Link href={appHome} className={buttonClass("primary", "md", "w-full")}>
+                    {t.notFound.dashboard}
+                  </Link>
+                </div>
+              ) : loading ? null : (
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-4 sm:hidden">
+                  <Link href="/login" className={buttonClass("secondary")}>
+                    {t.landingNav.signIn}
+                  </Link>
+                  <Link href="/register" className={buttonClass("primary")}>
+                    {t.landingNav.signUp}
+                  </Link>
+                </div>
+              )}
             </nav>
           </div>
         )}

@@ -1,10 +1,12 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Builder, type Doc } from "@/components/forms/Builder";
+import { ResponsesPanel } from "@/components/forms/ResponsesPanel";
+import { SettingsPanel } from "@/components/forms/SettingsPanel";
+import { ShareDialog } from "@/components/forms/ShareDialog";
 import { StatusBadge, Tabs } from "@/components/forms/parts";
 import { ArrowRightIcon, CheckIcon, EyeIcon, LinkIcon } from "@/components/icons";
 import { Button, ErrorNote, buttonClass } from "@/components/ui";
@@ -13,12 +15,6 @@ import { getForm, patchForm, saveContent, type FormDetail } from "@/lib/forms-ap
 import { builderProblems } from "@/lib/forms-logic";
 import { FORMS_TEXT } from "@/lib/forms-text";
 import { useLocale } from "@/lib/locale";
-
-const SettingsPanel = dynamic(() => import("@/components/forms/SettingsPanel").then(m => m.SettingsPanel));
-
-const ResponsesPanel = dynamic(() => import("@/components/forms/ResponsesPanel").then(m => m.ResponsesPanel));
-
-const ShareDialog = dynamic(() => import("@/components/forms/ShareDialog").then(m => m.ShareDialog));
 
 type Tab = "questions" | "responses" | "settings";
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict" | "invalid";
@@ -119,14 +115,15 @@ export default function FormWorkspacePage() {
 
   // Autosave: a short pause after the last edit. Documents the server would refuse wait until fixed.
   useEffect(() => {
-    if (!edits || readOnly || (save !== "dirty" && save !== "error")) return;
+    if (!edits || readOnly) return;
     const timer = setTimeout(() => {
+      if (save === "conflict") return;
       if (blocked) {
         setSave("invalid");
         return;
       }
       flush();
-    }, save === "error" ? 8000 : AUTOSAVE_MS);
+    }, AUTOSAVE_MS);
     return () => clearTimeout(timer);
   }, [edits, blocked, readOnly, flush, save]);
 
@@ -196,13 +193,13 @@ export default function FormWorkspacePage() {
 
   return (
     <div className="min-h-full pb-16">
-      <div className="sticky top-0 z-30 border-b border-line bg-white/95 shadow-soft backdrop-blur">
-        <div className="mx-auto flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 sm:px-8">
+      <div className="sticky top-0 z-30 border-b border-line bg-page/90 backdrop-blur">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 sm:px-8">
           <Link href="/forms" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-primary">
             <ArrowRightIcon className="size-4 rotate-180 rtl:rotate-0" />
             {t.header.back}
           </Link>
-          <div className="flex min-w-0 flex-1 basis-36 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <h1 className="truncate font-display text-lg" dir="auto">
               {doc.title || t.common.untitled}
             </h1>
@@ -247,7 +244,7 @@ export default function FormWorkspacePage() {
               ))}
           </div>
         </div>
-        <div className="mx-auto mt-2 max-w-fit px-4 sm:px-8">
+        <div className="mx-auto mt-2 max-w-[1200px] px-4 sm:px-8">
           <Tabs
             label={t.list.title}
             value={tab}
@@ -263,7 +260,7 @@ export default function FormWorkspacePage() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-[1440px] px-3 pt-3 sm:px-8">
+      <div className="mx-auto max-w-[1200px] px-4 pt-6 sm:px-8">
         <div className="mx-auto max-w-[780px] space-y-3 empty:hidden">
           {readOnly && <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">{t.header.viewOnly}</p>}
           {notice && (
@@ -280,7 +277,7 @@ export default function FormWorkspacePage() {
           {tab === "settings" && <SettingsPanel form={form} onForm={onForm} t={t} />}
         </div>
       </div>
-      {sharing && <ShareDialog open={sharing} onClose={() => setSharing(false)} form={form} t={t} />}
+      <ShareDialog open={sharing} onClose={() => setSharing(false)} form={form} t={t} />
     </div>
   );
 }

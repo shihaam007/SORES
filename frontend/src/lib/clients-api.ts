@@ -4,7 +4,7 @@ import type { InstitutionStatus, Interval, Payment, SubStatus, Subscription } fr
 import { qs, type Params } from "./admin-org-api";
 import { api, type Role } from "./api";
 
-export type ClientKind = "individual" | "university" | "organization";
+export type ClientKind = "individual" | "university";
 /** Academic (students, researchers, lecturers, universities) or Industry (companies, organizations). */
 export type ClientSegment = "academic" | "industry";
 type Money = Record<string, string>;
@@ -47,7 +47,6 @@ export interface ClientsSummary {
   total: number;
   individuals: number;
   universities: number;
-  institutions: number;
   active: number;
   trial: number;
   awaiting_payment: number;
@@ -107,7 +106,7 @@ export interface IndividualDetail extends DetailBase {
 }
 
 export interface UniversityDetail extends DetailBase {
-  kind: "university" | "organization";
+  kind: "university";
   profile: {
     id: string;
     name: string;

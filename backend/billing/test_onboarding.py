@@ -20,9 +20,10 @@ class SignupTypeTests(RBACBase):
     def test_email_and_password_are_enough(self):
         res = self.register()
         self.assertEqual(res.status_code, 201, res.data)
-        self.assertEqual(res.data["user"]["full_name"], "")
-        self.assertFalse(res.data["user"]["onboarding_completed"])
-        self.assertIsNone(res.data["user"]["subscription"])
+        # Ready at once: the name defaults to the email's first part and the plan is Free.
+        self.assertEqual(res.data["user"]["full_name"], "new")
+        self.assertTrue(res.data["user"]["onboarding_completed"])
+        self.assertEqual(res.data["user"]["subscription"]["plan"]["slug"], "free")
 
     def test_types_and_roles_sent_at_sign_up_are_ignored(self):
         for bad in ("lecturer", "student", "super_admin", "inst_admin", "industry"):
@@ -106,11 +107,8 @@ class ChoosePlanTests(RBACBase):
         self.as_(self.student)
         for slug in ("hidden", "uni", "nope"):
             self.assertEqual(self.choose(plan=slug).status_code, 400, slug)
-        # Lecturers buy their own plan too; university admins and the SORES team do not.
-        for user in (self.uni["a"]["admin"], self.root):
+        for user in (self.uni["a"]["lecturer"], self.uni["a"]["admin"], self.root):
             self.as_(user)
             self.assertEqual(self.choose(plan="free").status_code, 400)
-        self.as_(self.uni["a"]["lecturer"])
-        self.assertEqual(self.choose(plan="free").status_code, 201)
         self.client.credentials()
         self.assertEqual(self.get("billing/plans").status_code, 401)

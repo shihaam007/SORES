@@ -10,7 +10,7 @@ class HasRole(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(user and user.is_authenticated and user.is_active and getattr(user, "workspace_role", user.role) in self.allowed_roles)
+        return bool(user and user.is_authenticated and user.is_active and user.role in self.allowed_roles)
 
 
 class IsLecturerOrAbove(HasRole):

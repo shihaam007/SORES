@@ -26,8 +26,6 @@ def visible_projects_q(user):
     inst = managed_institution_id(user) if can(user, P.RESEARCH_APPROVE_INSTITUTION) else None
     if inst:
         q |= Q(institution_id=inst)
-    if hasattr(user, "workspace_id"):
-        q = (q & Q(institution_id=user.workspace_id)) | Q(visibility=ResearchProject.Visibility.PUBLISHED)
     return q
 
 
@@ -41,11 +39,11 @@ def visible_requests_q(user):
     inst = managed_institution_id(user) if can(user, P.RESEARCH_APPROVE_INSTITUTION) else None
     if inst:
         q |= Q(institution_id=inst)
-    return q & Q(institution_id=user.workspace_id) if hasattr(user,"workspace_id") else q
+    return q
 
 
 def is_owner(user, project):
-    return project.owner_id == user.pk and getattr(user,"workspace_id",project.institution_id) == project.institution_id
+    return project.owner_id == user.pk
 
 
 def can_supervise(user, req: PublicationRequest):

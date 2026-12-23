@@ -21,7 +21,7 @@ export function PlanBanner() {
   return (
     <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line bg-highlight/60 px-4 py-2.5 text-center text-sm print:hidden">
       <span>{sub ? CHECKOUT_TEXT[locale].banner.text(sub.plan.name) : b.noPlan}</span>
-      <Link href={sub ? "/checkout" : "/plan"} className="font-semibold text-primary-hover underline-offset-2 hover:underline">
+      <Link href={sub ? "/checkout" : "/pricing"} className="font-semibold text-primary-hover underline-offset-2 hover:underline">
         {sub ? CHECKOUT_TEXT[locale].banner.action : b.choose}
       </Link>
     </div>
