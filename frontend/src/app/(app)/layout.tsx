@@ -12,7 +12,6 @@ import {
   LogoutIcon,
   MenuIcon,
   PlusIcon,
-  RepoIcon,
   SearchIcon,
   SettingsIcon,
   SidebarIcon,
@@ -108,9 +107,7 @@ function SidebarContent({
       items: [
         { href: "/dashboard", label: t.appNav.new, Icon: PlusIcon },
         { href: "/search", label: t.appNav.search, Icon: SearchIcon },
-        { href: "/repositories", label: t.appNav.repositories, Icon: RepoIcon },
         { href: "/forms", label: FORMS_TEXT[locale].nav, Icon: FormIcon },
-        { href: "/chat", label: t.appNav.chat, Icon: SparkIcon },
       ],
     },
     {
