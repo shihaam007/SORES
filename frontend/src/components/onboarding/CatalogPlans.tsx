@@ -289,7 +289,7 @@ export function CatalogPlanCards({
   label?: string;
 }) {
   const cols =
-    plans.length >= 4 ? "md:grid-cols-2 xl:grid-cols-4" : plans.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2 md:max-w-[760px] md:mx-auto";
+    plans.length === 1 ? "mx-auto max-w-md" : plans.length >= 4 ? "md:grid-cols-2 xl:grid-cols-4" : plans.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2 md:max-w-[760px] md:mx-auto";
   if (onSelect) {
     return (
       <fieldset className={`grid gap-4 ${cols}`}>
