@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { FormResults, Question, QuestionSummary } from "@/lib/forms-api";
 import type { FormsText } from "@/lib/forms-text";
 import { fieldBase } from "./parts";
+import { SpssTables } from "./SpssTables";
 
 /**
  * Responses → Analyze: headline numbers, a district breakdown, a gender split and the most
@@ -150,6 +151,8 @@ export function AnalyzePanel({ results, questions, t }: { results: FormResults; 
           </div>
         </section>
       )}
+
+      <SpssTables results={results} questions={questions} t={t} />
     </div>
   );
 }
