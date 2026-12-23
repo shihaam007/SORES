@@ -37,7 +37,7 @@ export default function FormsPage() {
           setLoadError(false);
         })
         .catch(() => !cancelled && setLoadError(true));
-    }, 250);
+    }, search.trim() ? 250 : 0);
     return () => {
       cancelled = true;
       clearTimeout(timer);

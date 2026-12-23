@@ -211,7 +211,9 @@ def choose(user, key, period, *, seats=1, pricing=None, request=None):
     """
     from accounts.models import User
 
-    if user.role not in (User.Role.STUDENT, User.Role.RESEARCHER):
+    # Students, lecturers and researchers buy their own (personal) plan, also while they belong to a university
+    # and whichever workspace is open; an institution's plan is bought on /university/billing.
+    if user.role not in (User.Role.STUDENT, User.Role.RESEARCHER, User.Role.LECTURER):
         raise ValidationError({"detail": "Your plan is managed by your university or the SORES team."})
     pricing = pricing or pricing_of(user)
     if pricing not in PRICING:

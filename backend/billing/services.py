@@ -38,6 +38,10 @@ def _meta(sub):
 
 def check_audience(plan, *, institution=None, user=None):
     want = Plan.Audience.INSTITUTION if institution is not None else Plan.Audience.INDIVIDUAL
+    if institution is not None:
+        from .university import plan_kind
+        if plan_kind(plan) != institution.kind and not (plan.slug == "institution" and plan.price is None):
+            raise ValidationError({"plan": "This plan belongs to a different workspace type."})
     if plan.audience != want:
         raise ValidationError({"plan": f"This plan is for {plan.audience} accounts only."})
     if not plan.is_active:
@@ -166,7 +170,8 @@ def choose_plan(user, plan, *, billing_period="", provider="", reference="", req
     """
     from accounts.models import User
 
-    if user.role not in (User.Role.STUDENT, User.Role.RESEARCHER):
+    # Students, lecturers and researchers buy their own plan (also while in a university).
+    if user.role not in (User.Role.STUDENT, User.Role.RESEARCHER, User.Role.LECTURER):
         raise ValidationError({"detail": "Your plan is managed by your university or the SORES team."})
     check_audience(plan, user=user)
     if plan.price is None:

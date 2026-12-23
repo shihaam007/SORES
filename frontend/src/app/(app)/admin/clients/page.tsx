@@ -27,6 +27,7 @@ export default function ClientsPage() {
   const { locale } = useLocale();
   const ct = CLIENTS_TEXT[locale];
   const o = ORG_TEXT[locale];
+  const [kind,setKind] = useState("");
   const [segment, setSegment] = useState<ClientSegment | "">("");
   const [status, setStatus] = useState("");
   const [plan, setPlan] = useState("");
@@ -43,14 +44,14 @@ export default function ClientsPage() {
   const load = useCallback(() => {
     setLoading(true);
     clientsApi
-      .list({ segment, status, plan, search: search.trim(), page, page_size: PAGE_SIZE })
+      .list({ kind, segment, status, plan, search: search.trim(), page, page_size: PAGE_SIZE })
       .then((d) => {
         setData(d);
         setError(null);
       })
       .catch((e) => setError(errorText(e, o.common.loadError)))
       .finally(() => setLoading(false));
-  }, [segment, status, plan, search, page, o.common.loadError]);
+  }, [kind, segment, status, plan, search, page, o.common.loadError]);
 
   useEffect(() => {
     const id = setTimeout(load, search ? 250 : 0);
@@ -70,6 +71,7 @@ export default function ClientsPage() {
   const s = data?.summary;
   const tiles = s
     ? [
+        { label: ct.summary.institutions, value: String(s.institutions) },
         { label: ct.summary.total, value: String(s.total) },
         { label: ct.summary.individuals, value: String(s.individuals) },
         { label: ct.summary.universities, value: String(s.universities) },
@@ -90,7 +92,7 @@ export default function ClientsPage() {
       <h1 className="font-display text-[32px] leading-tight">{ct.title}</h1>
       <p className="mt-2 max-w-2xl text-muted">{ct.subtitle}</p>
 
-      <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-4">
         {tiles.map((tile) => (
           <div key={tile.label} className="rounded-xl border border-line bg-white p-4">
             <p className="text-xs text-muted">{tile.label}</p>
@@ -99,7 +101,10 @@ export default function ClientsPage() {
         ))}
       </div>
 
-      <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-[170px_200px_200px_1fr]">
+      <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <Select label={ct.kinds.all} value={kind} onChange={e=>reset(setKind)(e.target.value)}>
+            {Object.entries(ct.kinds).map(([key,label])=><option key={key} value={key==="all"?"":key}>{label}</option>)}
+          </Select>
           <Select label={ct.typeFilter} value={segment} onChange={(e) => reset(setSegment)(e.target.value as ClientSegment | "")}>
             <option value="">{ct.anyType}</option>
             <option value="academic">{ct.segment.academic}</option>
@@ -194,7 +199,7 @@ type RowAction = "view" | "edit" | "suspendPlan" | "activatePlan" | "suspendAcco
 
 /** Which actions make sense for this client right now. */
 function rowActions(row: ClientRow): RowAction[] {
-  const uni = row.kind === "university";
+  const uni = row.kind !== "individual";
   const sub = row.subscription;
   const out: RowAction[] = ["view", "edit"];
   if (sub && sub.status === "suspended") out.push("activatePlan");
@@ -214,7 +219,7 @@ function ClientTableRow({ row, fmt, onAction }: { row: ClientRow; fmt: Intl.Date
   const ct = CLIENTS_TEXT[locale];
   const o = ORG_TEXT[locale];
   const sub = row.subscription;
-  const uni = row.kind === "university";
+  const uni = row.kind !== "individual";
   const date = (iso: string | null | undefined) => (iso ? fmt.format(new Date(iso)) : "—");
   const ends = sub ? (sub.status === "trial" && sub.trial_ends_at ? sub.trial_ends_at : sub.current_period_end) : null;
   return (
@@ -225,7 +230,7 @@ function ClientTableRow({ row, fmt, onAction }: { row: ClientRow; fmt: Intl.Date
         </button>
         <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
           <Badge tone={row.segment === "industry" ? "amber" : "blue"}>{ct.segment[row.segment]}</Badge>
-          <Badge tone="gray">{uni ? ct.kind.university : row.role ? t.roles[row.role] : ct.kind.individual}</Badge>
+          <Badge tone="gray">{uni ? ct.kind[row.kind] : row.role ? t.roles[row.role] : ct.kind.individual}</Badge>
           {uni ? (
             <Badge tone={INST_TONE[row.account_status] ?? "gray"}>{o.inst.status[row.account_status as keyof typeof o.inst.status] ?? row.account_status}</Badge>
           ) : (
@@ -303,7 +308,7 @@ function ClientActionDialog({
   const ct = CLIENTS_TEXT[locale];
   const dt = ct.dialogs;
   const o = ORG_TEXT[locale];
-  const uni = row.kind === "university";
+  const uni = row.kind !== "individual";
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -506,7 +511,7 @@ function ClientDrawer({ row, onClose }: { row: ClientRow; onClose: () => void })
       >
         <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-white px-6 py-5">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-accent">{row.kind === "university" ? ct.kind.university : ct.kind.individual}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-accent">{row.kind !== "individual" ? ct.kind[row.kind] : ct.kind.individual}</p>
             <h2 className="mt-1 truncate font-display text-2xl">{row.name}</h2>
             <p className="truncate text-sm text-muted" dir="ltr">
               {row.email}
@@ -642,7 +647,7 @@ function ClientDrawer({ row, onClose }: { row: ClientRow; onClose: () => void })
                 )}
               </Section>
 
-              {data.kind === "university" && (
+              {data.kind !== "individual" && (
                 <Section title={`${d.members} (${data.members.list.length})`}>
                   {data.members.list.length === 0 ? (
                     <p className="text-sm text-muted">{d.noData}</p>
@@ -682,7 +687,7 @@ function ClientDrawer({ row, onClose }: { row: ClientRow; onClose: () => void })
                       <li key={r.id} className="flex justify-between gap-3">
                         <span className="truncate">{r.title}</span>
                         <span className="shrink-0 text-xs text-muted">
-                          {data.kind === "university" ? `${r.owner} · ` : ""}
+                          {data.kind !== "individual" ? `${r.owner} · ` : ""}
                           {date(r.created_at)}
                         </span>
                       </li>

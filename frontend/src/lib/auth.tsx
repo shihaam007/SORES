@@ -45,7 +45,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // Not signed in: nothing to fetch, but still resolve asynchronously like the signed-in path.
-    const load = tokens.access || tokens.refresh ? api<User>("/me").then(setUser) : Promise.resolve();
+    const load = tokens.access || tokens.refresh ? api<User>("/me").then(me => {
+      sessionStorage.setItem("sores.workspace",me.institution?.id ?? me.university?.id ?? "personal");
+      setUser(me);
+    }) : Promise.resolve();
     load.catch(() => tokens.clear()).finally(() => setLoading(false));
   }, []);
 
@@ -85,8 +88,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       method: "POST",
       body: JSON.stringify({ email: email.toLowerCase(), password }),
     });
+    sessionStorage.removeItem("sores.workspace");
     tokens.set(t.access, t.refresh);
     const me = await api<User>("/me");
+    sessionStorage.setItem("sores.workspace",me.institution?.id ?? me.university?.id ?? "personal");
     setUser(me);
     return me;
   }, []);

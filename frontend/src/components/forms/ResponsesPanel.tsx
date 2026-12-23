@@ -99,7 +99,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
   if (!results || !rows) return <p className="py-10 text-center text-muted">{t.common.loading}</p>;
 
   return (
-    <div className={`mx-auto space-y-5 ${view === "analyze" ? "max-w-[1100px]" : "max-w-[900px]"}`}>
+    <div className={`mx-auto space-y-5 ${view === "table" ? "max-w-full" : view === "analyze" ? "max-w-[1100px]" : "max-w-[900px]"}`}>
       <div className="rounded-xl border border-line bg-white p-5 shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -164,24 +164,47 @@ function Summary({ results, t, locale }: { results: FormResults; t: FormsText; l
     <div className="space-y-4">
       <Timeline data={results.timeline} t={t} locale={locale} />
       {results.questions.map((q) => (
-        <div key={q.question_id} className="rounded-xl border border-line bg-white p-5 shadow-soft sm:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="font-medium break-words" dir="auto">
-                {q.label || t.common.untitledQuestion}
-              </h3>
-              <p className="mt-0.5 text-sm text-muted">
-                {t.types[q.type]} · {q.type === "file_upload" ? t.results.files(q.answered) : t.results.answered(q.answered)}
-                {q.average != null && ` · ${t.results.average(q.average)}`}
-              </p>
-            </div>
-            {chartSpec(q, t) && <CopyChartButton spec={chartSpec(q, t)!} t={t} />}
-          </div>
-          <div className="mt-4">
-            <QuestionChart q={q} t={t} />
-          </div>
-        </div>
+        <SummaryCard key={q.question_id} q={q} t={t} />
       ))}
+    </div>
+  );
+}
+
+function SummaryCard({ q, t }: { q: QuestionSummary; t: FormsText }) {
+  const [bars, setBars] = useState(false);
+  const spec = chartSpec(q, t, bars);
+  return (
+    <div className="rounded-xl border border-line bg-white p-5 shadow-soft sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-medium break-words" dir="auto">
+            {q.label || t.common.untitledQuestion}
+          </h3>
+          <p className="mt-0.5 text-sm text-muted">
+            {t.types[q.type]} · {q.type === "file_upload" ? t.results.files(q.answered) : t.results.answered(q.answered)}
+            {q.average != null && ` · ${t.results.average(q.average)}`}
+          </p>
+        </div>
+        {spec && <CopyChartButton spec={spec} t={t} />}
+      </div>
+      {isPie(q) && (
+        <div className="mt-3 flex justify-end gap-1">
+          {[false, true].map((mode) => (
+            <button
+              key={String(mode)}
+              type="button"
+              aria-pressed={bars === mode}
+              onClick={() => setBars(mode)}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:text-primary aria-pressed:bg-soft aria-pressed:text-accent"
+            >
+              {mode ? t.results.barChart : t.results.ringChart}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="mt-4">
+        <QuestionChart q={q} t={t} bars={bars} />
+      </div>
     </div>
   );
 }
@@ -190,22 +213,22 @@ function Summary({ results, t, locale }: { results: FormResults; t: FormsText; l
 const isPie = (q: QuestionSummary) => (q.type === "multiple_choice" || q.type === "dropdown") && !!q.choices && q.choices.length <= PIE_COLORS.length;
 
 /** What "Copy chart" draws for a card; null for cards without a chart (text answers, files). */
-function chartSpec(q: QuestionSummary, t: FormsText): ChartSpec | null {
+function chartSpec(q: QuestionSummary, t: FormsText, bars = false): ChartSpec | null {
   const head = { title: q.label || t.common.untitledQuestion, subtitle: t.results.answered(q.answered), base: q.answered };
   if (q.choices) {
     const items = q.choices.map((c) => ({ label: c.label, count: c.count }));
-    return { ...head, kind: q.type === "linear_scale" ? "columns" : isPie(q) ? "pie" : "bars", items };
+    return { ...head, kind: q.type === "linear_scale" ? "columns" : isPie(q) && !bars ? "pie" : "bars", items };
   }
   if (q.rows && q.columns) return { ...head, kind: "grid", columns: q.columns.map((c) => c.label), rows: q.rows.map((r) => ({ label: r.label, counts: r.counts })) };
   return null;
 }
 
-function QuestionChart({ q, t }: { q: QuestionSummary; t: FormsText }) {
+function QuestionChart({ q, t, bars = false }: { q: QuestionSummary; t: FormsText; bars?: boolean }) {
   if (q.choices) {
     const max = Math.max(1, ...q.choices.map((c) => c.count));
     const base = Math.max(1, q.answered);
     if (q.type === "linear_scale") return <Columns items={q.choices} max={max} base={base} />;
-    if (isPie(q)) return <PieChart items={q.choices} base={q.answered} />;
+    if (isPie(q) && !bars) return <PieChart items={q.choices} base={q.answered} />;
     return (
       <ul className="space-y-2.5">
         {q.choices.map((c) => {
@@ -216,10 +239,10 @@ function QuestionChart({ q, t }: { q: QuestionSummary; t: FormsText }) {
                 {c.label}
               </span>
               <span className="group relative flex items-center gap-2" title={`${c.label}: ${c.count} (${pct}%)`}>
-                <span className="h-5 rounded-e bg-accent transition-[width]" style={{ width: `${Math.max(c.count ? 2 : 0, (c.count / max) * 85)}%` }} aria-hidden />
+                <span className="h-5 min-w-0 rounded-e bg-accent transition-[width]" style={{ width: `${Math.max(c.count ? 2 : 0, (c.count / max) * 85)}%` }} aria-hidden />
                 <span className="shrink-0 tabular-nums text-primary">
                   {c.count}
-                  <span className="sr-only"> ({pct}%)</span>
+                  <span className="text-xs text-muted"> ({pct}%)</span>
                 </span>
                 <span className="pointer-events-none absolute -top-8 start-0 z-10 hidden rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-white shadow-lift group-hover:block">
                   {c.count} · {pct}%

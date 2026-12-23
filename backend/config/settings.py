@@ -145,7 +145,7 @@ REST_FRAMEWORK = {
     # JWT + hubinta session-ka (revoked = 401) + maintenance mode — eeg accounts/security.py
     "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.security.SoresJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour"},
+    "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour", "email_code": "30/hour"},
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -166,7 +166,7 @@ SPECTACULAR_SETTINGS = {
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
 # Public forms send a per-browser token for the "limit to 1 response" check (forms/public_views.py).
-CORS_ALLOW_HEADERS = (*default_headers, "x-respondent-token")
+CORS_ALLOW_HEADERS = (*default_headers, "x-respondent-token", "x-workspace")
 
 
 # Payments (billing/gateways.py). Secrets live only here, from the environment (backend/.env):
@@ -185,10 +185,22 @@ WAAFIPAY = {
 PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000/api/v1").rstrip("/")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 
-
+# Email (verification codes). Default: printed to the server console (development). For real delivery set
+# EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend and the EMAIL_* values in the environment.
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "SORES <no-reply@sores.local>")
+_EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 MAILERS = {
     "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        "BACKEND": _EMAIL_BACKEND,
+        "OPTIONS": {
+            "host": os.getenv("EMAIL_HOST", ""),
+            "port": int(os.getenv("EMAIL_PORT", "587")),
+            "username": os.getenv("EMAIL_HOST_USER", ""),
+            "password": os.getenv("EMAIL_HOST_PASSWORD", ""),
+            "use_tls": os.getenv("EMAIL_USE_TLS", "True").lower() == "true",
+        }
+        if _EMAIL_BACKEND.endswith("smtp.EmailBackend")
+        else {},
     },
 }
 

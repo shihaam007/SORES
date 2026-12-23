@@ -104,7 +104,7 @@ export function Tabs<K extends string>({
     refs.current[k]?.focus();
   }
   return (
-    <div role="tablist" aria-label={label} className={`flex gap-1 ${size === "md" ? "border-b border-line" : "overflow-x-auto rounded-lg bg-soft p-1"}`}>
+    <div role="tablist" aria-label={label} className={`flex flex-wrap gap-1 ${size === "md" ? "border-b border-line" : "rounded-lg bg-soft p-1"}`}>
       {tabs.map((tab, i) => {
         const active = tab.key === value;
         return (

@@ -14,6 +14,7 @@ class UserSerializer(serializers.ModelSerializer):
     institution = serializers.SerializerMethodField()
     subscription = serializers.SerializerMethodField()
     university = serializers.SerializerMethodField()
+    affiliation = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
     plan_usage = serializers.SerializerMethodField()
 
@@ -21,12 +22,17 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id", "email", "full_name", "role", "locale", "date_joined", "permissions", "institution",
-            "phone", "organization", "research_interests", "bio", "signup_type", "subscription", "university",
+            "phone", "organization", "research_interests", "bio", "signup_type", "subscription", "university", "affiliation",
             "account_type", "onboarding_completed", "avatar_url", "plan_usage",
         ]
         read_only_fields = [
             "id", "email", "role", "date_joined", "signup_type", "account_type", "onboarding_completed",
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["role"] = getattr(instance, "workspace_role", instance.role)
+        return data
 
     def get_plan_usage(self, obj) -> dict:
         """What the person's plan allows now and what they use (billing/entitlements.py)."""
@@ -45,7 +51,13 @@ class UserSerializer(serializers.ModelSerializer):
         m = active_membership(obj)
         if m is None:
             return None
-        return {"id": str(m.institution_id), "name": m.institution.name, "role": m.role}
+        return {"id": str(m.institution_id), "name": m.institution.name, "role": m.role, "kind": m.institution.kind}
+
+    def get_affiliation(self, obj) -> dict | None:
+        """Students / lecturers: their join request or membership (any status), for the dashboard."""
+        from institutions.affiliation import current, out
+
+        return out(current(obj))
 
     def get_subscription(self, obj) -> dict | None:
         """Qorshaha qofka (individual) — onboarding-ka iyo banner-ka 'dooro qorshe'."""
@@ -62,7 +74,8 @@ class UserSerializer(serializers.ModelSerializer):
 
         inst, sub = m.institution, current_for(m.institution)
         return {
-            "id": str(inst.id), "name": inst.name, "status": inst.status,
+            "id": str(inst.id), "name": inst.name, "status": inst.status, "kind": inst.kind,
+            "plan": {"slug": sub.plan.slug, "name": sub.plan.name, "is_free": sub.plan.is_free} if sub else None,
             "subscription_status": sub.status if sub else None,
             "billing_period": (sub.billing_period or sub.plan.interval) if sub else None,
             "trial_ends_at": sub.trial_ends_at.isoformat() if sub and sub.trial_ends_at else None,

@@ -27,7 +27,7 @@ class SubmissionDetailsTests(ResearchBase):
 
     def test_details_are_saved_and_cleaned(self):
         student = self.a["student"]
-        repo = Repository.objects.create(owner=student, name="Thesis")
+        repo = Repository.objects.create(owner=student, name="Thesis", institution=self.a["inst"])
         p = self.create_project(
             student,
             language="so",

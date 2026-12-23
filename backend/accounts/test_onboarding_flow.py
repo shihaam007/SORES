@@ -196,5 +196,5 @@ class SyncTests(APITestCase):
         self.assertFalse(Plan.objects.get(slug="student-pro").is_active)
         slugs = set(Plan.objects.filter(is_active=True).values_list("slug", flat=True))
         self.assertEqual(slugs, {"free", "plus-academic", "pro-academic", "pro-industry", "scale-academic", "scale-industry"} | (
-            slugs & {"university-pro", "institution"}))
+            {"university-free", "university-pro", "organization-free", "organization-pro"} | (slugs & {"institution"})))
         self.assertEqual(Plan.objects.get(slug="pro-industry").yearly_price, Decimal("480"))

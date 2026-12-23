@@ -41,6 +41,7 @@ class Form(TimeStampedModel):
         PUBLISHED = "published", "Published"  # accepting responses
         CLOSED = "closed", "Closed"  # published before, not accepting responses now
 
+    institution = models.ForeignKey("institutions.Institution", null=True, blank=True, on_delete=models.PROTECT)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="forms")
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True, default="")

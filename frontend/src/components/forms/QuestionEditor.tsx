@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { memo, useId, useRef } from "react";
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, CopyIcon, GripIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import {
   CHOICE_TYPES,
@@ -17,6 +17,10 @@ import { retype, shortId } from "@/lib/forms-logic";
 import type { FormsText } from "@/lib/forms-text";
 import { QuestionField } from "./QuestionField";
 import { IconButton, Switch, fieldBase, fieldClass } from "./parts";
+
+const QuestionPreview = memo(function QuestionPreview({ q, t }: { q: Question; t: FormsText }) {
+  return <QuestionField q={q} value={undefined} onChange={() => {}} t={t} disabled />;
+});
 
 export interface QuestionActions {
   onChange: (q: Question) => void;
@@ -77,7 +81,7 @@ export function QuestionEditor({
           </span>
         )}
         <div className="pointer-events-none">
-          <QuestionField q={q} value={undefined} onChange={() => {}} t={t} disabled />
+          <QuestionPreview q={q} t={t} />
         </div>
         {problem && <p className="px-5 pb-3 text-sm text-red-700">{problem}</p>}
       </div>

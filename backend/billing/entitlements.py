@@ -2,8 +2,10 @@
 What a person's plan allows right now: limits and features, enforced on the server.
 
 Rules, in order:
-1. Super Admins, and members of a university whose workspace is usable (accounts.rbac.active_membership),
-   have no plan limits: universities are billed and managed separately (University Pro / Scale workspace).
+1. Super Admins, and the admins of a university or organization whose workspace is usable
+   (accounts.rbac.managed_institution_id), have no plan limits: the institution pays for its workspace.
+   Students, lecturers and organization members keep their OWN plan (Free, or one they buy): being in an
+   institution links them to it but does not change what their personal plan allows.
 2. A person's own plan counts only while it is paid and running (billing.university.is_entitled):
    a plan picked on /onboarding that waits for payment (pending_payment) unlocks nothing.
 3. Everyone else -- Free, waiting for payment, expired, suspended or no plan at all -- gets the Free plan.
@@ -58,7 +60,7 @@ class PlanLimitReached(APIException):
 
 def for_user(user):
     from accounts.models import User
-    from accounts.rbac import active_membership
+    from accounts.rbac import managed_institution_id
 
     from .models import Plan
     from .services import current_subscription
@@ -66,9 +68,20 @@ def for_user(user):
 
     if getattr(user, "role", None) == User.Role.SUPER_ADMIN:
         return Entitlements("staff", "SORES team", dict(UNLIMITED), dict(EVERYTHING))
-    membership = active_membership(user)
-    if membership is not None:
-        return Entitlements("university", membership.institution.name, dict(UNLIMITED), dict(EVERYTHING))
+    inst_id = managed_institution_id(user)
+    if inst_id is not None:
+        # The institution admin works on the institution's plan (its limits and features, if it sets any).
+        from institutions.models import Institution
+
+        from .university import current_for
+
+        inst = Institution.objects.get(pk=inst_id)
+        team = current_for(inst)
+        if team:
+            plan = team.plan
+            limits = {k: v for k, v in (plan.limits or {}).items() if k in UNLIMITED}
+            return Entitlements("university", plan.name, {**UNLIMITED, **limits}, {**EVERYTHING, **(plan.features or {})})
+        return Entitlements("university", inst.name, dict(UNLIMITED), dict(EVERYTHING))
 
     sub = current_subscription("user", user)
     if sub is not None and is_entitled(sub):
@@ -111,7 +124,7 @@ def responses_this_month(owner):
     from forms.models import FormResponse
 
     return FormResponse.objects.filter(
-        form__owner=owner, status=FormResponse.Status.VALID, submitted_at__gte=month_start()
+        form__owner=owner, form__institution_id=getattr(owner,"workspace_id",None), status=FormResponse.Status.VALID, submitted_at__gte=month_start()
     ).count()
 
 
@@ -122,8 +135,8 @@ def usage(user):
 
     ent = for_user(user)
     used = {
-        "max_projects": ResearchProject.objects.filter(owner=user).count(),
-        "max_forms": Form.objects.filter(owner=user).count(),
+        "max_projects": ResearchProject.objects.filter(owner=user, institution_id=getattr(user,"workspace_id",None)).count(),
+        "max_forms": Form.objects.filter(owner=user, institution_id=getattr(user,"workspace_id",None)).count(),
         "max_responses_per_month": responses_this_month(user),
     }
     return {**ent.as_dict(), "used": used}

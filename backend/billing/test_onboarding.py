@@ -106,8 +106,11 @@ class ChoosePlanTests(RBACBase):
         self.as_(self.student)
         for slug in ("hidden", "uni", "nope"):
             self.assertEqual(self.choose(plan=slug).status_code, 400, slug)
-        for user in (self.uni["a"]["lecturer"], self.uni["a"]["admin"], self.root):
+        # Lecturers buy their own plan too; university admins and the SORES team do not.
+        for user in (self.uni["a"]["admin"], self.root):
             self.as_(user)
             self.assertEqual(self.choose(plan="free").status_code, 400)
+        self.as_(self.uni["a"]["lecturer"])
+        self.assertEqual(self.choose(plan="free").status_code, 201)
         self.client.credentials()
         self.assertEqual(self.get("billing/plans").status_code, 401)

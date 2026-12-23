@@ -109,6 +109,9 @@ export interface Institution {
   lecturers_count: number;
   admins_count: number;
   trial_used: boolean;
+  kind?: "university" | "organization";
+  members_count?: number;
+  pending_count?: number;
   subscription: SubscriptionBrief | null;
   created_at: string;
 }

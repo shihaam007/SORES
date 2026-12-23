@@ -35,6 +35,9 @@ class SubscriptionBriefSerializer(serializers.Serializer):
 
 
 class InstitutionSerializer(serializers.ModelSerializer):
+    members_count = serializers.IntegerField(read_only=True, default=0)
+    pending_count = serializers.IntegerField(read_only=True, default=0)
+    member_limit = serializers.SerializerMethodField()
     students_count = serializers.IntegerField(read_only=True)
     lecturers_count = serializers.IntegerField(read_only=True)
     admins_count = serializers.IntegerField(read_only=True)
@@ -45,10 +48,16 @@ class InstitutionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Institution
         fields = [
-            "id", "name", "slug", "domain", "contact_name", "contact_email", "contact_phone", "country", "city",
+            "id", "kind", "name", "slug", "domain", "contact_name", "contact_email", "contact_phone", "country", "city",
             "message", "verified", "status", "rejection_reason", "suspension_reason", "decided_at", "decided_by",
-            "students_count", "lecturers_count", "admins_count", "trial_used", "subscription", "created_at",
+            "students_count", "lecturers_count", "admins_count", "members_count", "pending_count", "member_limit",
+            "trial_used", "subscription", "created_at",
         ]
+
+    def get_member_limit(self, obj) -> int | None:
+        from .affiliation import member_limit
+
+        return member_limit(obj)
 
     def get_subscription(self, obj):
         sub = next((s for s in obj.subscriptions.all() if s.status != "cancelled"), None)
@@ -94,6 +103,7 @@ class InstitutionUpdateSerializer(_NameUniqueMixin, serializers.ModelSerializer)
 class PublicInstitutionRegisterSerializer(_NameUniqueMixin, serializers.Serializer):
     """Is-diiwaangelinta jaamacadda: macluumaadka jaamacadda + maamulaha + qorshe + muddo + (tijaabo ama lacag)."""
 
+    kind = serializers.ChoiceField(choices=Institution.Kind.choices, default="university")
     name = serializers.CharField(max_length=200)
     domain = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     country = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
@@ -105,7 +115,7 @@ class PublicInstitutionRegisterSerializer(_NameUniqueMixin, serializers.Serializ
     admin_password = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
     locale = serializers.ChoiceField(choices=["en", "so", "ar"], required=False, default="en")
     plan = serializers.SlugRelatedField(
-        slug_field="slug", queryset=Plan.objects.filter(audience="institution", is_active=True, price__gt=0)
+        slug_field="slug", queryset=Plan.objects.filter(audience="institution", is_active=True)
     )
     billing_period = serializers.ChoiceField(choices=Plan.Interval.choices)
     start_trial = serializers.BooleanField(required=False, default=False)
@@ -153,10 +163,15 @@ class UniversityAdminSerializer(serializers.Serializer):
 
 class MemberSerializer(serializers.ModelSerializer):
     user = serializers.SerializerMethodField()
+    department = serializers.SerializerMethodField()
 
     class Meta:
         model = Membership
-        fields = ["id", "user", "role", "status", "created_at"]
+        fields = ["id", "user", "role", "status", "department", "verified_email", "note", "decided_at", "created_at"]
+
+    def get_department(self, obj) -> dict | None:
+        d = obj.department
+        return {"id": str(d.id), "name": d.name} if d else None
 
     def get_user(self, obj):
         u = obj.user
