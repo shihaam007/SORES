@@ -184,6 +184,9 @@ WAAFIPAY = {
 # Where the gateway sends the browser back (this API) and where we then send people (the web app).
 PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000/api/v1").rstrip("/")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+# Academic prices asking for an academic verification (billing/verification.py). Off: choosing a plan goes
+# straight to checkout and the plan opens once the payment is confirmed.
+ACADEMIC_VERIFICATION_REQUIRED = os.getenv("ACADEMIC_VERIFICATION_REQUIRED", "").lower() in ("1", "true", "yes")
 
 
 MAILERS = {

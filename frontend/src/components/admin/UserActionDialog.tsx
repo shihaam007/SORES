@@ -104,7 +104,9 @@ export function UserActionDialog({
           message = a.done.deleted;
           break;
         case "purge":
-          updated = await userActions.deletePermanently(user.id, text);
+          // The account is removed completely (204): the list reloads without it.
+          await userActions.deletePermanently(user.id, text);
+          updated = user;
           message = a.purge.done;
           break;
         case "role":

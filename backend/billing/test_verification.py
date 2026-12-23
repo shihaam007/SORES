@@ -13,6 +13,23 @@ UNI = {"institutional_email": "amina@simad.edu.so", "institution_name": "SIMAD U
 
 
 @override_settings(WAAFIPAY=NO_WAAFI)
+class NoVerificationByDefaultTests(RBACBase):
+    """ACADEMIC_VERIFICATION_REQUIRED off (the default): choosing a plan goes straight to checkout."""
+
+    def test_academic_paid_plan_goes_straight_to_checkout_and_opens_when_paid(self):
+        user = self.make("plain@sores.test", "researcher")
+        self.as_(user)
+        res = self.post("billing/checkout/start", {"plan": "pro", "billing_period": "month", "pricing": "academic"})
+        self.assertEqual((res.status_code, res.data["next"]), (201, "/checkout"), res.data)
+        self.assertFalse(self.get("billing/checkout").data["verification"]["required"])
+        self.assertEqual(self.post("billing/checkout/pay", {"method": "bank"}).status_code, 200)
+        self.as_(self.root)
+        self.assertEqual(self.post(f"admin/payments/{Payment.objects.get().id}/approve").status_code, 200)
+        self.assertEqual(Subscription.objects.exclude(status="cancelled").get(user=user).status, "active")
+        self.assertFalse(AcademicVerification.objects.exists())
+
+
+@override_settings(WAAFIPAY=NO_WAAFI, ACADEMIC_VERIFICATION_REQUIRED=True)
 class AcademicVerificationTests(RBACBase):
     def setUp(self):
         super().setUp()

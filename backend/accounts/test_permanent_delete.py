@@ -75,34 +75,26 @@ class PermanentDeleteTests(RBACBase):
         self.delete(f"admin/users/{old_id}", {"reason": "Closing"})
         with self.captureOnCommitCallbacks(execute=True):
             res = self.purge(self.victim)
-        self.assertEqual(res.status_code, 200, res.data)
-        self.assertIsNotNone(res.data["anonymized_at"])
-
-        old = User.objects.get(pk=old_id)
-        self.assertEqual(old.email, f"deleted-{old_id.hex}@deleted.invalid")
-        self.assertEqual((old.full_name, old.phone, old.organization, old.bio), ("Deleted user", "", "", ""))
-        self.assertFalse(old.has_usable_password())
-        self.assertFalse(old.is_active)
-        self.assertEqual(old.role, "student")  # role kept for history
-        self.assertFalse(UserSession.objects.filter(user=old).exists())
-        self.assertFalse(old.avatar)
+        self.assertEqual(res.status_code, 204, res.data)
+        # Gone completely: the row and everything that was only theirs.
+        self.assertFalse(User.objects.filter(pk=old_id).exists())
+        self.assertFalse(UserSession.objects.filter(user_id=old_id).exists())
+        self.assertFalse(Membership.objects.filter(user_id=old_id).exists())
+        self.assertFalse(Subscription.objects.filter(pk=sub.pk).exists())
+        self.assertFalse(Payment.objects.filter(subscription_id=sub.pk).exists())
+        self.assertFalse(LoginAttempt.objects.filter(email__iexact="gone@sores.test").exists())
+        self.assertFalse(AuditLog.objects.filter(target_type="user", target_id=str(old_id)).exists())
         self.assertFalse(photo.exists())
-        self.assertEqual(Membership.objects.get(user=old).status, "removed")
-        sub.refresh_from_db()
-        self.assertEqual(sub.status, "cancelled")
-        self.assertEqual(Payment.objects.filter(subscription__user=old).count(), 1)  # payment history kept
         # The old token and password no longer work.
         c = APIClient()
         c.credentials(HTTP_AUTHORIZATION=f"Bearer {old_access}")
         self.assertEqual(c.get("/api/v1/me").status_code, 401)
         self.assertEqual(self.login("gone@sores.test").status_code, 401)
-
-        # Audit log: who, when, which account.
+        # One trace only: which admin, when and why, with nothing about the person.
         log = AuditLog.objects.get(action="user.permanently_deleted")
-        self.assertEqual((log.actor, log.target_id), (self.root, str(old_id)))
-        self.assertEqual(log.meta["email"], "gone@sores.test")
-        self.assertIn("deleted_at", log.meta)
-        self.assertEqual(log.meta["reason"], "Requested by the user")
+        self.assertEqual((log.actor, log.target_id), (self.root, ""))
+        self.assertEqual(set(log.meta), {"reason", "deleted_at"})
+        self.assertNotIn("gone@sores.test", str(log.meta))
 
         # The same email registers as a brand-new, separate user.
         res = self.register("gone@sores.test")
@@ -114,21 +106,16 @@ class PermanentDeleteTests(RBACBase):
         self.assertEqual(res.data["user"]["subscription"]["plan"]["slug"], "free")
         self.assertFalse(Membership.objects.filter(user=new).exists())
         self.assertFalse(Payment.objects.filter(subscription__user=new).exists())
-        # Old failed logins cannot lock the new account, and the new one signs in.
-        self.assertFalse(LoginAttempt.objects.filter(email="gone@sores.test", user=old).exists())
         self.assertEqual(self.login("gone@sores.test", "Brand-New-2026").status_code, 200)
         self.assertIsNotNone(free)
 
-    def test_permanently_deleted_accounts_cannot_be_restored_or_changed(self):
+    def test_permanently_deleted_accounts_are_gone_from_the_admin(self):
         self.as_(self.root)
         self.delete(f"admin/users/{self.victim.pk}", {"reason": "Closing"})
-        self.purge(self.victim)
-        for path, body in (("activate", {}), ("role", None), ("delete-permanently", {"reason": "again"})):
-            if body is None:
-                res = self.patch(f"admin/users/{self.victim.pk}/role", {"role": "lecturer"})
-            else:
-                res = self.post(f"admin/users/{self.victim.pk}/{path}", body)
-            self.assertEqual(res.status_code, 400, path)
-        self.victim.refresh_from_db()
-        self.assertEqual(self.victim.status, "deleted")
+        self.assertEqual(self.purge(self.victim).status_code, 204)
+        for path in ("activate", "delete-permanently"):
+            self.assertEqual(self.post(f"admin/users/{self.victim.pk}/{path}", {"reason": "again"}).status_code, 404, path)
+        listed = self.get("admin/users?status=deleted").data
+        rows = listed["results"] if isinstance(listed, dict) else listed
+        self.assertNotIn(str(self.victim.pk), [r["id"] for r in rows])
         self.assertEqual(AuditLog.objects.filter(action="user.permanently_deleted").count(), 1)
