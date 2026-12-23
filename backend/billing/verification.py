@@ -8,6 +8,7 @@ Academic verification: academic prices are for people at a university or researc
 - Standard pricing (the catalog's "industry" prices) needs no verification.
 """
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -51,7 +52,13 @@ def out(v):
 
 
 def required_for(sub):
-    """Does this subscription use academic prices (so it needs a verified person)?"""
+    """
+    Does this subscription use academic prices (so it needs a verified person)? Off unless
+    settings.ACADEMIC_VERIFICATION_REQUIRED is on: choosing a plan goes straight to checkout, and the plan
+    opens once the payment is confirmed.
+    """
+    if not getattr(settings, "ACADEMIC_VERIFICATION_REQUIRED", False):
+        return False
     if sub is None or sub.institution_id or sub.plan.is_free:
         return False
     key = catalog.tier_of_slug(sub.plan.slug)

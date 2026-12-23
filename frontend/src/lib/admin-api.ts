@@ -126,5 +126,5 @@ export const userActions = {
   remove: (id: string, reason: string) => api<AdminUser>(`/admin/users/${id}`, { method: "DELETE", body: json({ reason }) }),
   /** Second step after remove(): cannot be undone; frees the email for a new account. */
   deletePermanently: (id: string, reason: string) =>
-    api<AdminUser>(`/admin/users/${id}/delete-permanently`, { method: "POST", body: json({ reason }) }),
+    api<null>(`/admin/users/${id}/delete-permanently`, { method: "POST", body: json({ reason }) }),
 };

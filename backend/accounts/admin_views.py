@@ -303,17 +303,17 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
                    email=target.email, count=n, by="admin", reason=data.validated_data["reason"])
         return Response({"revoked": n})
 
-    @extend_schema(request=ReasonSerializer, responses=AdminUserSerializer)
+    @extend_schema(request=ReasonSerializer, responses={204: None})
     @action(detail=True, methods=["post"], url_path="delete-permanently")
     def delete_permanently(self, request, pk=None):
-        """Second step after Delete: anonymize the account and free its email (accounts/deletion.py)."""
+        """Second step after Delete: remove the account and its data completely (accounts/deletion.py)."""
         target = self.get_object()
         if target.pk == request.user.pk:
             raise ValidationError({"detail": "You cannot do this to your own account."})
         data = ReasonSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         permanently_delete(target, by=request.user, reason=data.validated_data["reason"], request=request)
-        return self._respond(target)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def destroy(self, request, *args, **kwargs):
         return self._change_status(
