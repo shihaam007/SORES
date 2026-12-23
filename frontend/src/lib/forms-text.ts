@@ -9,6 +9,7 @@ const en = {
   common: {
     cancel: "Cancel",
     save: "Save",
+    edit: "Edit",
     delete: "Delete",
     close: "Close",
     retry: "Try again",
@@ -185,6 +186,7 @@ const en = {
     noPeople: "Only you have access.",
     leave: "Leave",
     leaveConfirm: "Stop having access to this form?",
+    deleted: "Form deleted",
     dangerZone: "Delete form",
     deleteHelp: "Deletes the form, all its responses and uploaded files. This cannot be undone.",
     deleteConfirm: (title: string) => `Delete “${title}” and all its responses?`,
@@ -337,6 +339,7 @@ const so: FormsText = {
   common: {
     cancel: "Jooji",
     save: "Kaydi",
+    edit: "Wax ka beddel",
     delete: "Tirtir",
     close: "Xir",
     retry: "Isku day mar kale",
@@ -513,6 +516,7 @@ const so: FormsText = {
     noPeople: "Adiga keliya ayaa gelitaan leh.",
     leave: "Ka bax",
     leaveConfirm: "Ma joojinaysaa gelitaankaaga foomkan?",
+    deleted: "Foomka waa la tirtiray",
     dangerZone: "Tirtir foomka",
     deleteHelp: "Wuxuu tirtiraa foomka, jawaabihiisa oo dhan iyo faylasha la soo geliyay. Dib looma soo celin karo.",
     deleteConfirm: (title) => `Ma tirtiraysaa “${title}” iyo jawaabihiisa oo dhan?`,
@@ -663,6 +667,7 @@ const ar: FormsText = {
   common: {
     cancel: "إلغاء",
     save: "حفظ",
+    edit: "تعديل",
     delete: "حذف",
     close: "إغلاق",
     retry: "حاول مرة أخرى",
@@ -839,6 +844,7 @@ const ar: FormsText = {
     noPeople: "أنت فقط لديك وصول.",
     leave: "مغادرة",
     leaveConfirm: "هل تريد إيقاف وصولك إلى هذا النموذج؟",
+    deleted: "تم حذف النموذج",
     dangerZone: "حذف النموذج",
     deleteHelp: "يحذف النموذج وكل ردوده والملفات المرفوعة. لا يمكن التراجع عن ذلك.",
     deleteConfirm: (title) => `هل تريد حذف «${title}» وكل ردوده؟`,
