@@ -6,51 +6,6 @@ from django.conf import settings
 from django.db import migrations, models
 
 
-KIND = models.CharField(
-    choices=[('university', 'University'), ('organization', 'Organization')],
-    db_default='university', db_index=True, default='university', max_length=12,
-)
-
-
-def _existing(schema_editor, table):
-    conn = schema_editor.connection
-    with conn.cursor() as cursor:
-        columns = {c.name: c for c in conn.introspection.get_table_description(cursor, table)}
-        constraints = conn.introspection.get_constraints(cursor, table)
-    return columns, constraints
-
-
-def add_or_align_kind(apps, schema_editor):
-    Institution = apps.get_model('institutions', 'Institution')
-    new = KIND.clone()
-    new.set_attributes_from_name('kind')
-    new.model = Institution
-    columns, constraints = _existing(schema_editor, Institution._meta.db_table)
-    if 'kind' not in columns:
-        schema_editor.add_field(Institution, new)
-        return
-    indexed = any(c['columns'] == ['kind'] and c['index'] and not c['unique'] for c in constraints.values())
-    old = models.CharField(
-        choices=KIND.choices, db_default='university', default='university', db_index=indexed,
-        max_length=columns['kind'].internal_size or 16,
-    )
-    old.set_attributes_from_name('kind')
-    old.model = Institution
-    schema_editor.alter_field(Institution, old, new)
-
-
-def remove_kind(apps, schema_editor):
-    table = 'institutions'
-    columns, constraints = _existing(schema_editor, table)
-    if 'kind' not in columns:
-        return
-    q = schema_editor.quote_name
-    for name, c in constraints.items():
-        if c['columns'] == ['kind'] and c['index'] and not c['primary_key']:
-            schema_editor.execute(f"DROP INDEX {q(name)}")
-    schema_editor.execute(f"ALTER TABLE {q(table)} DROP COLUMN {q('kind')}")
-
-
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -59,17 +14,10 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        # The shared Neon database already has institutions.kind (varchar 16, from an unpublished migration):
-        # add the column only where it is missing, otherwise bring it in line with this field.
-        migrations.SeparateDatabaseAndState(
-            state_operations=[
-                migrations.AddField(
-                    model_name='institution',
-                    name='kind',
-                    field=KIND,
-                ),
-            ],
-            database_operations=[migrations.RunPython(add_or_align_kind, remove_kind)],
+        migrations.AddField(
+            model_name='institution',
+            name='kind',
+            field=models.CharField(choices=[('university', 'University'), ('organization', 'Organization')], db_default='university', db_index=True, default='university', max_length=12),
         ),
         migrations.AddField(
             model_name='membership',
