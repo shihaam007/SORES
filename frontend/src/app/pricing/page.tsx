@@ -59,6 +59,8 @@ export default function PricingPage() {
 
   // Signed-in students and researchers change their plan inside the app.
   const href = user?.onboarding_completed === false ? "/onboarding" : choosesOwnPlan(user) ? "/plan" : "/register";
+  // Free needs no checkout: someone signed in just goes back to their dashboard.
+  const planHref = (key: string) => (choosesOwnPlan(user) && user?.onboarding_completed !== false && key === "free" ? "/dashboard" : href);
 
   return (
     <div className="min-h-screen">
@@ -90,7 +92,7 @@ export default function PricingPage() {
                 compare={catalog.compare}
                 period={period}
                 cta={(plan) => (
-                  <Link href={href} onClick={() => sessionStorage.setItem("sores.planChoice", [segment, period, plan.key].join("/"))}
+                  <Link href={planHref(plan.key)} onClick={() => sessionStorage.setItem("sores.planChoice", [segment, period, plan.key].join("/"))}
                     className={buttonClass(plan.recommended ? "primary" : "outline", "lg", "w-full")}>
                     {plan.key === "free" ? t.useFree : p.cta.choose(plan.name)}
                   </Link>

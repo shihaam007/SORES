@@ -109,8 +109,9 @@ class PermanentDeleteTests(RBACBase):
         self.assertEqual(res.status_code, 201, res.data)
         new = User.objects.get(email="gone@sores.test")
         self.assertNotEqual(new.pk, old_id)
-        self.assertEqual((new.role, new.full_name, new.phone), ("researcher", "", ""))
-        self.assertIsNone(res.data["user"]["subscription"])
+        # Nothing carried over: a new name from the email and a fresh Free plan.
+        self.assertEqual((new.role, new.full_name, new.phone), ("researcher", "gone", ""))
+        self.assertEqual(res.data["user"]["subscription"]["plan"]["slug"], "free")
         self.assertFalse(Membership.objects.filter(user=new).exists())
         self.assertFalse(Payment.objects.filter(subscription__user=new).exists())
         # Old failed logins cannot lock the new account, and the new one signs in.

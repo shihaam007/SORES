@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { ApiError, TOKEN_KEYS, api, tokens, type Role, type User } from "./api";
 import type { Locale } from "./i18n";
 
-/** Sign-up is email + password: the name, Academic / Industry and the plan are chosen on /onboarding. */
+/** Sign-up is email + password; the account starts on the Free plan (Upgrade -> /pricing -> checkout). */
 export interface RegisterData {
   email: string;
   full_name?: string;

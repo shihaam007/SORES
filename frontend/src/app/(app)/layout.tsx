@@ -352,7 +352,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
             {choosesOwnPlan(user) && (user.plan_usage?.tier ?? "free") === "free" && !pathname.startsWith("/plan") && !pathname.startsWith("/checkout") && (
               <Link
-                href="/plan"
+                href="/pricing"
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
               >
                 <SparkIcon className="size-4" />
