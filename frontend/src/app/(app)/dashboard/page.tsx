@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { RolePanels, UpgradeCard } from "@/components/dashboard/AccountPanels";
 import { AskBox } from "@/components/dashboard/AskBox";
 import { ChatIcon, RepoIcon, SparkIcon } from "@/components/icons";
 import { useAuth } from "@/lib/auth";
@@ -90,6 +91,9 @@ export default function DashboardPage() {
           </button>
         ))}
       </div>
+
+      <RolePanels user={user} />
+      <UpgradeCard user={user} />
     </div>
   );
 }

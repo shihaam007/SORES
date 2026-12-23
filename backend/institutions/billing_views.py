@@ -22,7 +22,7 @@ def billing_payload(inst):
             "rejection_reason": inst.rejection_reason, "suspension_reason": inst.suspension_reason,
         },
         "subscription": university.subscription_payload(sub),
-        "plans": [university.plan_payload(p) for p in university.institution_plans()],
+        "plans": [university.plan_payload(p) for p in university.institution_plans(inst.kind)],
         "payment_methods": [{"value": p.value, "label": p.label} for p in services.SELF_SERVICE_PROVIDERS],
         "payment_instructions": get_setting("payment_instructions"),
         "trial_days": university.TRIAL_DAYS,
@@ -55,6 +55,10 @@ class InstitutionBillingView(APIView):
         inst = self._institution(request)
         if inst.status in ("rejected", "suspended"):
             raise PermissionDenied(f"This university is {inst.status}. Contact the SORES team.")
+        sub = university.current_for(inst)
+        if inst.status == "pending" and university.signed_up_in_app(inst) and (sub is None or sub.status != "trial"):
+            # Sign-up order: SORES reviews the institution first, then it pays (if its plan is paid).
+            raise PermissionDenied("Your registration is being reviewed. You can pay once it is approved.")
         body = InstitutionPaymentSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         university.sync_expired()

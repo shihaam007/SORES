@@ -11,11 +11,11 @@ import { PAGE_SIZE } from "@/lib/admin-api";
 import { ORG_TEXT } from "@/lib/admin-org-text";
 import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
-import { OPEN_STATUSES, researchApi, type Project } from "@/lib/research-api";
+import { OPEN_STATUSES, canReview, researchApi, type Project } from "@/lib/research-api";
 import { RS_TEXT } from "@/lib/rs-text";
 import { openParam } from "@/lib/support-api";
 
-type View = "mine" | "published";
+type View = "mine" | "supervising" | "published";
 type Kind = "edit" | "submit" | "withdraw" | "delete" | "unpublish" | "details";
 
 export default function MyResearchPage() {
@@ -101,7 +101,7 @@ export default function MyResearchPage() {
 
       <div className="mt-8 flex flex-wrap items-end gap-3">
         <div role="tablist" className="flex gap-2">
-          {(Object.keys(r.views) as View[]).map((v) => (
+          {(["mine", ...(user?.role === "lecturer" && canReview(user.permissions) ? ["supervising"] : []), "published"] as View[]).map((v) => (
             <button
               key={v}
               type="button"

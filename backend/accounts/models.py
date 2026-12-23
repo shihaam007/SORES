@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
 from django.utils import timezone
@@ -76,6 +77,8 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
         RESEARCHER = "researcher", "Independent researcher"
         LECTURER = "lecturer", "Lecturer / supervisor (requested)"
         INDUSTRY = "industry", "Industry (company / organization)"
+        UNIVERSITY = "university", "University (institution admin)"
+        ORGANIZATION = "organization", "Organization (institution admin)"
 
     # Nooca akoonka uu qofku doortay markuu is-diiwaangeliyay. "lecturer" waa codsi keliya:
     # doorka lecturer waxaa bixiya jaamacadda ama Super Admin (role-ka ayaa awoodda go'aamiya).
@@ -227,3 +230,26 @@ class UserSession(TimeStampedModel):
         return cls.active().filter(user=user).update(
             revoked_at=timezone.now(), revoked_by=by, revoke_reason=reason[:200], updated_at=timezone.now()
         )
+
+
+class EmailVerification(TimeStampedModel):
+    """
+    A one-time code sent to an address the person says is theirs (e.g. their university email), to prove they
+    own it. Only a hash of the code is kept; it expires and allows a few attempts.
+    """
+
+    class Purpose(models.TextChoices):
+        AFFILIATION = "affiliation", "Join an institution"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="email_verifications")
+    email = models.EmailField()
+    purpose = models.CharField(max_length=20, choices=Purpose.choices, default=Purpose.AFFILIATION)
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "email_verifications"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "purpose", "-created_at"], name="email_verif_user_idx")]

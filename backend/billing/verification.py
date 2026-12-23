@@ -32,6 +32,12 @@ def get(user):
 
 
 def status_of(user):
+    """A member approved by a university (who proved a university email) counts as verified."""
+    from institutions.models import Membership
+
+    if Membership.objects.filter(user=user, status=Membership.Status.ACTIVE, institution__kind="university",
+                                 role__in=[Membership.Role.STUDENT, Membership.Role.LECTURER]).exclude(verified_email="").exists():
+        return V.VERIFIED
     v = get(user)
     return v.status if v else ""
 
