@@ -1,3 +1,8 @@
+from unittest import mock
+
+from django.db import OperationalError, connection
+from django.test import TestCase
+
 from accounts.models import AuditLog
 from accounts.testing import RBACBase
 
@@ -57,3 +62,50 @@ class ReportTests(RBACBase):
             self.as_(user)
             self.assertEqual(self.get("admin/reports/usage").status_code, 403)
             self.assertEqual(self.get("admin/reports/institutions").status_code, 403)
+
+
+class DatabaseUnavailableTests(TestCase):
+    """A network drop to the database gives a clear 503, and a short drop is retried."""
+
+    DNS_ERROR = OperationalError("failed to resolve host 'db.example': [Errno 11001] getaddrinfo failed")
+    LOGIN = "/api/v1/auth/login"
+    BODY = {"email": "nobody@example.com", "password": "x"}
+
+    def setUp(self):
+        patcher = mock.patch("core.middleware.time.sleep")  # no real waiting in tests
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_database_down_gives_503_with_message(self):
+        with mock.patch("core.middleware.connection.ensure_connection", side_effect=self.DNS_ERROR) as ensure:
+            res = self.client.post(self.LOGIN, self.BODY, content_type="application/json", HTTP_ACCEPT_LANGUAGE="so")
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(res.json()["code"], "database_unavailable")
+        self.assertIn("internet", res.json()["detail"])
+        self.assertEqual(res["Retry-After"], "5")
+        self.assertEqual(ensure.call_count, 3)  # first try + 2 retries
+
+    def test_short_drop_is_retried(self):
+        real = connection.ensure_connection
+        calls = {"n": 0}
+
+        def flaky():
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise self.DNS_ERROR
+            return real()
+
+        with mock.patch("core.middleware.connection.ensure_connection", side_effect=flaky):
+            res = self.client.post(self.LOGIN, self.BODY, content_type="application/json")
+        self.assertEqual(res.status_code, 401)  # reached the real login view
+
+    def test_drop_inside_view_gives_503(self):
+        with mock.patch("accounts.security.login", side_effect=self.DNS_ERROR):
+            res = self.client.post(self.LOGIN, self.BODY, content_type="application/json")
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(res.json()["code"], "database_unavailable")
+
+    def test_other_database_errors_are_not_hidden(self):
+        with mock.patch("accounts.security.login", side_effect=OperationalError("deadlock detected")):
+            with self.assertRaises(OperationalError):
+                self.client.post(self.LOGIN, self.BODY, content_type="application/json")

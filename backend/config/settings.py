@@ -62,6 +62,8 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
+    # A short drop to Neon: retry the connect, else a clear 503 instead of a bare 500.
+    "core.middleware.DatabaseUnavailableMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # Picks the response language from the Accept-Language header sent by the frontend.
     "django.middleware.locale.LocaleMiddleware",
