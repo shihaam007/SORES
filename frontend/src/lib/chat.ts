@@ -1,5 +1,6 @@
 // AI chat: history is kept in localStorage per user; replies come from /api/v1/chat.
 
+import { readPlanChoice } from "@/lib/plan-choice";
 import { api, ApiError, type Role } from "./api";
 
 export interface ChatMessage {
@@ -48,6 +49,7 @@ export const RETURN_TO = "sores.returnTo";
 export function afterSignIn(user?: { role: Role; onboarding_completed?: boolean }) {
   if (user && user.onboarding_completed === false) return "/onboarding";
   const role = user?.role;
+  if (role && ["student", "researcher", "lecturer"].includes(role) && readPlanChoice()) return "/plan";
   const back = sessionStorage.getItem(RETURN_TO);
   if (back) {
     sessionStorage.removeItem(RETURN_TO);

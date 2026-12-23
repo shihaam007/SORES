@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import { afterSignIn } from "@/lib/chat";
+import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
+import { readPlanChoice, tierName, type PlanChoice } from "@/lib/plan-choice";
 import { MESSAGES } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
 
@@ -28,7 +31,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
  * right after, on /onboarding (the API refuses everything else until that is done).
  */
 export default function RegisterPage() {
-  const { register, user } = useAuth();
+  const { register, user, loading } = useAuth();
   const { t, locale } = useLocale();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -67,12 +70,31 @@ export default function RegisterPage() {
     }
   }
 
+  // A plan picked on /pricing: shown here, and someone already signed in goes straight on with it.
+  const [choice, setChoice] = useState<PlanChoice | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setChoice(readPlanChoice()), 0);
+    return () => clearTimeout(id);
+  }, []);
+  useEffect(() => {
+    if (user && choice && !registering) router.replace(afterSignIn(user));
+  }, [user, choice, registering, router]);
+  const chosenText = ONBOARDING_TEXT[locale].chosen;
+
+  if (loading || (user && choice && !registering)) return <p className="py-16 text-center text-sm text-muted">…</p>;
   // Still signed in: offer to continue or sign out first (switch account) instead of redirecting.
   if (user && !registering) return <SignedInNotice mode="register" />;
 
   return (
     <>
       <h1 className="text-center font-display text-[32px] leading-[1.1]">{t.auth.signUpTitle}</h1>
+      {choice && (
+        <p className="mt-4 flex justify-center">
+          <span className="rounded-full border border-accent bg-highlight/40 px-4 py-1.5 text-sm font-semibold text-accent">
+            {chosenText.signingUpFor(tierName(choice.key), chosenText.sectors[choice.segment])}
+          </span>
+        </p>
+      )}
       <p className="mt-2 text-center text-sm text-muted">{t.auth.signUpSubtitle}</p>
 
       <div className="mt-8">

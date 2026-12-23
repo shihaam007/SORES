@@ -43,6 +43,10 @@ const en = {
     loading: "Loading plans…",
     loadError: "Could not load the plans. Please refresh the page.",
   },
+  chosen: {
+    sectors: { academic: "Academic", industry: "Industry" },
+    signingUpFor: (plan: string, sector: string) => `Signing up for ${plan} · ${sector}`,
+  },
   continueWith: (plan: string) => `Continue with ${plan}`,
   skip: "Skip, use the Free plan",
   saving: "Saving…",
@@ -93,6 +97,10 @@ const so: OnboardingText = {
     loading: "Qorshayaasha waa la soo rarayaa…",
     loadError: "Qorshayaasha lama soo rari karin. Fadlan bogga dib u cusboonaysii.",
   },
+  chosen: {
+    sectors: { academic: "Academic", industry: "Industry" },
+    signingUpFor: (plan: string, sector: string) => `Waxaad isu diiwaangelinaysaa ${plan} · ${sector}`,
+  },
   continueWith: (plan: string) => `Ku sii wad ${plan}`,
   skip: "Ka bood, isticmaal qorshaha Free",
   saving: "Waa la kaydinayaa…",
@@ -140,6 +148,10 @@ const ar: OnboardingText = {
     perUser: "لكل مستخدم",
     loading: "جارٍ تحميل الخطط…",
     loadError: "تعذّر تحميل الخطط. يرجى تحديث الصفحة.",
+  },
+  chosen: {
+    sectors: { academic: "أكاديمي", industry: "قطاع الأعمال" },
+    signingUpFor: (plan: string, sector: string) => `التسجيل في ${plan} · ${sector}`,
   },
   continueWith: (plan: string) => `المتابعة مع ${plan}`,
   skip: "تخطَّ واستخدم الخطة المجانية",

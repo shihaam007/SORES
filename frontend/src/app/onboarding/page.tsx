@@ -17,6 +17,7 @@ import { afterSignIn } from "@/lib/chat";
 import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
 import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
+import { clearPlanChoice, readPlanChoice } from "@/lib/plan-choice";
 
 const PHOTO_MAX = 2 * 1024 * 1024;
 const PHOTO_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -66,7 +67,10 @@ export default function OnboardingPage() {
     if (!user) router.replace("/login");
     // Done: a paid plan that still waits for payment goes to checkout (which asks for the academic
     // verification itself if it is still missing), everyone else straight on.
-    else if (user.onboarding_completed !== false) router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
+    else if (user.onboarding_completed !== false) {
+      clearPlanChoice();
+      router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
+    }
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -75,6 +79,13 @@ export default function OnboardingPage() {
       .then((p) => {
         setCatalog(p.catalog);
         setPlan(p.catalog.default_plan);
+        // A plan picked on /pricing: start from it (only while it is still offered at that pricing).
+        const picked = readPlanChoice();
+        if (picked && [p.catalog.free, ...p.catalog.plans[picked.segment]].some((item) => item.key === picked.key)) {
+          setPricing(picked.segment === "industry" ? "standard" : "academic");
+          setPeriod(picked.period);
+          setPlan(picked.key);
+        }
       })
       .catch(() => setLoadError(true));
   }, []);
@@ -114,6 +125,7 @@ export default function OnboardingPage() {
       avatar: photo,
       ...verification,
     });
+    clearPlanChoice();
     const me = await refresh();
     // A paid plan goes straight to checkout; nothing opens until the payment is confirmed.
     router.replace(me?.subscription?.awaiting_payment ? "/checkout" : afterSignIn(me));

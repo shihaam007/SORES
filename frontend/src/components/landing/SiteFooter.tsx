@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
+import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
 import { CONTACT_EMAIL } from "@/lib/site";
 
@@ -29,6 +30,7 @@ function Column({ title, links }: { title: string; links: { href: string; label:
 /** Public site footer: brand + contact, link columns, language and back-to-top. */
 export function SiteFooter() {
   const { t } = useLocale();
+  const { user, loading } = useAuth();
   const f = t.footer;
 
   return (
@@ -61,10 +63,16 @@ export function SiteFooter() {
         />
         <Column
           title={f.account}
-          links={[
-            { href: "/login", label: t.landingNav.signIn },
-            { href: "/register", label: t.landingNav.signUp },
-          ]}
+          links={
+            loading
+              ? []
+              : user
+                ? [{ href: user.role === "super_admin" ? "/admin" : "/dashboard", label: t.notFound.dashboard }]
+                : [
+                    { href: "/login", label: t.landingNav.signIn },
+                    { href: "/register", label: t.landingNav.signUp },
+                  ]
+          }
         />
         <Column
           title={f.legal}

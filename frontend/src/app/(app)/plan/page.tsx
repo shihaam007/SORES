@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { CatalogPlanCards, CompareTable, PlanControls } from "@/components/onboarding/CatalogPlans";
+import { useEffect, useRef, useState } from "react";
+import { BillingToggle, CatalogPlanCards, CompareTable } from "@/components/onboarding/CatalogPlans";
+import { SegmentSelect } from "@/components/pricing/PricingTable";
 import { VerificationDialog } from "@/components/checkout/VerificationDialog";
 import { compactMoney } from "@/components/pricing/PricingTable";
 import { PlanUsageCard } from "@/components/onboarding/PlanUsage";
@@ -14,6 +15,9 @@ import { useAuth } from "@/lib/auth";
 import { PRICE_LIST, billingApi, checkoutApi, choosesOwnPlan, type Catalog, type CatalogPlan, type PlanTier, type Pricing, type VerificationStatus } from "@/lib/billing-api";
 import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
+import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
+import { clearPlanChoice, readPlanChoice } from "@/lib/plan-choice";
+import { PRICING_TEXT } from "@/lib/pricing-text";
 import { ONBOARD_TEXT } from "@/lib/onboard-text";
 
 /**
@@ -35,9 +39,22 @@ export default function PlanPage() {
   // Academic verification: asked once (a pending or verified request is not asked again).
   const [verification, setVerification] = useState<VerificationStatus>("");
   const [asking, setAsking] = useState<CatalogPlan | null>(null);
+  const [verLoaded, setVerLoaded] = useState(false);
+  // A plan picked on /pricing ("Choose Pro"): started once, straight on to checkout.
+  const [preferred, setPreferred] = useState<PlanTier | null>(null);
+  const autoStarted = useRef(false);
+  const pt = PRICING_TEXT[locale];
+  const discounts = ONBOARDING_TEXT[locale].type.discounts;
 
   useEffect(() => {
     const id = setTimeout(() => {
+      const picked = readPlanChoice();
+      if (picked) {
+        clearPlanChoice();
+        setPricing(picked.segment === "industry" ? "standard" : "academic");
+        setPeriod(picked.period);
+        setPreferred(picked.key);
+      }
       billingApi
         .pricing()
         .then((d) => setCatalog(d.catalog))
@@ -45,10 +62,37 @@ export default function PlanPage() {
       checkoutApi
         .verification()
         .then((d) => setVerification(d.verification?.status ?? ""))
-        .catch(() => setVerification(""));
+        .catch(() => setVerification(""))
+        .finally(() => setVerLoaded(true));
     }, 0);
     return () => clearTimeout(id);
   }, [c.errors.generic]);
+
+  useEffect(() => {
+    if (!catalog || !verLoaded || !preferred || !user || autoStarted.current) return;
+    autoStarted.current = true;
+    const plan = [catalog.free, ...catalog.plans[PRICE_LIST[pricing]]].find((p) => p.key === preferred);
+    const current = user.subscription;
+    if (!plan || plan.key === "free" || !choosesOwnPlan(user)) return;
+    // An active paid plan is changed with the SORES team; the plan already held needs no checkout.
+    if (current && current.status === "active" && !current.plan.is_free) return;
+    if (current && !current.awaiting_payment && current.plan.slug === plan.slug) return;
+    const id = setTimeout(() => {
+      if (pricing === "academic" && (verification === "" || verification === "rejected")) return setAsking(plan);
+      setBusy(plan.key);
+      checkoutApi
+        .start({ plan: plan.key, billing_period: period, pricing })
+        .then(async (res) => {
+          await refresh();
+          router.push(res.next);
+        })
+        .catch((e) => {
+          setBusy(null);
+          setError(e instanceof Error ? e.message : c.errors.generic);
+        });
+    }, 0);
+    return () => clearTimeout(id);
+  }, [catalog, verLoaded, preferred, user, pricing, period, verification, refresh, router, c.errors.generic]);
 
   if (!choosesOwnPlan(user) && !user?.subscription) {
     return (
@@ -105,7 +149,15 @@ export default function PlanPage() {
       <div className="mt-6">{user?.plan_usage && <PlanUsageCard usage={user.plan_usage} />}</div>
 
       <div className="mb-6">
-        <PlanControls pricing={pricing} onPricing={setPricing} period={period} onPeriod={setPeriod} />
+        {/* The same choices as the public /pricing page. */}
+        <div className="text-center">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <SegmentSelect value={pricing === "standard" ? "industry" : "academic"} onChange={(s) => setPricing(s === "industry" ? "standard" : "academic")} />
+            <BillingToggle value={period} onChange={setPeriod} />
+          </div>
+          {pricing === "academic" && <p className="mt-4 text-sm font-semibold text-emerald-800">{discounts}</p>}
+          <p className="mx-auto mt-2 max-w-2xl text-sm text-muted">{pt.subtitle}</p>
+        </div>
       </div>
       <ErrorNote message={error} />
       {onPaid && (

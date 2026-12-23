@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { TOKEN_KEYS, api, tokens, type Role, type User } from "./api";
+import { ApiError, TOKEN_KEYS, api, tokens, type Role, type User } from "./api";
 import type { Locale } from "./i18n";
 
 /** Sign-up is email + password: the name, Academic / Industry and the plan are chosen on /onboarding. */
@@ -46,7 +46,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Not signed in: nothing to fetch, but still resolve asynchronously like the signed-in path.
     const load = tokens.access || tokens.refresh ? api<User>("/me").then(setUser) : Promise.resolve();
-    load.catch(() => tokens.clear()).finally(() => setLoading(false));
+    // Sign out only when the server says the session is no longer valid; a 5xx or a network error
+    // (e.g. the backend restarting) keeps the tokens so the next page load signs straight back in.
+    load
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) tokens.clear();
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   // Keep every tab on the same account. The tokens live in localStorage, shared by all tabs:
@@ -64,7 +70,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (userId && me.id !== userId) window.location.reload();
           else setUser(me);
         })
-        .catch(() => setUser(null));
+        .catch((err) => {
+          if (err instanceof ApiError && err.status === 401) setUser(null);
+        });
     };
     const onStorage = (e: StorageEvent) => {
       if (e.key === null || TOKEN_KEYS.includes(e.key)) resync();

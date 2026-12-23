@@ -103,7 +103,8 @@ async function refreshAccess(): Promise<boolean> {
     body: JSON.stringify({ refresh }),
   });
   if (!res.ok) {
-    tokens.clear();
+    // Only a refresh token the server rejects ends the session (not a 5xx while the backend restarts).
+    if (res.status === 400 || res.status === 401) tokens.clear();
     return false;
   }
   const data = await res.json();
