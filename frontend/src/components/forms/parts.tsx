@@ -104,7 +104,7 @@ export function Tabs<K extends string>({
     refs.current[k]?.focus();
   }
   return (
-    <div role="tablist" aria-label={label} className={`flex gap-1 ${size === "md" ? "border-b border-line" : "rounded-lg bg-soft p-1"}`}>
+    <div role="tablist" aria-label={label} className={`flex gap-1 ${size === "md" ? "border-b border-line" : "overflow-x-auto rounded-lg bg-soft p-1"}`}>
       {tabs.map((tab, i) => {
         const active = tab.key === value;
         return (
@@ -126,7 +126,7 @@ export function Tabs<K extends string>({
                 ? `-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
                     active ? "border-accent text-accent" : "border-transparent text-muted hover:text-primary"
                   }`
-                : `rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
+                : `shrink-0 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
                     active ? "bg-white text-primary shadow-soft" : "text-muted hover:text-primary"
                   }`
             }
