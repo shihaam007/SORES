@@ -1,8 +1,8 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CloseIcon, FileIcon, UploadIcon } from "@/components/icons";
-import type { AnswerValue, FileAnswer, Question } from "@/lib/forms-api";
+import type { AnswerValue, FileAnswer, GpsAnswer, Question } from "@/lib/forms-api";
 import { acceptFor } from "@/lib/forms-logic";
 import type { FormsText } from "@/lib/forms-text";
 
@@ -40,7 +40,7 @@ export function QuestionField({
   const helpId = `${id}-help`;
   const describedBy = [q.help_text ? helpId : "", error ? errId : ""].filter(Boolean).join(" ") || undefined;
   const label = q.label || t.common.untitledQuestion;
-  const groupTypes = ["multiple_choice", "checkboxes", "linear_scale", "grid", "file_upload"];
+  const groupTypes = ["multiple_choice", "checkboxes", "linear_scale", "grid", "file_upload", "gps"];
   const isGroup = groupTypes.includes(q.type);
 
   const heading = (
@@ -312,7 +312,124 @@ function Control({
       );
     case "file_upload":
       return <FilePicker q={q} kept={Array.isArray(value) ? (value as FileAnswer[]) : []} onKept={(k) => onChange(k)} files={files} onFiles={onFiles} t={t} disabled={disabled} describedBy={describedBy} />;
+    case "gps":
+      return <GpsCapture value={value} onChange={onChange} t={t} disabled={disabled} describedBy={describedBy} />;
   }
+}
+
+export function gpsPoint(value: AnswerValue | undefined): GpsAnswer | null {
+  return value && typeof value === "object" && !Array.isArray(value) && typeof (value as GpsAnswer).lat === "number"
+    ? (value as GpsAnswer)
+    : null;
+}
+
+export const mapLink = (p: GpsAnswer) =>
+  `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`;
+
+type GpsProblem = "denied" | "unavailable" | "timeout" | "unsupported" | "insecure";
+
+/** Location answer: asks the browser for the position only when the respondent presses the button. */
+function GpsCapture({
+  value,
+  onChange,
+  t,
+  disabled,
+  describedBy,
+}: {
+  value: AnswerValue | undefined;
+  onChange: (v: AnswerValue) => void;
+  t: FormsText;
+  disabled: boolean;
+  describedBy?: string;
+}) {
+  const g = t.gps;
+  const point = gpsPoint(value);
+  const [locating, setLocating] = useState(false);
+  const [problem, setProblem] = useState<GpsProblem | null>(null);
+
+  // Tell the respondent up front when the browser already blocks location for this site.
+  useEffect(() => {
+    if (disabled || typeof navigator === "undefined" || !navigator.permissions?.query) return;
+    let status: PermissionStatus | null = null;
+    const onChangeState = () => setProblem((p) => (status?.state === "denied" ? "denied" : p === "denied" ? null : p));
+    navigator.permissions
+      .query({ name: "geolocation" })
+      .then((s) => {
+        status = s;
+        onChangeState();
+        s.addEventListener("change", onChangeState);
+      })
+      .catch(() => {});
+    return () => status?.removeEventListener("change", onChangeState);
+  }, [disabled]);
+
+  function capture() {
+    setProblem(null);
+    if (!window.isSecureContext) return setProblem("insecure");
+    if (!("geolocation" in navigator)) return setProblem("unsupported");
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        onChange({
+          lat: Number(pos.coords.latitude.toFixed(7)),
+          lng: Number(pos.coords.longitude.toFixed(7)),
+          accuracy: Math.round(pos.coords.accuracy * 10) / 10,
+          captured_at: new Date(pos.timestamp || Date.now()).toISOString(),
+        });
+      },
+      (err) => {
+        setLocating(false);
+        setProblem(err.code === err.PERMISSION_DENIED ? "denied" : err.code === err.TIMEOUT ? "timeout" : "unavailable");
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
+  }
+
+  const btn =
+    "inline-flex items-center gap-2 rounded-lg border border-line bg-white px-4 py-2 text-sm font-medium text-[var(--form-accent)] transition-colors hover:bg-soft disabled:cursor-not-allowed disabled:opacity-60";
+
+  return (
+    <div className="space-y-3" aria-describedby={describedBy}>
+      {point ? (
+        <div className="rounded-lg border border-line bg-soft/60 px-4 py-3 text-sm">
+          <p className="font-medium tabular-nums" dir="ltr">
+            {point.lat.toFixed(6)}, {point.lng.toFixed(6)}
+          </p>
+          <p className="mt-0.5 text-muted">
+            {point.accuracy !== undefined && <span>{g.accuracy(Math.round(point.accuracy))}</span>}
+            {point.captured_at && <span> · {g.captured(new Date(point.captured_at).toLocaleString())}</span>}
+          </p>
+          <a href={mapLink(point)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[var(--form-accent)] underline-offset-2 hover:underline">
+            {g.map}
+          </a>
+        </div>
+      ) : (
+        <p className="text-sm text-muted">{g.privacy}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={capture} disabled={disabled || locating} className={btn}>
+          <span aria-hidden>📍</span>
+          {locating ? g.locating : point ? g.recapture : problem ? g.retry : g.capture}
+        </button>
+        {point && !disabled && (
+          <button type="button" onClick={() => onChange(null)} className="rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-soft">
+            {g.clear}
+          </button>
+        )}
+      </div>
+      {locating && (
+        <p role="status" className="text-sm text-muted">
+          {g.locatingHint}
+        </p>
+      )}
+      {problem && (
+        <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+          {g.problems[problem]}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function FilePicker({

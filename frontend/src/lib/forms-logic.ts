@@ -1,7 +1,7 @@
 // Client-side mirror of backend/forms/answers.py + schema.py: answer checks, section routing and
 // builder defaults. The server repeats every check; this only gives respondents instant feedback.
 
-import type { AnswerValue, FileKind, Question, QuestionType, Section } from "./forms-api";
+import { CONDITION_SOURCES, type AnswerValue, type FileKind, type GpsAnswer, type Question, type QuestionLogic, type QuestionType, type Section } from "./forms-api";
 import type { FormsText } from "./forms-text";
 
 export const newId = () =>
@@ -56,8 +56,13 @@ export function retype(q: Question, type: QuestionType, t: FormsText): Question 
     type,
     options: defaultOptions(type, t, q.options),
     validation: keepsValidation ? q.validation : {},
-    logic: ["multiple_choice", "dropdown"].includes(type) ? q.logic : {},
+    logic: keepLogic(q.logic, ["multiple_choice", "dropdown"].includes(type) ? q.logic.routes : undefined),
   };
+}
+
+/** Logic with these routes (or none), keeping the question's visibility rule. */
+export function keepLogic(logic: QuestionLogic, routes: Record<string, string> | undefined): QuestionLogic {
+  return { ...(routes ? { routes } : {}), ...(logic.show_if ? { show_if: logic.show_if } : {}) };
 }
 
 /** Copy of a question with fresh ids (also for its choices, so routes are remapped). */
@@ -74,7 +79,7 @@ export function duplicateQuestion(q: Question): Question {
   const routes = q.logic.routes
     ? Object.fromEntries(Object.entries(q.logic.routes).map(([k, v]) => [map.get(k) ?? k, v]))
     : undefined;
-  return { ...q, id: newId(), options, logic: routes ? { routes } : {} };
+  return { ...q, id: newId(), options, logic: keepLogic(q.logic, routes) };
 }
 
 // ------------------------------------------------------------------ answering
@@ -101,6 +106,12 @@ function rangeMessage(t: FormsText, v: { min?: number; max?: number }, unit: "nu
 
 /** Error text for one answer, or null. `newFiles` counts files picked but not uploaded yet. */
 export function checkAnswer(q: Question, value: AnswerValue | undefined, t: FormsText, newFiles = 0): string | null {
+  if (q.type === "gps") {
+    if (isEmpty(value)) return q.required ? t.validate.required : null;
+    const p = value as GpsAnswer;
+    const ok = typeof p.lat === "number" && typeof p.lng === "number" && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+    return ok ? null : t.validate.gps;
+  }
   if (q.type === "file_upload") {
     const total = (Array.isArray(value) ? value.length : 0) + newFiles;
     if (!total) return q.required ? t.validate.required : null;
@@ -146,6 +157,49 @@ export function checkAnswer(q: Question, value: AnswerValue | undefined, t: Form
     return t.validate.date;
   if (q.type === "time" && !TIME_RE.test(String(value))) return t.validate.time;
   return null;
+}
+
+// ------------------------------------------------------------------ visibility rules (logic.show_if)
+
+const norm = (v: unknown) => String(v).trim().toLowerCase();
+
+/**
+ * Does the question's visibility rule hold for these answers? Same rule as is_visible() in
+ * backend/forms/answers.py. A rule pointing at a question that no longer exists is ignored.
+ */
+export function isVisible(q: Question, answers: Answers, known?: Set<string>): boolean {
+  const rule = q.logic.show_if;
+  if (!rule || (known && !known.has(rule.question))) return true;
+  const value = answers[rule.question];
+  const target = norm(rule.value);
+  let equal = false;
+  let includes = false;
+  if (Array.isArray(value)) {
+    const items = (value as unknown[]).map(norm);
+    equal = items.length === 1 && items[0] === target;
+    includes = items.includes(target);
+  } else if (!isEmpty(value)) {
+    equal = norm(value) === target;
+    includes = norm(value).includes(target);
+  }
+  return rule.op === "equals" ? equal : rule.op === "not_equals" ? !equal : includes;
+}
+
+/**
+ * Answers with hidden questions taken out (in form order, so hiding one question can hide
+ * the questions that depend on it), and the ids of the hidden questions.
+ */
+export function applyVisibility(sections: Section[], answers: Answers): { answers: Answers; hidden: Set<string> } {
+  const known = new Set(sections.flatMap((s) => s.questions.map((q) => q.id)));
+  const out: Answers = { ...answers };
+  const hidden = new Set<string>();
+  for (const s of sections)
+    for (const q of s.questions)
+      if (!isVisible(q, out, known)) {
+        hidden.add(q.id);
+        delete out[q.id];
+      }
+  return { answers: out, hidden };
 }
 
 /** Where a section leads given the answers: a section id, "submit", or null for "end of form". */
@@ -205,8 +259,20 @@ export function acceptFor(types?: FileKind[]) {
 /** Builder: problems that would stop publishing or confuse respondents, by question id. */
 export function builderProblems(sections: Section[], t: FormsText): Record<string, string> {
   const out: Record<string, string> = {};
+  const before = new Map<string, Question>(); // questions placed above the current one
   for (const s of sections)
     for (const q of s.questions) {
+      const rule = q.logic.show_if;
+      if (rule) {
+        const src = before.get(rule.question);
+        const stale =
+          !src ||
+          !CONDITION_SOURCES.includes(src.type) ||
+          (["multiple_choice", "checkboxes", "dropdown"].includes(src.type) && !src.options.choices?.some((c) => c.id === rule.value)) ||
+          !rule.value.trim();
+        if (stale) out[q.id] = t.builder.problems.showIf;
+      }
+      before.set(q.id, q);
       for (const key of ["choices", "rows", "columns"] as const) {
         const items = q.options[key];
         if (!items) continue;

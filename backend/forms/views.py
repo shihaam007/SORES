@@ -1,5 +1,6 @@
 """Form builder, settings, sharing and results API for signed-in users (see access.py for roles)."""
 
+import json
 import uuid
 
 from django.db import transaction
@@ -21,7 +22,7 @@ from billing import entitlements
 from .access import accessible_forms, get_form_for, max_forms, monthly_quota, release_held, response_quota
 from .files import CONTENT_TYPES, check_theme_image, extension
 from .models import Form, FormCollaborator, FormQuestion, FormResponse, FormResponseAnswer, FormSection, new_share_slug
-from .results import export_csv, export_xlsx, form_out, response_out, summary
+from .results import export_csv, export_spss, export_xlsx, form_out, response_out, summary
 from .schema import clean_document, clean_settings, full_settings
 
 T = FormQuestion.Type
@@ -444,6 +445,27 @@ class ExportView(APIView):
         release_held(form)
         res = HttpResponse(export_csv(form), content_type="text/csv; charset=utf-8")
         res["Content-Disposition"] = f'attachment; filename="form-{form.id}-responses.csv"'
+        res["X-Content-Type-Options"] = "nosniff"
+        return res
+
+
+class ExportSpssView(APIView):
+    """GET (viewer): SPSS-ready coded CSV (kind=csv) or its JSON codebook (kind=codebook).
+
+    Same plan feature as the CSV export. See results.export_spss for the coding."""
+
+    @extend_schema(responses={(200, "text/csv"): OpenApiTypes.STR, (200, "application/json"): OpenApiTypes.OBJECT})
+    def get(self, request, pk, kind):
+        form, _ = get_form_for(request.user, pk)
+        entitlements.require_feature(entitlements.for_user(form.owner), "csv_export", what="CSV export")
+        release_held(form)
+        data, codebook = export_spss(form)
+        if kind == "codebook":
+            res = HttpResponse(json.dumps(codebook, ensure_ascii=False, indent=2), content_type="application/json; charset=utf-8")
+            res["Content-Disposition"] = f'attachment; filename="form-{form.id}-codebook.json"'
+        else:
+            res = HttpResponse(data, content_type="text/csv; charset=utf-8")
+            res["Content-Disposition"] = f'attachment; filename="form-{form.id}-spss.csv"'
         res["X-Content-Type-Options"] = "nosniff"
         return res
 

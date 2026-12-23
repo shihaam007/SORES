@@ -11,11 +11,16 @@ Per-type `options`:
     linear_scale: {"min": 0|1, "max": 2..10, "min_label": str, "max_label": str}
     grid: {"rows": [{"id", "label"}], "columns": [{"id", "label"}], "multiple": bool}
     file_upload: {"max_files": 1..5, "max_size_mb": 1..10, "types": [FILE_KINDS...]}
+    gps: {}  (the answer is {"lat", "lng", "accuracy", "captured_at"}, see answers.py)
 Per-type `validation`:
     short_text: {"kind": "email"|"url"|"number"|"length"|"regex", "min", "max", "pattern", "message"}
     paragraph:  {"kind": "length"|"regex", ...}
     checkboxes: {"min": int, "max": int}   (how many boxes may be ticked)
-`logic` (multiple_choice / dropdown only): {"routes": {choice_id: section_id | "submit"}}
+`logic`:
+    "routes" (multiple_choice / dropdown only): {choice_id: section_id | "submit"}
+    "show_if" (any type): {"question": earlier question id, "op": "equals"|"not_equals"|"includes",
+        "value": choice id (choice questions) or text}. The question is shown only when the rule
+        holds; hidden questions are not required and their answers are dropped (answers.py).
 """
 
 import re
@@ -29,6 +34,9 @@ from .models import FormQuestion
 T = FormQuestion.Type
 CHOICE_TYPES = {T.MULTIPLE_CHOICE, T.CHECKBOXES, T.DROPDOWN}
 ROUTABLE_TYPES = {T.MULTIPLE_CHOICE, T.DROPDOWN}
+# Questions a visibility rule can look at (grid, files and GPS have no single comparable value).
+CONDITION_SOURCES = {T.SHORT_TEXT, T.PARAGRAPH, T.MULTIPLE_CHOICE, T.CHECKBOXES, T.DROPDOWN, T.LINEAR_SCALE, T.DATE, T.TIME}
+CONDITION_OPS = ("equals", "not_equals", "includes")
 
 MAX_SECTIONS = 50
 MAX_QUESTIONS = 300
@@ -265,6 +273,26 @@ def _options(qtype, raw, errors):
     return {}
 
 
+def _show_if(raw, earlier, errors):
+    """A question's visibility rule, or None. A rule whose question was deleted, moved below it or
+    changed type is dropped (not an error), so saving never gets stuck on it."""
+    if raw in (None, {}):
+        return None
+    if not isinstance(raw, dict) or raw.get("op") not in CONDITION_OPS or not isinstance(raw.get("value"), str):
+        errors["logic"] = "A visibility rule needs a question, a comparison and a value."
+        return None
+    value = raw["value"].strip()
+    if not value or len(value) > 300:
+        errors["logic"] = "Enter the value the rule compares with (at most 300 characters)."
+        return None
+    source = earlier.get(_uuid(raw.get("question")))
+    if source is None or source[0] not in CONDITION_SOURCES:
+        return None
+    if source[0] in CHOICE_TYPES and value not in source[1]:
+        return None  # the option it pointed at was removed
+    return {"question": _uuid(raw["question"]), "op": raw["op"], "value": value}
+
+
 def clean_document(doc):
     """Validate a builder document. Returns cleaned data or raises ValidationError with paths."""
     if not isinstance(doc, dict):
@@ -286,6 +314,7 @@ def clean_document(doc):
     targets = set(section_ids) | {"submit"}
 
     sections, question_ids, total = [], set(), 0
+    earlier = {}  # question id -> (type, choice ids) of questions placed before the current one
     for si, s in enumerate(sections_raw):
         serr = {}
         go_to = s.get("go_to") or ""
@@ -327,6 +356,11 @@ def clean_document(doc):
                     qerr["logic"] = "A route points at an option or section that no longer exists."
                 else:
                     logic = {"routes": {k: v for k, v in routes.items() if v}}
+            show_if = _show_if(raw_logic.get("show_if") if isinstance(raw_logic, dict) else None, earlier, qerr)
+            if show_if:
+                logic["show_if"] = show_if
+            if qid:
+                earlier[qid] = (qtype, {c["id"] for c in options.get("choices", [])})
             if q.get("required") is not None and not isinstance(q.get("required"), bool):
                 qerr["required"] = "Expected true or false."
             section["questions"].append(

@@ -2,6 +2,8 @@
 
 import csv
 import io
+import json
+import re
 from collections import Counter, defaultdict
 from datetime import timedelta
 
@@ -10,6 +12,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from .access import monthly_quota, response_quota
+from .answers import is_empty, is_visible
 from .models import Form, FormQuestion, FormResponse
 from .schema import full_settings
 from .xlsx import build_xlsx
@@ -191,6 +194,10 @@ def summary(form):
             item["rows"] = [{"id": rid, "label": rl, "counts": [cells.get((rid, cid), 0) for cid in cols]} for rid, rl in rows.items()]
         elif q.type == T.FILE_UPLOAD:
             item["answered"] = len(file_responses.get(q.id, ()))
+        elif q.type == T.GPS:
+            points = [v for v in vals if isinstance(v, dict) and "lat" in v and "lng" in v]
+            item["answered"] = len(points)
+            item["points"] = points[-20:][::-1]  # latest first
         else:
             texts = [v for v in vals if isinstance(v, str)]
             item["answered"] = len(texts)
@@ -213,6 +220,9 @@ def safe_cell(value):
     """Spreadsheet apps run cells that start with = + - @ as formulas; prefix them so they stay text."""
     text = "" if value is None else str(value)
     return "'" + text if text.startswith(FORMULA_START) else text
+
+
+GPS_PARTS = (("lat", "latitude"), ("lng", "longitude"), ("accuracy", "accuracy (m)"), ("captured_at", "time"))
 
 
 def _render(q, value, files):
@@ -242,6 +252,10 @@ def export_table(form):
             for rid, rlabel in _labels(q, "rows").items():
                 header.append(f"{label} [{rlabel}]")
                 columns.append((q, rid))
+        elif q.type == T.GPS:
+            for key, part in GPS_PARTS:
+                header.append(f"{label} [{part}]")
+                columns.append((q, f"gps:{key}"))
         else:
             header.append(label)
             columns.append((q, None))
@@ -259,7 +273,11 @@ def export_table(form):
         if with_email:
             row.append(resp.respondent_email)
         for q, rid in columns:
-            if rid is not None:
+            if q.type == T.GPS:
+                point = values.get(q.id) if isinstance(values.get(q.id), dict) else {}
+                part = point.get(rid[4:])
+                row.append("" if part is None else part)
+            elif rid is not None:
                 cell = (values.get(q.id) or {}).get(rid) if isinstance(values.get(q.id), dict) else None
                 cols = _labels(q, "columns")
                 if isinstance(cell, list):
@@ -289,6 +307,190 @@ def export_xlsx(form):
     return build_xlsx(header, rows, title=form.title)
 
 
+# ---------------------------------------------------------------------------- SPSS-ready export
+#
+# A CSV with short variable names (Q1, Q2_1 ...) and numbers instead of option text, plus a JSON
+# codebook that says what every variable and code means (and SPSS syntax that applies it).
+# Choice options are coded 1..N in the builder's order. Checkboxes become one 0/1 variable per
+# option. Missing values: -99 = not answered, -98 = not asked (hidden by a visibility rule or on
+# a section the respondent's answers skipped).
+
+NO_ANSWER, NOT_ASKED = -99, -98
+MISSING_LABELS = {str(NO_ANSWER): "No answer", str(NOT_ASKED): "Not asked (skipped by logic or branching)"}
+
+
+def _asked(sections, values):
+    """Ids of the questions the respondent was shown, walking their path like check_submission."""
+    by_id = {str(s.id): s for s in sections}
+    index = {str(s.id): i for i, s in enumerate(sections)}
+    answered, shown = {}, set()
+    current = str(sections[0].id) if sections else None
+    visited = set()
+    while current and current not in visited:
+        visited.add(current)
+        target = None
+        for q in by_id[current].qs:
+            if not is_visible(q, answered):
+                continue
+            shown.add(q.id)
+            v = values.get(q.id)
+            if not is_empty(v):
+                answered[str(q.id)] = v
+                route = (q.logic_json or {}).get("routes", {}).get(v) if isinstance(v, str) else None
+                target = route or target
+        target = target or by_id[current].go_to or ""
+        if target == "submit":
+            break
+        if target == "":
+            nxt = index[current] + 1
+            current = str(sections[nxt].id) if nxt < len(sections) else None
+        else:
+            current = target if target in by_id else None
+    return shown
+
+
+def _spss_label(text, limit=250):
+    return re.sub(r"\s+", " ", text or "").strip()[:limit]
+
+
+def export_spss(form):
+    """(csv_text, codebook dict) of every valid response."""
+    from .answers import section_order
+
+    sections = section_order(form)
+    questions = [q for s in sections for q in s.qs]
+    settings = full_settings(form.settings_json)
+    with_email = settings["collect_emails"] != "off" or form.responses.exclude(respondent_email="").exists()
+
+    variables = [
+        {"name": "response_no", "label": "Response number", "type": "numeric", "measure": "scale"},
+        {"name": "submitted_at", "label": "Submitted at (YYYY-MM-DD HH:MM:SS)", "type": "string", "measure": "nominal"},
+    ]
+    if with_email:
+        variables.append({"name": "email", "label": "Respondent email", "type": "string", "measure": "nominal"})
+    columns = []  # (variable, question, getter(value) -> cell)
+
+    def add(var, q, get):
+        var = {**var, "question_id": str(q.id), "missing_values": [NO_ANSWER, NOT_ASKED]}
+        variables.append(var)
+        columns.append((var, q, get))
+
+    for n, q in enumerate(questions, start=1):
+        name, label = f"Q{n}", _spss_label(q.label or "Untitled question")
+        if q.type in (T.MULTIPLE_CHOICE, T.DROPDOWN):
+            codes = {cid: i for i, cid in enumerate(_labels(q), start=1)}
+            add({"name": name, "label": label, "type": "numeric", "measure": "nominal",
+                 "values": {str(i): lab for i, lab in enumerate(_labels(q).values(), start=1)}},
+                q, lambda v, codes=codes: codes.get(v, NO_ANSWER))
+        elif q.type == T.CHECKBOXES:
+            for i, (cid, clabel) in enumerate(_labels(q).items(), start=1):
+                add({"name": f"{name}_{i}", "label": _spss_label(f"{label}: {clabel}"), "type": "numeric",
+                     "measure": "nominal", "values": {"0": "Not selected", "1": "Selected"}},
+                    q, lambda v, cid=cid: 1 if isinstance(v, list) and cid in v else 0)
+        elif q.type == T.LINEAR_SCALE:
+            opts = q.options_json or {}
+            values = {str(opts.get("min", 1)): opts.get("min_label", ""), str(opts.get("max", 5)): opts.get("max_label", "")}
+            add({"name": name, "label": label, "type": "numeric", "measure": "ordinal",
+                 "values": {k: v for k, v in values.items() if v}}, q, lambda v: v)
+        elif q.type == T.GRID:
+            cols = _labels(q, "columns")
+            codes = {cid: i for i, cid in enumerate(cols, start=1)}
+            multiple = (q.options_json or {}).get("multiple", False)
+            for i, (rid, rlabel) in enumerate(_labels(q, "rows").items(), start=1):
+                if multiple:  # several columns per row: keep the column codes as text, e.g. "1;3"
+                    add({"name": f"{name}_{i}", "label": _spss_label(f"{label} [{rlabel}]"), "type": "string", "measure": "nominal",
+                         "values": {str(c): lab for c, lab in enumerate(cols.values(), start=1)}},
+                        q, lambda v, rid=rid, codes=codes: ";".join(str(codes[c]) for c in (v or {}).get(rid, []) if c in codes) or NO_ANSWER)
+                else:
+                    add({"name": f"{name}_{i}", "label": _spss_label(f"{label} [{rlabel}]"), "type": "numeric", "measure": "nominal",
+                         "values": {str(c): lab for c, lab in enumerate(cols.values(), start=1)}},
+                        q, lambda v, rid=rid, codes=codes: codes.get((v or {}).get(rid), NO_ANSWER))
+        elif q.type == T.GPS:
+            for key, suffix, kind in (("lat", "lat", "numeric"), ("lng", "lng", "numeric"), ("accuracy", "acc", "numeric"), ("captured_at", "time", "string")):
+                add({"name": f"{name}_{suffix}", "label": _spss_label(f"{label} ({dict(GPS_PARTS)[key]})"), "type": kind,
+                     "measure": "scale" if kind == "numeric" else "nominal"},
+                    q, lambda v, key=key: (v or {}).get(key, NO_ANSWER) if isinstance(v, dict) else NO_ANSWER)
+        elif q.type == T.FILE_UPLOAD:
+            add({"name": name, "label": _spss_label(f"{label} (number of files)"), "type": "numeric", "measure": "scale"},
+                q, lambda v: v)  # filled with the file count below
+        else:
+            numeric = q.type == T.SHORT_TEXT and (q.validation_json or {}).get("kind") == "number"
+            add({"name": name, "label": label, "type": "numeric" if numeric else "string",
+                 "measure": "scale" if numeric else "nominal"},
+                q, (lambda v: float(v) if _is_float(v) else NO_ANSWER) if numeric else (lambda v: v))
+
+    rows = []
+    responses = form.responses.filter(status=FormResponse.Status.VALID).order_by("submitted_at").prefetch_related("answers")
+    for n, resp in enumerate(responses, start=1):
+        values, file_counts = {}, Counter()
+        for a in resp.answers.all():
+            if a.file:
+                file_counts[a.question_id] += 1
+            else:
+                values[a.question_id] = a.value_json
+        asked = _asked(sections, {**values, **{qid: [1] * c for qid, c in file_counts.items()}})
+        row = [n, timezone.localtime(resp.submitted_at).strftime("%Y-%m-%d %H:%M:%S")]
+        if with_email:
+            row.append(safe_cell(resp.respondent_email))
+        for var, q, get in columns:
+            v = file_counts.get(q.id) if q.type == T.FILE_UPLOAD else values.get(q.id)
+            if is_empty(v):
+                row.append(NO_ANSWER if q.id in asked else NOT_ASKED)
+                continue
+            cell = get(v)
+            if isinstance(cell, float) and cell.is_integer():
+                cell = int(cell)
+            row.append(safe_cell(cell) if isinstance(cell, str) else cell)
+        rows.append(row)
+
+    buf = io.StringIO()
+    buf.write("\ufeff")  # BOM: Excel and SPSS read UTF-8 (Somali/Arabic text) correctly
+    writer = csv.writer(buf, quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
+    writer.writerow([v["name"] for v in variables])
+    writer.writerows(rows)
+    codebook = {
+        "form": form.title,
+        "generated_at": timezone.now().isoformat(timespec="seconds"),
+        "responses": len(rows),
+        "data_file": f"form-{form.id}-spss.csv",
+        "missing_values": MISSING_LABELS,
+        "variables": variables,
+        "spss_syntax": _spss_syntax(variables),
+    }
+    return buf.getvalue(), codebook
+
+
+def _is_float(v):
+    try:
+        float(v)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _spss_syntax(variables):
+    """SPSS commands that label the variables and codes once the CSV is opened."""
+    quote = lambda s: "'" + str(s).replace("'", "''") + "'"
+    lines = ["VARIABLE LABELS"]
+    lines += [f"  {v['name']} {quote(v['label'])}" for v in variables]
+    lines[-1] += "."
+    labelled = [v for v in variables if v.get("values") and v["type"] == "numeric"]
+    if labelled:
+        lines.append("VALUE LABELS")
+        for v in labelled:
+            pairs = " ".join(f"{k} {quote(lab)}" for k, lab in v["values"].items())
+            lines.append(f"  /{v['name']} {pairs} {NO_ANSWER} {quote(MISSING_LABELS[str(NO_ANSWER)])} {NOT_ASKED} {quote(MISSING_LABELS[str(NOT_ASKED)])}")
+        lines[-1] += "."
+    numeric = [v["name"] for v in variables if v.get("missing_values") and v["type"] == "numeric"]
+    if numeric:
+        lines.append(f"MISSING VALUES {' '.join(numeric)} ({NO_ANSWER}, {NOT_ASKED}).")
+    measures = {}
+    for v in variables:
+        measures.setdefault(v["measure"].upper(), []).append(v["name"])
+    lines.append("VARIABLE LEVEL " + " /".join(f"{' '.join(names)} ({m})" for m, names in measures.items()) + ".")
+    return "\n".join(lines) + "\n"
+
+
 def form_public(form, settings, *, preview):
     return {
         "title": form.title,
@@ -304,4 +506,4 @@ def form_public(form, settings, *, preview):
     }
 
 
-__all__ = ["Form", "form_out", "response_out", "summary", "export_csv", "export_xlsx", "safe_cell", "form_public"]
+__all__ = ["Form", "form_out", "response_out", "summary", "export_csv", "export_xlsx", "export_spss", "safe_cell", "form_public"]

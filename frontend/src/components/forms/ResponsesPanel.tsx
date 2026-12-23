@@ -21,6 +21,8 @@ import {
 import type { FormsText } from "@/lib/forms-text";
 import type { Locale } from "@/lib/i18n";
 import { AnalyzePanel } from "./AnalyzePanel";
+import { OfflineStatus } from "./OfflineStatus";
+import { gpsPoint, mapLink } from "./QuestionField";
 import { CopyChartButton, PIE_COLORS, PieChart, type ChartSpec } from "./charts";
 import { IconButton, Tabs, fieldBase } from "./parts";
 
@@ -120,6 +122,10 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
         {results.held > 0 && (
           <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">{t.results.held(results.held)}</p>
         )}
+        {/* Responses collected on this device while offline (e.g. field work), waiting to be sent. */}
+        <div className="mt-4 empty:hidden">
+          <OfflineStatus slug={form.share_slug} t={t} onSynced={() => setReload((n) => n + 1)} />
+        </div>
         {results.total > 0 && (
           <div className="mt-5">
             <Tabs
@@ -146,7 +152,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
         <div role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
           {view === "summary" && <Summary results={results} t={t} locale={locale} />}
           {view === "question" && <QuestionView rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} />}
-          {view === "analyze" && <AnalyzePanel results={results} questions={questions} t={t} />}
+          {view === "analyze" && <AnalyzePanel results={results} questions={questions} t={t} form={form} />}
           {view === "individual" && (
             <Individual rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} onDelete={canDelete ? remove : undefined} />
           )}
@@ -292,6 +298,27 @@ function QuestionChart({ q, t, bars = false }: { q: QuestionSummary; t: FormsTex
       </div>
     );
   }
+  if (q.points) {
+    if (!q.points.length) return <p className="text-sm text-muted">{t.results.noAnswer}</p>;
+    return (
+      <div>
+        <p className="mb-2 text-xs font-medium tracking-wide text-muted uppercase rtl:tracking-normal">{t.results.latest}</p>
+        <ul className="max-h-72 space-y-1.5 overflow-y-auto text-sm">
+          {q.points.map((p, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-x-3 rounded-lg bg-soft px-3 py-2">
+              <span className="tabular-nums" dir="ltr">
+                {p.lat.toFixed(5)}, {p.lng.toFixed(5)}
+              </span>
+              {p.accuracy !== undefined && <span className="text-muted">{t.gps.accuracy(Math.round(p.accuracy))}</span>}
+              <a href={mapLink(p)} target="_blank" rel="noopener noreferrer" className="ms-auto text-primary underline-offset-2 hover:underline">
+                {t.gps.map}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
   if (q.recent) {
     if (!q.recent.length) return <p className="text-sm text-muted">{t.results.noAnswer}</p>;
     return (
@@ -380,6 +407,12 @@ export function answerText(q: Question, v: AnswerValue | undefined): string {
     }
     case "file_upload":
       return Array.isArray(v) ? (v as FileAnswer[]).map((f) => f.name).join(", ") : "";
+    case "gps": {
+      const p = gpsPoint(v);
+      if (!p) return "";
+      const acc = p.accuracy !== undefined ? ` (±${Math.round(p.accuracy)} m)` : "";
+      return `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}${acc}${p.captured_at ? ` · ${new Date(p.captured_at).toLocaleString()}` : ""}`;
+    }
     default:
       return String(v);
   }
@@ -569,6 +602,11 @@ function Individual({ rows, count, questions, form, t, locale, hasMore, more, on
               ) : answerText(q, v) ? (
                 <p className="whitespace-pre-line" dir="auto">
                   {answerText(q, v)}
+                  {q.type === "gps" && gpsPoint(v) && (
+                    <a href={mapLink(gpsPoint(v)!)} target="_blank" rel="noopener noreferrer" className="ms-2 text-primary underline-offset-2 hover:underline">
+                      {t.gps.map}
+                    </a>
+                  )}
                 </p>
               ) : (
                 <p className="text-muted italic">{t.results.noAnswer}</p>

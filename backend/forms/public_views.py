@@ -152,6 +152,19 @@ class PublicBase(APIView):
         return ""
 
 
+CLIENT_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+ISO_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?$")
+
+
+def _client_fields(request):
+    """(client_id, captured_at) a queued offline submission sends; ("", "") when absent or malformed."""
+    cid = request.data.get("client_id", "")
+    when = request.data.get("captured_at", "")
+    cid = cid.lower() if isinstance(cid, str) and CLIENT_ID.match(cid.lower()) else ""
+    when = when if isinstance(when, str) and len(when) <= 40 and ISO_TIME.match(when) else ""
+    return cid, when
+
+
 def _save_answers(resp, values, files):
     FormResponseAnswer.objects.bulk_create(
         [FormResponseAnswer(response=resp, question=q, value_json=v) for q, v in values.items()]
@@ -208,6 +221,13 @@ class PublicSubmitView(PublicBase):
             # check and the quota count cannot be raced.
             form = self.get_form(slug, lock=True)
             settings = full_settings(form.settings_json)
+            # Offline sync: a response sent again after a dropped connection is recognised by the
+            # browser's own id and not saved twice (also when the form closed in the meantime).
+            client_id, captured_at = _client_fields(request)
+            if client_id:
+                saved = form.responses.filter(metadata_json__client_id=client_id).first()
+                if saved:
+                    return Response({"id": str(saved.id), "confirmation_message": settings["confirmation_message"], "duplicate": True})
             state = self.gate(request, form, settings)
             if state == "preview":
                 return Response({"detail": "This form is not published yet.", "code": "preview"}, status=status.HTTP_409_CONFLICT)
@@ -238,7 +258,11 @@ class PublicSubmitView(PublicBase):
                 respondent_fingerprint=_fingerprint(request, form),
                 edit_token_hash=_sha(edit_token) if edit_token else "",
                 status=FormResponse.Status.HELD if held else FormResponse.Status.VALID,
-                metadata_json={"user_agent": request.headers.get("User-Agent", "")[:200]},
+                metadata_json={
+                    "user_agent": request.headers.get("User-Agent", "")[:200],
+                    **({"client_id": client_id} if client_id else {}),
+                    **({"captured_at": captured_at} if captured_at else {}),  # when it was filled offline
+                },
             )
             _save_answers(resp, values, files)
             self.quota_notice(form, quota, valid + (0 if held else 1))

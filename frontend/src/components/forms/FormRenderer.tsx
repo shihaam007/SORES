@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fieldErrors, ApiError } from "@/lib/api";
 import {
   assetUrl,
@@ -14,7 +14,9 @@ import {
   type Section,
   type SubmitResult,
 } from "@/lib/forms-api";
-import { checkAnswer, isEmpty, nextTarget, pathOf, seededShuffle, type Answers } from "@/lib/forms-logic";
+import { applyVisibility, checkAnswer, isEmpty, nextTarget, pathOf, seededShuffle, type Answers } from "@/lib/forms-logic";
+import { clearDraft, enqueue, isNetworkError, loadDraft, saveDraft, useAutoSync } from "@/lib/forms-offline";
+import { OfflineStatus } from "./OfflineStatus";
 import type { FormsText } from "@/lib/forms-text";
 import { QuestionField } from "./QuestionField";
 import { FormCover } from "./covers";
@@ -115,29 +117,68 @@ export function FormRenderer({
   const sections = useMemo(() => respondentSections(form.sections ?? []), [form.sections]);
   const settings = form.settings!;
   const preview = !!form.preview;
-  const [answers, setAnswers] = useState<Answers>(initial?.answers ?? {});
+  // Drafts and the offline queue are for new responses on the live form (not previews or edits).
+  const offline = !preview && !editToken;
+  const [draft] = useState(() => (offline && typeof window !== "undefined" ? loadDraft(slug) : null));
+  const [answers, setAnswers] = useState<Answers>(initial?.answers ?? draft?.answers ?? {});
   const [files, setFiles] = useState<Record<string, File[]>>({});
-  const [email, setEmail] = useState(initial?.email ?? "");
-  const [history, setHistory] = useState<string[]>([sections[0]?.id]);
+  const [email, setEmail] = useState(initial?.email ?? draft?.email ?? "");
+  const [history, setHistory] = useState<string[]>(() => {
+    const ids = new Set(sections.map((s) => s.id));
+    const kept = (draft?.history ?? []).filter((id) => ids.has(id));
+    return kept[0] === sections[0]?.id ? kept : [sections[0]?.id];
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [restored, setRestored] = useState(!!draft && Object.keys(draft.answers).length > 0);
+  const [queuedOk, setQueuedOk] = useState(false);
   const top = useRef<HTMLDivElement>(null);
+
+  // Keep the draft on this device while the respondent types (files are not kept).
+  useEffect(() => {
+    if (!offline || queuedOk) return;
+    const id = window.setTimeout(() => {
+      if (Object.values(answers).some((v) => !isEmpty(v)) || email) saveDraft(slug, { answers, email, history });
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [offline, queuedOk, slug, answers, email, history]);
+  useAutoSync(offline ? slug : null);
+
+  // Questions hidden by a visibility rule: not shown, not checked, not sent, and their answers
+  // do not steer routing.
+  const visibility = useMemo(() => applyVisibility(sections, answers), [sections, answers]);
+  const shownAnswers = visibility.answers;
+  const hasShown = (sid: string) => sections.find((s) => s.id === sid)?.questions.some((q) => !visibility.hidden.has(q.id)) ?? false;
+  /** Next section with something to show (sections whose questions are all hidden are passed over). */
+  function nextShown(from: number): string | null {
+    let next = nextTarget(sections, from, shownAnswers);
+    const seen = new Set<string>();
+    while (next && next !== "submit" && !hasShown(next) && !seen.has(next)) {
+      seen.add(next);
+      const at = next;
+      next = nextTarget(sections, sections.findIndex((s) => s.id === at), shownAnswers);
+    }
+    return next && next !== "submit" && !hasShown(next) ? "submit" : next;
+  }
 
   const currentId = history[history.length - 1];
   const index = Math.max(0, sections.findIndex((s) => s.id === currentId));
   const section = sections[index];
   const isFirst = history.length === 1;
-  const target = section ? nextTarget(sections, index, answers) : "submit";
+  const target = section ? nextShown(index) : "submit";
   const isLast = target === "submit";
-  const plannedPath = pathOf(sections, answers);
+  const plannedPath = pathOf(sections, shownAnswers).filter((id) => id === sections[0]?.id || hasShown(id));
   const step = Math.max(1, plannedPath.indexOf(currentId) + 1 || history.length);
   const totalSteps = Math.max(step, plannedPath.length);
 
   const seed = useMemo(() => respondentToken() || slug, [slug]);
   const questions = useMemo(
-    () => (section ? (settings.shuffle_questions ? seededShuffle(section.questions, `${seed}:${section.id}`) : section.questions) : []),
-    [section, settings.shuffle_questions, seed],
+    () =>
+      (section ? (settings.shuffle_questions ? seededShuffle(section.questions, `${seed}:${section.id}`) : section.questions) : []).filter(
+        (q) => !visibility.hidden.has(q.id),
+      ),
+    [section, settings.shuffle_questions, seed, visibility],
   );
   const askEmail = settings.collect_emails === "input";
 
@@ -150,7 +191,7 @@ export function FormRenderer({
   function sectionErrors(s = section, first = isFirst) {
     const out: Record<string, string> = {};
     if (first && askEmail && !EMAIL_RE.test(email.trim())) out.__email = t.validate.email;
-    const shown = settings.shuffle_questions ? seededShuffle(s.questions, `${seed}:${s.id}`) : s.questions;
+    const shown = (settings.shuffle_questions ? seededShuffle(s.questions, `${seed}:${s.id}`) : s.questions).filter((q) => !visibility.hidden.has(q.id));
     for (const q of shown) {
       const picked = files[q.id] ?? [];
       let err = checkAnswer(q, answers[q.id], t, picked.length);
@@ -209,6 +250,7 @@ export function FormRenderer({
     for (const s of sections) {
       if (!onPath.has(s.id)) continue;
       for (const q of s.questions) {
+        if (visibility.hidden.has(q.id)) continue; // hidden by its rule: its answer is not sent
         const v = answers[q.id];
         if (q.type === "file_upload") {
           payload[q.id] = (Array.isArray(v) ? (v as FileAnswer[]) : []).map((f) => f.id);
@@ -216,14 +258,29 @@ export function FormRenderer({
         } else if (!isEmpty(v)) payload[q.id] = v;
       }
     }
+    const hasNewFiles = Object.values(upload).some((f) => f.length);
+    /** Keep the response on this device and send it when the connection is back. */
+    const queueIt = () => {
+      enqueue(slug, payload, email.trim());
+      clearDraft(slug);
+      setQueuedOk(true);
+      scrollTop();
+    };
+    if (offline && !navigator.onLine) {
+      if (hasNewFiles) return setFormError(t.offline.filesNeedConnection);
+      return queueIt();
+    }
     setPending(true);
     try {
       const res = editToken
         ? await updateResponse(slug, editToken, payload, email.trim(), upload)
         : await submitResponse(slug, payload, email.trim(), upload);
       if (res.edit_token) storeEditToken(slug, res.edit_token);
+      if (offline) clearDraft(slug);
       onDone(editToken ? { ...res, edit_token: editToken } : res);
     } catch (err) {
+      // The connection dropped while sending: queue it instead of losing it.
+      if (offline && !hasNewFiles && isNetworkError(err)) return queueIt();
       const data = err instanceof ApiError ? (err.data as Record<string, unknown> | null) : null;
       const answerErrors = data && typeof data.answers === "object" && data.answers ? (data.answers as Record<string, string | string[]>) : null;
       if (answerErrors) {
@@ -254,14 +311,51 @@ export function FormRenderer({
     setFiles({});
     setErrors({});
     setHistory([sections[0]?.id]);
+    setRestored(false);
+    if (offline) clearDraft(slug);
     scrollTop();
   }
 
   if (!section) return null;
+
+  if (queuedOk) {
+    return (
+      <div ref={top} className="scroll-mt-6 space-y-3">
+        <OfflineStatus slug={slug} t={t} />
+        <div className="rounded-xl border border-line bg-white p-6 shadow-soft">
+          <h2 className="font-display text-xl">{t.offline.queuedTitle}</h2>
+          <p className="mt-2 text-muted">{t.offline.queuedBody}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setAnswers({});
+              setFiles({});
+              setErrors({});
+              setFormError(null);
+              setHistory([sections[0]?.id]);
+              setQueuedOk(false);
+            }}
+            className="mt-4 rounded-lg bg-[var(--form-accent)] px-5 py-2.5 text-sm font-semibold text-white shadow-soft hover:brightness-110"
+          >
+            {t.offline.another}
+          </button>
+        </div>
+      </div>
+    );
+  }
   const hasRequired = sections.some((s) => s.questions.some((q) => q.required));
 
   return (
     <div ref={top} className="scroll-mt-6 space-y-3">
+      {offline && <OfflineStatus slug={slug} t={t} />}
+      {restored && (
+        <p role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
+          {t.offline.draftRestored}
+          <button type="button" onClick={clearAll} className="font-medium text-[var(--form-accent)] underline-offset-2 hover:underline">
+            {t.offline.startOver}
+          </button>
+        </p>
+      )}
       {preview && (
         <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {t.public.preview}

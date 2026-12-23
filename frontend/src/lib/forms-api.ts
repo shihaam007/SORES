@@ -14,7 +14,8 @@ export type QuestionType =
   | "grid"
   | "date"
   | "time"
-  | "file_upload";
+  | "file_upload"
+  | "gps";
 
 export const QUESTION_TYPES: QuestionType[] = [
   "short_text",
@@ -27,9 +28,12 @@ export const QUESTION_TYPES: QuestionType[] = [
   "date",
   "time",
   "file_upload",
+  "gps",
 ];
 export const CHOICE_TYPES: QuestionType[] = ["multiple_choice", "checkboxes", "dropdown"];
 export const ROUTABLE_TYPES: QuestionType[] = ["multiple_choice", "dropdown"];
+/** Questions a visibility rule can look at (same list as backend/forms/schema.py). */
+export const CONDITION_SOURCES: QuestionType[] = ["short_text", "paragraph", "multiple_choice", "checkboxes", "dropdown", "linear_scale", "date", "time"];
 export const FILE_KINDS = ["document", "spreadsheet", "presentation", "pdf", "image"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
@@ -70,7 +74,19 @@ export interface Question {
   required: boolean;
   options: QuestionOptions;
   validation: QuestionValidation;
-  logic: { routes?: Record<string, string> };
+  logic: QuestionLogic;
+}
+
+export type ConditionOp = "equals" | "not_equals" | "includes";
+/** Show the question only when an earlier question's answer matches (value: a choice id or text). */
+export interface ShowIf {
+  question: string;
+  op: ConditionOp;
+  value: string;
+}
+export interface QuestionLogic {
+  routes?: Record<string, string>;
+  show_if?: ShowIf;
 }
 
 export interface Section {
@@ -140,7 +156,15 @@ export interface FileAnswer {
   url?: string;
 }
 
-export type AnswerValue = string | number | string[] | Record<string, string | string[]> | FileAnswer[] | null;
+/** A GPS question's answer: degrees, accuracy in metres, and when it was captured (ISO time). */
+export interface GpsAnswer {
+  lat: number;
+  lng: number;
+  accuracy?: number;
+  captured_at?: string;
+}
+
+export type AnswerValue = string | number | string[] | Record<string, string | string[]> | FileAnswer[] | GpsAnswer | null;
 
 export interface FormResponseRow {
   id: string;
@@ -171,6 +195,8 @@ export interface QuestionSummary {
   recent?: string[];
   /** Short text only: the most frequent answers (case and spacing ignored). */
   top?: { label: string; count: number }[];
+  /** GPS only: the latest captured points. */
+  points?: GpsAnswer[];
 }
 
 /** My form and monthly response limits (GET forms). null = no limit. */
@@ -250,6 +276,9 @@ export const downloadAnswerFile = (url: string, name: string) => downloadFile(ur
 const exportName = (title: string, ext: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "form"} - responses.${ext}`;
 export const exportCsv = (id: string, title: string) => downloadFile(`/forms/${id}/export.csv`, exportName(title, "csv"));
 export const exportXlsx = (id: string, title: string) => downloadFile(`/forms/${id}/export.xlsx`, exportName(title, "xlsx"));
+/** SPSS-ready coded data (csv) or the codebook that explains its codes (json). */
+export const exportSpss = (id: string, title: string, kind: "csv" | "codebook") =>
+  downloadFile(`/forms/${id}/export.spss.${kind}`, exportName(title, kind === "csv" ? "spss.csv" : "codebook.json"));
 
 /** Absolute URL of a theme image (served by the API without auth). */
 export const assetUrl = (path: string | null) => (path ? `${API_URL}${path}` : null);
@@ -344,21 +373,34 @@ export interface SubmitResult {
   edit_token?: string;
 }
 
+/** Sent with a response queued offline: its own id (so a retry is not saved twice) and when it was filled. */
+export interface OfflineMeta {
+  client_id?: string;
+  captured_at?: string;
+}
+
 /** answers: {question_id: value}; file questions: list of kept file ids (edits), new files in `files`. */
-function submissionBody(answers: Record<string, unknown>, email: string, files: Record<string, File[]>) {
+function submissionBody(answers: Record<string, unknown>, email: string, files: Record<string, File[]>, meta: OfflineMeta = {}) {
   const hasFiles = Object.values(files).some((f) => f.length);
-  if (!hasFiles) return JSON.stringify({ answers, email });
+  if (!hasFiles) return JSON.stringify({ answers, email, ...meta });
   const body = new FormData();
   body.append("answers", JSON.stringify(answers));
   body.append("email", email);
+  for (const [k, v] of Object.entries(meta)) if (v) body.append(k, v);
   for (const [qid, list] of Object.entries(files)) for (const f of list) body.append(`file:${qid}`, f);
   return body;
 }
 
-export const submitResponse = (slug: string, answers: Record<string, unknown>, email: string, files: Record<string, File[]>) =>
+export const submitResponse = (
+  slug: string,
+  answers: Record<string, unknown>,
+  email: string,
+  files: Record<string, File[]>,
+  meta?: OfflineMeta,
+) =>
   publicApi<SubmitResult>(`/public/forms/${encodeURIComponent(slug)}/responses`, {
     method: "POST",
-    body: submissionBody(answers, email, files),
+    body: submissionBody(answers, email, files, meta),
   });
 
 export const getEditableResponse = (slug: string, token: string) =>

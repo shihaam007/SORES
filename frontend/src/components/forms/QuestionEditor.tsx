@@ -4,6 +4,7 @@ import { useId, useRef } from "react";
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, CopyIcon, GripIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import {
   CHOICE_TYPES,
+  CONDITION_SOURCES,
   FILE_KINDS,
   QUESTION_TYPES,
   ROUTABLE_TYPES,
@@ -11,9 +12,10 @@ import {
   type Question,
   type QuestionType,
   type Section,
+  type ShowIf,
   type ValidationKind,
 } from "@/lib/forms-api";
-import { retype, shortId } from "@/lib/forms-logic";
+import { keepLogic, retype, shortId } from "@/lib/forms-logic";
 import type { FormsText } from "@/lib/forms-text";
 import { QuestionField } from "./QuestionField";
 import { IconButton, Switch, fieldBase, fieldClass } from "./parts";
@@ -88,6 +90,10 @@ export function QuestionEditor({
   const routable = ROUTABLE_TYPES.includes(q.type) && sections.length > 1;
   const routing = !!q.logic.routes;
   const hasValidation = q.type === "short_text" || q.type === "paragraph" || q.type === "checkboxes";
+  // Questions above this one that a visibility rule can look at.
+  const all = sections.flatMap((s) => s.questions);
+  const sources = all.slice(0, all.findIndex((x) => x.id === q.id)).filter((x) => CONDITION_SOURCES.includes(x.type));
+  const showIf = q.logic.show_if;
 
   return (
     <div className="relative rounded-xl border border-line bg-white shadow-lift" data-question-editor={q.id}>
@@ -144,7 +150,7 @@ export function QuestionEditor({
             onChange={(choices) => {
               const ids = new Set(choices.map((c) => c.id));
               const routes = q.logic.routes ? Object.fromEntries(Object.entries(q.logic.routes).filter(([k]) => ids.has(k))) : undefined;
-              set({ options: { ...q.options, choices }, logic: routes ? { routes } : {} });
+              set({ options: { ...q.options, choices }, logic: keepLogic(q.logic, routes) });
             }}
             route={
               routing
@@ -155,7 +161,7 @@ export function QuestionEditor({
                       const routes = { ...(q.logic.routes ?? {}) };
                       if (target) routes[cid] = target;
                       else delete routes[cid];
-                      set({ logic: { routes } });
+                      set({ logic: keepLogic(q.logic, routes) });
                     },
                   }
                 : undefined
@@ -196,6 +202,10 @@ export function QuestionEditor({
             {q.type === "short_text" ? t.builder.shortPreview : t.builder.paragraphPreview}
           </p>
         )}
+        {q.type === "gps" && <p className="border-b border-dotted border-line pb-2 text-sm text-muted">{t.builder.gpsPreview}</p>}
+
+        {showIf && <VisibilityEditor rule={showIf} sources={sources} t={t} onChange={(show_if) => set({ logic: { ...q.logic, show_if } })} />}
+
         {(q.type === "date" || q.type === "time") && (
           <p className="text-sm text-muted" dir="ltr">
             {q.type === "date" ? "YYYY-MM-DD" : "HH:MM"}
@@ -230,10 +240,27 @@ export function QuestionEditor({
           )}
           {routable && (
             <label className={`flex items-center gap-2 text-sm text-muted ${hasValidation ? "" : "me-auto"}`}>
-              <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={routing} onChange={(e) => set({ logic: e.target.checked ? { routes: {} } : {} })} />
+              <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={routing} onChange={(e) => set({ logic: keepLogic(q.logic, e.target.checked ? {} : undefined) })} />
               {t.builder.goToByAnswer}
             </label>
           )}
+          <label
+            className={`flex items-center gap-2 text-sm text-muted ${hasValidation || routable ? "" : "me-auto"} ${sources.length || showIf ? "" : "opacity-60"}`}
+            title={sources.length || showIf ? undefined : t.builder.showIfNone}
+          >
+            <input
+              type="checkbox"
+              className="size-4 accent-[var(--color-accent)]"
+              checked={!!showIf}
+              disabled={!sources.length && !showIf}
+              onChange={(e) => {
+                const { show_if: _drop, ...rest } = q.logic;
+                void _drop;
+                set({ logic: e.target.checked && sources[0] ? { ...rest, show_if: firstRule(sources[sources.length - 1]) } : rest });
+              }}
+            />
+            {t.builder.showIf}
+          </label>
           <IconButton label={t.builder.moveUp} onClick={() => actions.onMove(-1)} disabled={!canMoveUp}>
             <ChevronUpIcon className="size-[18px]" />
           </IconButton>
@@ -252,6 +279,83 @@ export function QuestionEditor({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A rule for a question: the first sensible value of the question it looks at. */
+function firstRule(src: Question): ShowIf {
+  const choice = src.options.choices?.[0]?.id;
+  const value = choice ?? (src.type === "linear_scale" ? String(src.options.min ?? 1) : "");
+  return { question: src.id, op: src.type === "checkboxes" ? "includes" : "equals", value };
+}
+
+/** "Show this question only if <question> <equals | is not | includes> <value>". */
+function VisibilityEditor({ rule, sources, t, onChange }: { rule: ShowIf; sources: Question[]; t: FormsText; onChange: (r: ShowIf) => void }) {
+  const b = t.builder;
+  const src = sources.find((x) => x.id === rule.question);
+  const choices = src?.options.choices;
+  const scale =
+    src?.type === "linear_scale"
+      ? Array.from({ length: (src.options.max ?? 5) - (src.options.min ?? 1) + 1 }, (_, i) => String((src.options.min ?? 1) + i))
+      : null;
+  const ops: ShowIf["op"][] = src?.type === "checkboxes" ? ["includes", "not_equals"] : choices || scale ? ["equals", "not_equals"] : ["equals", "not_equals", "includes"];
+  return (
+    <div className="rounded-lg border border-dashed border-line bg-soft/50 p-3 text-sm">
+      <p className="mb-2 font-medium">{b.showIfTitle}</p>
+      {!src && <p className="mb-2 text-red-700">{b.problems.showIf}</p>}
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)]">
+        <label>
+          <span className="sr-only">{b.showIfQuestion}</span>
+          <select
+            value={src ? rule.question : ""}
+            onChange={(e) => {
+              const next = sources.find((x) => x.id === e.target.value);
+              if (next) onChange(firstRule(next));
+            }}
+            className={fieldClass}
+          >
+            {!src && <option value="">—</option>}
+            {sources.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label || t.common.untitledQuestion}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="sr-only">{b.showIfOp}</span>
+          <select value={rule.op} onChange={(e) => onChange({ ...rule, op: e.target.value as ShowIf["op"] })} className={fieldClass}>
+            {ops.map((op) => (
+              <option key={op} value={op}>
+                {b.ops[op]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="sr-only">{b.showIfValue}</span>
+          {choices || scale ? (
+            <select value={rule.value} onChange={(e) => onChange({ ...rule, value: e.target.value })} className={fieldClass}>
+              {(choices ?? scale!.map((v) => ({ id: v, label: v }))).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              dir="auto"
+              value={rule.value}
+              maxLength={300}
+              onChange={(e) => onChange({ ...rule, value: e.target.value })}
+              placeholder={b.showIfValue}
+              className={fieldClass}
+            />
+          )}
+        </label>
+      </div>
+      <p className="mt-2 text-xs text-muted">{b.showIfHint}</p>
     </div>
   );
 }

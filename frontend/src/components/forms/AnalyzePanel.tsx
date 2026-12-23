@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { FormResults, Question, QuestionSummary } from "@/lib/forms-api";
+import { exportSpss, type FormDetail, type FormResults, type Question, type QuestionSummary } from "@/lib/forms-api";
 import type { FormsText } from "@/lib/forms-text";
 import { fieldBase } from "./parts";
 import { SpssTables } from "./SpssTables";
@@ -67,7 +67,7 @@ function itemsOf(q: QuestionSummary | undefined): Item[] {
 
 const pct = (n: number, base: number) => (base ? Math.round((n / base) * 100) : 0);
 
-export function AnalyzePanel({ results, questions, t }: { results: FormResults; questions: Question[]; t: FormsText }) {
+export function AnalyzePanel({ results, questions, t, form }: { results: FormResults; questions: Question[]; t: FormsText; form?: FormDetail }) {
   const districtOptions = useMemo(() => results.questions.filter(canBeDistrict), [results.questions]);
   const genderOptions = useMemo(() => results.questions.filter(canBeGender), [results.questions]);
   const [districtId, setDistrictId] = useState(() => best(districtOptions, districtScore));
@@ -97,6 +97,8 @@ export function AnalyzePanel({ results, questions, t }: { results: FormResults; 
 
   return (
     <div className="space-y-4">
+      {form && <SpssExport form={form} disabled={!results.total} t={t} />}
+
       {/* Headline numbers */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label={t.results.total} value={String(results.total)} />
@@ -153,6 +155,45 @@ export function AnalyzePanel({ results, questions, t }: { results: FormResults; 
       )}
 
       <SpssTables results={results} questions={questions} t={t} />
+    </div>
+  );
+}
+
+/** SPSS-ready coded data (CSV, UTF-8) and the JSON codebook that explains every code. */
+function SpssExport({ form, disabled, t }: { form: FormDetail; disabled: boolean; t: FormsText }) {
+  const s = t.results.spssExport;
+  const [busy, setBusy] = useState<"csv" | "codebook" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function get(kind: "csv" | "codebook") {
+    setBusy(kind);
+    setError(null);
+    try {
+      await exportSpss(form.id, form.title, kind);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.common.error);
+    } finally {
+      setBusy(null);
+    }
+  }
+  const btn =
+    "inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3.5 py-2 text-sm font-medium text-primary transition-colors hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50";
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white p-4 shadow-soft">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{s.title}</p>
+        <p className="text-sm text-muted">{s.hint}</p>
+      </div>
+      <button type="button" className={btn} onClick={() => get("csv")} disabled={disabled || busy !== null}>
+        {busy === "csv" ? t.common.loading : s.data}
+      </button>
+      <button type="button" className={btn} onClick={() => get("codebook")} disabled={disabled || busy !== null}>
+        {busy === "codebook" ? t.common.loading : s.codebook}
+      </button>
+      {error && (
+        <p role="alert" className="w-full text-sm text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

@@ -106,6 +106,7 @@ class FormQuestion(models.Model):
         DATE = "date", "Date"
         TIME = "time", "Time"
         FILE_UPLOAD = "file_upload", "File upload"
+        GPS = "gps", "Location (GPS)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
     form = models.ForeignKey(Form, on_delete=models.CASCADE, related_name="questions")

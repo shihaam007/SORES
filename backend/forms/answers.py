@@ -10,10 +10,15 @@ Answer value shapes (stored in FormResponseAnswer.value_json):
     grid                        {"row_id": "col_id"}  or  {"row_id": ["col_id", ...]} when multiple
     date / time                 "2026-12-21" / "14:30"
     file_upload                 one row per file, value {"name": ..., "size": ...} plus the file
+    gps                         {"lat": 2.04, "lng": 45.31, "accuracy": 12.5, "captured_at": "2026-12-24T09:30:00Z"}
+
+Questions hidden by their visibility rule (logic.show_if, see schema.py) are skipped: never
+required, and any answer sent for them is dropped.
 """
 
+import math
 import re
-from datetime import date
+from datetime import date, datetime
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import URLValidator, validate_email
@@ -157,7 +162,68 @@ def check_value(q, value):
         if not isinstance(value, str) or not TIME_RE.match(value):
             return None, "Enter a valid time."
         return value, None
+    if q.type == T.GPS:
+        return _check_gps(value)
     return None, "This answer cannot be read."
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _check_gps(value):
+    bad = None, "Capture the location again."
+    if not isinstance(value, dict):
+        return bad
+    lat, lng, acc = value.get("lat"), value.get("lng"), value.get("accuracy")
+    if not (_number(lat) and _number(lng) and -90 <= lat <= 90 and -180 <= lng <= 180):
+        return bad
+    if acc is not None and not (_number(acc) and 0 <= acc <= 1_000_000):
+        return bad
+    captured = value.get("captured_at")
+    if captured is not None:
+        try:
+            if not isinstance(captured, str) or len(captured) > 40:
+                raise ValueError
+            datetime.fromisoformat(captured.replace("Z", "+00:00"))
+        except ValueError:
+            return bad
+    out = {"lat": round(float(lat), 7), "lng": round(float(lng), 7)}
+    if acc is not None:
+        out["accuracy"] = round(float(acc), 1)
+    if captured:
+        out["captured_at"] = captured
+    return out, None
+
+
+def _norm(v):
+    return str(v).strip().casefold()
+
+
+def is_visible(q, answered):
+    """Does the question's visibility rule hold? `answered` = {question id: clean value} so far.
+    Same rule as isVisible() in frontend/src/lib/forms-logic.ts."""
+    rule = (q.logic_json or {}).get("show_if")
+    if not rule:
+        return True
+    value = answered.get(rule.get("question"))
+    target, op = _norm(rule.get("value", "")), rule.get("op")
+    if isinstance(value, list):
+        items = [_norm(v) for v in value]
+        equal = items == [target]
+        includes = target in items
+    elif is_empty(value):
+        equal = includes = False
+    else:
+        equal = _norm(value) == target
+        includes = target in _norm(value)
+    if op == "equals":
+        return equal
+    if op == "not_equals":
+        return not equal
+    if op == "includes":
+        return includes
+    return True
 
 
 def section_order(form):
@@ -184,6 +250,7 @@ def check_submission(sections, answers, uploads, kept_files=None):
     by_id = {str(s.id): s for s in sections}
     index = {str(s.id): i for i, s in enumerate(sections)}
     values, files, errors = {}, {}, {}
+    answered = {}  # question id -> clean value, for the visibility rules of later questions
     current = str(sections[0].id) if sections else None
     visited = set()
     while current and current not in visited:
@@ -192,6 +259,8 @@ def check_submission(sections, answers, uploads, kept_files=None):
         target = None
         for q in section.qs:
             qid = str(q.id)
+            if not is_visible(q, answered):
+                continue  # hidden: not required, its answer is dropped
             if q.type == T.FILE_UPLOAD:
                 error = _check_files(q, answers.get(qid), uploads.get(qid, []), kept_files.get(qid, []), files)
             else:
@@ -200,6 +269,7 @@ def check_submission(sections, answers, uploads, kept_files=None):
                     error = REQUIRED
                 if error is None and not is_empty(clean):
                     values[q] = clean
+                    answered[qid] = clean
                     route = (q.logic_json or {}).get("routes", {}).get(clean) if isinstance(clean, str) else None
                     if route:
                         target = route
