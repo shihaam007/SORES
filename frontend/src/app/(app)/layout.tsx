@@ -19,7 +19,7 @@ import {
   UniversityIcon,
   UserIcon,
 } from "@/components/icons";
-import { AccountMenu } from "@/components/auth/AccountMenu";
+import { AccountMenu, UserAvatar } from "@/components/auth/AccountMenu";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PlanBanner } from "@/components/onboarding/PlanBanner";
@@ -63,11 +63,6 @@ const linkClass = (active: boolean, collapsed: boolean) =>
       ? "bg-highlight/70 font-medium text-accent"
       : "text-primary hover:bg-highlight/40 [&>svg]:text-muted"
   }`;
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
-}
 
 // Research + support links (labels from RS_TEXT). "Reviews" only for supervisors / university admins.
 const RS_NAV = [
@@ -242,12 +237,7 @@ function SidebarContent({
       {user && (
         <div className="mt-4 border-t border-line pt-4">
           <div className={`flex items-center gap-3 rounded-lg py-1 ${collapsed ? "justify-center" : "px-1"}`} title={tip(user.full_name)}>
-            <span
-              aria-hidden
-              className="grid size-9 shrink-0 place-items-center rounded-full bg-accent font-display text-sm font-bold text-on-accent"
-            >
-              {initials(user.full_name)}
-            </span>
+            <UserAvatar user={user} className="size-9 shrink-0 rounded-full bg-accent font-display text-sm font-bold text-on-accent" />
             <span className={collapsed ? "sr-only" : "min-w-0"}>
               <span className="block truncate text-sm font-medium">{user.full_name}</span>
               <span className="block truncate text-xs text-muted">{t.roles[user.role]}</span>

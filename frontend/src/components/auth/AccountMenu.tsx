@@ -4,12 +4,33 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LogoutIcon, UserIcon, UsersIcon } from "@/components/icons";
 import { ACCOUNT_TEXT } from "@/lib/account-text";
+import { API_URL } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
 
 export function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+}
+
+/**
+ * Round avatar: the profile photo from /account when there is one, else the initials
+ * (also when the photo fails to load). `className` sets size, colours and text.
+ */
+export function UserAvatar({ user, className }: { user: { full_name: string; avatar_url?: string | null }; className: string }) {
+  const src = user.avatar_url ? `${API_URL}/${user.avatar_url}` : null;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (src && failed !== src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- small photo served by the API
+      <img src={src} alt="" aria-hidden onError={() => setFailed(src)} className={`${className} object-cover`} />
+    );
+  }
+  return (
+    <span aria-hidden className={`grid place-items-center ${className}`}>
+      {initials(user.full_name)}
+    </span>
+  );
 }
 
 /** Header account menu: profile, switch account, log out. */
@@ -55,9 +76,7 @@ export function AccountMenu() {
         aria-label={`${a.menu}: ${user.full_name}`}
         className="flex items-center gap-2 rounded-full border border-line bg-white p-1 pe-3 transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
       >
-        <span aria-hidden className="grid size-8 place-items-center rounded-full bg-accent font-display text-xs font-bold text-on-accent">
-          {initials(user.full_name)}
-        </span>
+        <UserAvatar user={user} className="size-8 rounded-full bg-accent font-display text-xs font-bold text-on-accent" />
         <span className="hidden max-w-[10rem] truncate text-sm font-medium sm:block">{user.full_name}</span>
       </button>
 
