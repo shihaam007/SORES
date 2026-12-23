@@ -5,14 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BillingToggle, CatalogPlanCards, CompareTable } from "@/components/onboarding/CatalogPlans";
 import { SegmentSelect } from "@/components/pricing/PricingTable";
-import { VerificationDialog } from "@/components/checkout/VerificationDialog";
-import { compactMoney } from "@/components/pricing/PricingTable";
 import { PlanUsageCard } from "@/components/onboarding/PlanUsage";
 import { PageHeader } from "@/components/PageHeader";
 import { Button, ErrorNote, buttonClass } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { useAuth } from "@/lib/auth";
-import { PRICE_LIST, billingApi, checkoutApi, choosesOwnPlan, type Catalog, type CatalogPlan, type PlanTier, type Pricing, type VerificationStatus } from "@/lib/billing-api";
+import { PRICE_LIST, billingApi, checkoutApi, choosesOwnPlan, type Catalog, type CatalogPlan, type PlanTier, type Pricing } from "@/lib/billing-api";
 import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
 import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
@@ -22,7 +20,7 @@ import { ONBOARD_TEXT } from "@/lib/onboard-text";
 
 /**
  * Your plan: what you have and use, and the plans to move to. Free starts at once; a paid plan goes to
- * /checkout and opens only after the payment is confirmed (backend/billing/checkout.py).
+ * /checkout (no verification step) and opens only after the payment is confirmed (backend/billing/checkout.py).
  */
 export default function PlanPage() {
   const { user, refresh } = useAuth();
@@ -32,14 +30,10 @@ export default function PlanPage() {
   const router = useRouter();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [period, setPeriod] = useState<Interval>("year");
-  // The price list shown: academic (needs an academic verification) or standard. Starts from the account's own.
+  // The price list shown: academic or standard. Starts from the account's own.
   const [pricing, setPricing] = useState<Pricing>(() => (user?.account_type === "industry" ? "standard" : "academic"));
   const [busy, setBusy] = useState<PlanTier | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Academic verification: asked once (a pending or verified request is not asked again).
-  const [verification, setVerification] = useState<VerificationStatus>("");
-  const [asking, setAsking] = useState<CatalogPlan | null>(null);
-  const [verLoaded, setVerLoaded] = useState(false);
   // A plan picked on /pricing ("Choose Pro"): started once, straight on to checkout.
   const [preferred, setPreferred] = useState<PlanTier | null>(null);
   const autoStarted = useRef(false);
@@ -59,17 +53,12 @@ export default function PlanPage() {
         .pricing()
         .then((d) => setCatalog(d.catalog))
         .catch(() => setError(c.errors.generic));
-      checkoutApi
-        .verification()
-        .then((d) => setVerification(d.verification?.status ?? ""))
-        .catch(() => setVerification(""))
-        .finally(() => setVerLoaded(true));
     }, 0);
     return () => clearTimeout(id);
   }, [c.errors.generic]);
 
   useEffect(() => {
-    if (!catalog || !verLoaded || !preferred || !user || autoStarted.current) return;
+    if (!catalog || !preferred || !user || autoStarted.current) return;
     autoStarted.current = true;
     const plan = [catalog.free, ...catalog.plans[PRICE_LIST[pricing]]].find((p) => p.key === preferred);
     const current = user.subscription;
@@ -78,7 +67,6 @@ export default function PlanPage() {
     if (current && current.status === "active" && !current.plan.is_free) return;
     if (current && !current.awaiting_payment && current.plan.slug === plan.slug) return;
     const id = setTimeout(() => {
-      if (pricing === "academic" && (verification === "" || verification === "rejected")) return setAsking(plan);
       setBusy(plan.key);
       checkoutApi
         .start({ plan: plan.key, billing_period: period, pricing })
@@ -92,7 +80,7 @@ export default function PlanPage() {
         });
     }, 0);
     return () => clearTimeout(id);
-  }, [catalog, verLoaded, preferred, user, pricing, period, verification, refresh, router, c.errors.generic]);
+  }, [catalog, preferred, user, pricing, period, refresh, router, c.errors.generic]);
 
   if (!choosesOwnPlan(user) && !user?.subscription) {
     return (
@@ -109,7 +97,6 @@ export default function PlanPage() {
   const onPaid = !!sub && sub.status === "active" && !sub.plan.is_free;
 
   async function choose(plan: CatalogPlan) {
-    if (plan.key !== "free" && pricing === "academic" && (verification === "" || verification === "rejected")) return setAsking(plan);
     setBusy(plan.key);
     setError(null);
     try {
@@ -190,18 +177,6 @@ export default function PlanPage() {
           />
           <CompareTable plans={plans} compare={catalog.compare} />
         </>
-      )}
-      {asking && (
-        <VerificationDialog
-          billed={c.dialog.billed(period === "year", compactMoney(period === "year" ? asking.annual_total : asking.monthly, asking.currency, locale))}
-          onClose={() => setAsking(null)}
-          onSubmit={async (body) => {
-            await checkoutApi.verify(body);
-            const res = await checkoutApi.start({ plan: asking.key, billing_period: period, pricing });
-            await refresh();
-            router.push(res.next);
-          }}
-        />
       )}
     </div>
   );

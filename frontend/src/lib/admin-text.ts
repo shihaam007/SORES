@@ -125,7 +125,7 @@ const en = {
     title: "User management",
     views: { active: "Users", deleted: "Deleted users" },
     deletedIntro:
-      "Deleted accounts cannot sign in and keep their email. Restore one to bring it back, or delete it permanently to erase personal details and free the email for a new account.",
+      "Deleted accounts cannot sign in and keep their email. Restore one to bring it back, or delete it permanently to remove the account and its data completely and free the email for a new account.",
     deletedOn: "Deleted on",
     deletedBy: "Deleted by",
     reason: "Reason",
@@ -167,7 +167,7 @@ const en = {
     badge: "Permanently deleted",
     title: (name: string) => `Permanently delete ${name}?`,
     body:
-      "This cannot be undone. Sign-in, name, contact details and photo are erased, memberships end and the plan is cancelled. Research, payments and the activity log are kept without personal details. The email becomes free for a completely new account.",
+      "This cannot be undone. The account is removed completely with everything that is only theirs: sign-in, profile, photo, memberships, plan and payments, research, repositories, forms and their activity log. No record of the person is kept. The email becomes free for a completely new account.",
     typeEmail: "Type the account's email to confirm",
     mismatch: "The email does not match.",
     done: "Account permanently deleted. The email can be used for a new account.",
@@ -331,7 +331,7 @@ const so: AdminText = {
     title: "Maamulka isticmaalayaasha",
     views: { active: "Isticmaalayaasha", deleted: "Kuwa la tirtiray" },
     deletedIntro:
-      "Akoonnada la tirtiray ma geli karaan, email-koodana way sii haystaan. Mid soo celi si uu u shaqeeyo, ama si joogto ah u tirtir si xogta shakhsiga ah loo tirtiro email-kuna ugu furmo akoon cusub.",
+      "Akoonnada la tirtiray ma geli karaan, email-koodana way sii haystaan. Mid soo celi si uu u shaqeeyo, ama si joogto ah u tirtir si akoonka iyo xogtiisa gebi ahaanba looga saaro email-kuna ugu furmo akoon cusub.",
     deletedOn: "Taariikhda la tirtiray",
     deletedBy: "Cidda tirtirtay",
     reason: "Sababta",
@@ -373,7 +373,7 @@ const so: AdminText = {
     badge: "Si joogto ah ayaa loo tirtiray",
     title: (name: string) => `Si joogto ah ma u tirtirtaa ${name}?`,
     body:
-      "Tan dib looma celin karo. Galitaanka, magaca, xiriirka iyo sawirka waa la tirtirayaa, xubinnimada jaamacaddu way dhammaanaysaa, qorshahana waa la joojinayaa. Research-ka, lacag-bixinnada iyo diiwaanka hawlaha way sii jirayaan iyagoo aan xog shakhsi ah lahayn. Email-ku wuxuu u furmayaa akoon cusub oo gebi ahaanba ka duwan.",
+      "Tan dib looma celin karo. Akoonka gebi ahaanba waa la tirtirayaa iyo wax kasta oo isaga keliya leh: galitaanka, profile-ka, sawirka, xubinnimada, qorshaha iyo lacag-bixinnada, research-ka, repositories-ka, forms-ka iyo diiwaanka hawlihiisa. Wax diiwaan ah oo qofka ku saabsan lama hayo. Email-ku wuxuu u furmayaa akoon cusub oo gebi ahaanba ka duwan.",
     typeEmail: "Qor email-ka akoonka si aad u xaqiijiso",
     mismatch: "Email-ku isma laha.",
     done: "Akoonka si joogto ah ayaa loo tirtiray. Email-ka waxaa loo isticmaali karaa akoon cusub.",
@@ -535,7 +535,7 @@ const ar: AdminText = {
     title: "إدارة المستخدمين",
     views: { active: "المستخدمون", deleted: "المستخدمون المحذوفون" },
     deletedIntro:
-      "لا يمكن للحسابات المحذوفة تسجيل الدخول وتحتفظ ببريدها الإلكتروني. استعد الحساب لإرجاعه، أو احذفه نهائيًا لمحو البيانات الشخصية وتحرير البريد لحساب جديد.",
+      "لا يمكن للحسابات المحذوفة تسجيل الدخول وتحتفظ ببريدها الإلكتروني. استعد الحساب لإرجاعه، أو احذفه نهائيًا لإزالة الحساب وبياناته بالكامل وتحرير البريد لحساب جديد.",
     deletedOn: "تاريخ الحذف",
     deletedBy: "حذفه",
     reason: "السبب",
@@ -577,7 +577,7 @@ const ar: AdminText = {
     badge: "محذوف نهائيًا",
     title: (name: string) => `حذف ${name} نهائيًا؟`,
     body:
-      "لا يمكن التراجع عن هذا. يُمحى تسجيل الدخول والاسم وبيانات الاتصال والصورة، وتنتهي العضويات ويُلغى الاشتراك. تبقى الأبحاث والمدفوعات وسجل النشاط دون بيانات شخصية. يصبح البريد الإلكتروني متاحًا لحساب جديد تمامًا.",
+      "لا يمكن التراجع عن هذا. يُحذف الحساب بالكامل مع كل ما يخصه وحده: تسجيل الدخول والملف الشخصي والصورة والعضويات والاشتراك والمدفوعات والأبحاث والمستودعات والنماذج وسجل نشاطه. لا يُحتفظ بأي سجل عن الشخص. يصبح البريد الإلكتروني متاحًا لحساب جديد تمامًا.",
     typeEmail: "اكتب البريد الإلكتروني للحساب للتأكيد",
     mismatch: "البريد الإلكتروني غير مطابق.",
     done: "تم حذف الحساب نهائيًا. يمكن استخدام البريد الإلكتروني لحساب جديد.",

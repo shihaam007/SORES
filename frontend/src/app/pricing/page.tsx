@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { SiteFooter } from "@/components/landing/SiteFooter";
@@ -9,7 +10,7 @@ import { audienceOrder, kinds, words, type Audience } from "@/components/landing
 import { ErrorNote, buttonClass } from "@/components/ui";
 import type { Interval } from "@/lib/admin-org-api";
 import { useAuth } from "@/lib/auth";
-import { billingApi, choosesOwnPlan, type Catalog } from "@/lib/billing-api";
+import { billingApi, checkoutApi, choosesOwnPlan, type Catalog, type CatalogPlan } from "@/lib/billing-api";
 import { useLocale } from "@/lib/locale";
 import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
 import { PLANS_TEXT } from "@/lib/plans-text";
@@ -27,7 +28,9 @@ export default function PricingPage() {
   const p = PRICING_TEXT[locale];
   const o = ONBOARDING_TEXT[locale];
   const t = PLANS_TEXT[locale];
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
+  const router = useRouter();
+  const [starting, setStarting] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>("individual");
@@ -61,6 +64,22 @@ export default function PricingPage() {
   const href = user?.onboarding_completed === false ? "/onboarding" : choosesOwnPlan(user) ? "/plan" : "/register";
   // Free needs no checkout: someone signed in just goes back to their dashboard.
   const planHref = (key: string) => (choosesOwnPlan(user) && user?.onboarding_completed !== false && key === "free" ? "/dashboard" : href);
+  // Signed in on Free (or with an unpaid choice): a paid plan goes straight to checkout, no stop on /plan.
+  const sub = user?.subscription;
+  const direct = choosesOwnPlan(user) && user?.onboarding_completed !== false && !(sub && sub.status === "active" && !sub.plan.is_free);
+
+  async function checkout(plan: CatalogPlan) {
+    setStarting(plan.key);
+    setError(null);
+    try {
+      const res = await checkoutApi.start({ plan: plan.key, billing_period: period, pricing: segment === "industry" ? "standard" : "academic" });
+      await refresh();
+      router.push(res.next);
+    } catch (e) {
+      setStarting(null);
+      setError(e instanceof Error ? e.message : p.loadError);
+    }
+  }
 
   return (
     <div className="min-h-screen">
@@ -91,7 +110,12 @@ export default function PricingPage() {
                 plans={plans}
                 compare={catalog.compare}
                 period={period}
-                cta={(plan) => (
+                cta={(plan) => direct && plan.key !== "free" ? (
+                  <button type="button" disabled={starting !== null} onClick={() => checkout(plan)}
+                    className={buttonClass(plan.recommended ? "primary" : "outline", "lg", "w-full")}>
+                    {starting === plan.key ? "…" : p.cta.choose(plan.name)}
+                  </button>
+                ) : (
                   <Link href={planHref(plan.key)} onClick={() => sessionStorage.setItem("sores.planChoice", [segment, period, plan.key].join("/"))}
                     className={buttonClass(plan.recommended ? "primary" : "outline", "lg", "w-full")}>
                     {plan.key === "free" ? t.useFree : p.cta.choose(plan.name)}
