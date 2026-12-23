@@ -77,8 +77,12 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (loading || leaving.current) return;
     if (!user) router.replace("/login");
-    // Done: a paid plan that still waits for payment goes to checkout, everyone else straight on.
-    else if (user.onboarding_completed !== false) router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
+    // Done: a paid plan that still waits for payment goes to checkout (which asks for the academic
+    // verification itself if it is still missing), everyone else straight on.
+    else if (user.onboarding_completed !== false) {
+      sessionStorage.removeItem("sores.planChoice");
+      router.replace(user.subscription?.awaiting_payment ? "/checkout" : afterSignIn(user));
+    }
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -86,7 +90,18 @@ export default function OnboardingPage() {
       .pricing()
       .then((p) => {
         setCatalog(p.catalog);
-        setPlan(p.catalog.default_plan);
+        // A plan picked on /pricing ("segment/period/key"): Industry plans belong to independent researchers;
+        // academic individuals start on Free and upgrade after joining their university.
+        const [segment, interval, key] = (sessionStorage.getItem("sores.planChoice") ?? "").split("/");
+        const selected = [p.catalog.free, ...p.catalog.plans[PRICE_LIST.standard]].find((item) => item.key === key);
+        if (segment === "industry") {
+          setSector("industry");
+          if (selected) {
+            setKind("researcher");
+            setPeriod(interval === "month" ? "month" : "year");
+          }
+        }
+        setPlan(segment === "industry" && selected ? selected.key : p.catalog.default_plan);
       })
       .catch(() => setLoadError(true));
   }, []);

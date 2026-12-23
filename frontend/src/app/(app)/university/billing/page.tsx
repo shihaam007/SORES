@@ -47,6 +47,7 @@ export default function UniversityBillingPage() {
   const reviewFirst = inst.status === "pending" && (user?.signup_type === "university" || user?.signup_type === "organization");
   const canPay =
     !!sub &&
+    !sub.plan.custom &&
     !blocked &&
     !reviewFirst &&
     !sub.pending_payment &&
@@ -54,6 +55,7 @@ export default function UniversityBillingPage() {
 
   return (
     <div className="space-y-6">
+      {sub?.plan.custom && sub.status === "pending_payment" && <p className="rounded-xl bg-page p-4">{({en:"Custom quote requested. Payment is unavailable until terms are agreed.",so:"Qiime ayaa la codsaday. Lacag lama bixinayo ilaa heshiis laga gaaro.",ar:"تم طلب عرض سعر. لا يتاح الدفع قبل الاتفاق."})[locale]}</p>}
       <div aria-live="polite" className="space-y-3">
         <Notice message={notice} />
         <ErrorNote message={error} />

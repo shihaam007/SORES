@@ -58,7 +58,7 @@ export function AiPrompt({
         onSubmit={onSubmit}
         className={`flex items-end gap-2 bg-white text-start text-primary transition-shadow sm:gap-3 ${
           large
-            ? "rounded-[28px] border-2 border-accent p-3 shadow-[0_20px_50px_rgb(26_73_224/0.22)] focus-within:ring-4 focus-within:ring-highlight sm:p-4"
+            ? "rounded-2xl border border-accent-light p-3 shadow-[0_10px_30px_rgb(26_73_224/0.10)] focus-within:border-accent focus-within:ring-4 focus-within:ring-highlight sm:p-4"
             : "rounded-2xl border border-line p-2.5 shadow-lift focus-within:border-primary-hover focus-within:ring-2 focus-within:ring-highlight sm:p-3"
         }`}
       >
@@ -88,7 +88,7 @@ export function AiPrompt({
             aria-label={label}
             placeholder={placeholder}
             className={`relative block field-sizing-content max-h-60 w-full resize-none bg-transparent py-2 outline-none placeholder:text-muted/70 ${
-              large ? "min-h-[5.5rem] sm:min-h-12" : "min-h-10"
+              large ? "min-h-16 sm:min-h-14" : "min-h-10"
             }`}
           />
         </div>
@@ -103,7 +103,7 @@ export function AiPrompt({
         </button>
       </form>
       {suggestions && (
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
+        <div className="mt-4 flex flex-wrap justify-start gap-2">
           {suggestions.map((s) => (
             <button
               key={s.title}

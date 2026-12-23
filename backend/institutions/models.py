@@ -95,10 +95,13 @@ class Membership(TimeStampedModel):
         PENDING = "pending", "Waiting for approval"
         ACTIVE = "active", "Active"
         REJECTED = "rejected", "Rejected"
+        # Invited by the institution admin (institutions/workspaces.py); active once the person accepts.
+        INVITED = "invited", "Invited"
         REMOVED = "removed", "Removed"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
     institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name="memberships")
+    department = models.CharField(max_length=120, blank=True, default="", db_default="")
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STUDENT)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
     department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.SET_NULL, related_name="members")

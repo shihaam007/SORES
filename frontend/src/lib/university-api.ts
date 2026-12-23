@@ -7,6 +7,7 @@ import { api } from "./api";
 import type { PayMethod } from "./billing-api";
 
 export interface UniversityPlan {
+  custom?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -62,6 +63,7 @@ export interface UniversityBilling extends PaymentOptions {
 }
 
 export interface UniversityRegistration {
+  kind?: "university" | "organization";
   name: string;
   domain?: string;
   country?: string;
@@ -80,7 +82,7 @@ export interface UniversityRegistration {
 }
 
 export const universityApi = {
-  plans: () => api<PaymentOptions>("/public/institutions/plans", {}, false),
+  plans: (kind = "university") => api<PaymentOptions>("/public/institutions/plans?kind=" + kind, {}, false),
   register: (body: UniversityRegistration) =>
     api<{ id: string; name: string; status: InstitutionStatus; admin_email: string; subscription: { status: SubStatus } }>(
       "/public/institutions/register",

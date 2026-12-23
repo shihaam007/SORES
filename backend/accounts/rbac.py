@@ -68,7 +68,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 def permissions_for(user) -> frozenset[str]:
     if not (user and user.is_authenticated and user.is_active):
         return frozenset()
-    return ROLE_PERMISSIONS.get(user.role, frozenset())
+    return ROLE_PERMISSIONS.get(getattr(user, "workspace_role", user.role), frozenset())
 
 
 def can(user, perm: str) -> bool:
@@ -98,7 +98,7 @@ class HasPerm(BasePermission):
 
 
 def active_membership(user, *roles):
-    """Xubinnimada firfircoon ee user-ka (jaamacad la ansixiyay). Hal jaamacad ayuu qofku ka mid noqon karaa."""
+    """Xubinnimada firfircoon ee user-ka (jaamacad la ansixiyay). Codsi kasta wuxuu leeyahay hal goob shaqo."""
     from institutions.models import Institution, Membership
 
     if not (user and user.is_authenticated):
@@ -106,6 +106,8 @@ def active_membership(user, *roles):
     qs = Membership.objects.filter(
         user=user, status=Membership.Status.ACTIVE, institution__in=usable_institutions()
     ).select_related("institution")
+    if hasattr(user, "workspace_id"):
+        qs = qs.filter(institution_id=user.workspace_id)
     if roles:
         qs = qs.filter(role__in=roles)
     return qs.order_by("created_at").first()
@@ -141,7 +143,8 @@ def billing_membership(user):
     if not (user and user.is_authenticated and user.role == User.Role.INST_ADMIN):
         return None
     return (
-        Membership.objects.filter(user=user, role=Membership.Role.ADMIN, status=Membership.Status.ACTIVE)
+        Membership.objects.filter(user=user, role=Membership.Role.ADMIN, status=Membership.Status.ACTIVE,
+                                  **({"institution_id": user.workspace_id} if hasattr(user, "workspace_id") else {}))
         .select_related("institution").order_by("created_at").first()
     )
 

@@ -65,12 +65,16 @@ class PublicInstitutionPlansView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         # ?kind=university|organization&include_free=1 (sign-up); without them: the paid university plans.
+        # Organizations also see the custom (quote) plans.
         kind = request.query_params.get("kind")
         kind = kind if kind in university.KIND_SEGMENT else None
         free = request.query_params.get("include_free") == "1"
-        plans = university.institution_plans(kind, include_free=free) if (kind or free) else university.institution_plans()
+        plans = list(university.institution_plans(kind, include_free=free) if (kind or free) else university.institution_plans())
+        if kind == "organization":
+            from billing.models import Plan
+            plans += list(Plan.objects.filter(audience="institution", is_active=True, price__isnull=True))
         return Response({
-            "plans": [university.plan_payload(p) for p in plans],
+            "plans": [university.plan_payload(p) for p in plans if not kind or university.plan_kind(p) == kind],
             "payment_methods": [{"value": p.value, "label": p.label} for p in services.SELF_SERVICE_PROVIDERS],
             "payment_instructions": get_setting("payment_instructions"),
             "trial_days": university.TRIAL_DAYS,

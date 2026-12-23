@@ -93,6 +93,7 @@ export const tokens = {
     if (refresh) localStorage.setItem(REFRESH, refresh);
   },
   clear() {
+    sessionStorage.removeItem("sores.workspace");
     localStorage.removeItem(ACCESS);
     localStorage.removeItem(REFRESH);
   },
@@ -123,11 +124,17 @@ async function authFetch(path: string, init: RequestInit = {}, retry = true): Pr
     headers.set("Content-Type", "application/json");
   }
   if (!headers.has("Accept-Language")) headers.set("Accept-Language", requestLocale);
+  const workspace = typeof window === "undefined" ? null : sessionStorage.getItem("sores.workspace");
+  if (workspace && !path.startsWith("/auth/") && !path.startsWith("/public/")) headers.set("X-Workspace", workspace);
   const access = tokens.access;
   if (access) headers.set("Authorization", `Bearer ${access}`);
 
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
 
+  if (res.status === 403 && workspace && path === "/me" && retry) {
+    sessionStorage.setItem("sores.workspace","personal");
+    return authFetch(path,init,false);
+  }
   if (res.status === 401 && retry && tokens.refresh && (await refreshAccess())) {
     return authFetch(path, init, false);
   }

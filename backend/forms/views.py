@@ -18,7 +18,7 @@ from accounts.pagination import AdminPagination
 
 from billing import entitlements
 
-from .access import accessible_forms, get_form_for, max_forms, monthly_quota, release_held, response_quota
+from .access import scoped_owner, accessible_forms, get_form_for, max_forms, monthly_quota, release_held, response_quota
 from .files import CONTENT_TYPES, check_theme_image, extension
 from .models import Form, FormCollaborator, FormQuestion, FormResponse, FormResponseAnswer, FormSection, new_share_slug
 from .results import export_csv, export_xlsx, form_out, response_out, summary
@@ -84,7 +84,7 @@ class FormListCreateView(APIView):
                 }
             )
         limit = max_forms(request.user)
-        owned = Form.objects.filter(owner=request.user).count()
+        owned = Form.objects.filter(owner=request.user, institution_id=getattr(request.user,"workspace_id",None)).count()
         month_limit, month_used = monthly_quota(request.user)
         return Response({"results": results, "limits": {
             "max_forms": limit, "owned": owned,
@@ -95,7 +95,7 @@ class FormListCreateView(APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         limit = max_forms(request.user)
-        if limit is not None and Form.objects.filter(owner=request.user).count() >= limit:
+        if limit is not None and Form.objects.filter(owner=request.user, institution_id=getattr(request.user,"workspace_id",None)).count() >= limit:
             return Response(
                 {"detail": f"Your plan allows {limit} forms. Delete a form or upgrade your plan to create more.", "code": "form_limit"},
                 status=status.HTTP_403_FORBIDDEN,
@@ -103,7 +103,7 @@ class FormListCreateView(APIView):
         title = request.data.get("title") if isinstance(request.data, dict) else None
         title = (title or "").strip()[:200] or "Untitled form"
         with transaction.atomic():
-            form = Form.objects.create(owner=request.user, title=title)
+            form = Form.objects.create(owner=request.user, institution_id=getattr(request.user,"workspace_id",None), title=title)
             section = FormSection.objects.create(form=form, order_index=0)
             FormQuestion.objects.create(
                 form=form, section=section, type=T.MULTIPLE_CHOICE, label="", options_json={"choices": [_new_choice(1)]}
@@ -316,11 +316,13 @@ class CollaboratorListView(APIView):
         user = User.objects.filter(email__iexact=email).exclude(status=User.Status.DELETED).first()
         if user is None:
             raise serializers.ValidationError({"email": "No SORES account uses this email. Ask them to sign up first."})
+        if form.institution_id and not user.memberships.filter(institution_id=form.institution_id, status="active").exists():
+            raise serializers.ValidationError({"email":"Choose a member of this workspace."})
         if user.id == form.owner_id:
             raise serializers.ValidationError({"email": "This is the form's owner."})
         if not form.collaborators.filter(user=user).exists():
             # Collaborators per form come from the owner's plan (billing/entitlements.py).
-            entitlements.check_room(entitlements.for_user(form.owner), "max_collaborators",
+            entitlements.check_room(entitlements.for_user(scoped_owner(form)), "max_collaborators",
                                     form.collaborators.count(), noun="collaborators per form")
         share, created = FormCollaborator.objects.update_or_create(form=form, user=user, defaults={"role": body.validated_data["role"]})
         log_action(request.user, "form.shared", form, request=request, email=user.email, role=share.role)
@@ -440,7 +442,7 @@ class ExportView(APIView):
     def get(self, request, pk):
         form, _ = get_form_for(request.user, pk)
         # CSV export is a plan feature of the form's owner (their plan covers everyone they share with).
-        entitlements.require_feature(entitlements.for_user(form.owner), "csv_export", what="CSV export")
+        entitlements.require_feature(entitlements.for_user(scoped_owner(form)), "csv_export", what="CSV export")
         release_held(form)
         res = HttpResponse(export_csv(form), content_type="text/csv; charset=utf-8")
         res["Content-Disposition"] = f'attachment; filename="form-{form.id}-responses.csv"'
@@ -457,7 +459,7 @@ class ExportXlsxView(APIView):
     @extend_schema(responses={(200, XLSX_TYPE): OpenApiTypes.BINARY})
     def get(self, request, pk):
         form, _ = get_form_for(request.user, pk)
-        entitlements.require_feature(entitlements.for_user(form.owner), "excel_export", what="Excel export")
+        entitlements.require_feature(entitlements.for_user(scoped_owner(form)), "excel_export", what="Excel export")
         release_held(form)
         res = HttpResponse(export_xlsx(form), content_type=XLSX_TYPE)
         res["Content-Disposition"] = f'attachment; filename="form-{form.id}-responses.xlsx"'

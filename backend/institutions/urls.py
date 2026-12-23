@@ -11,7 +11,10 @@ router.register("admin/institutions", AdminInstitutionViewSet, basename="admin-i
 router.register("institution/members", InstitutionMemberViewSet, basename="institution-members")
 router.register("institution/departments", DepartmentViewSet, basename="institution-departments")
 
+from .workspaces import WorkspaceView
+
 urlpatterns = [
+    path("workspaces", WorkspaceView.as_view()),
     path("institution", MyInstitutionView.as_view(), name="my-institution"),
     path("affiliation", AffiliationView.as_view(), name="affiliation"),
     path("affiliation/code", AffiliationCodeView.as_view(), name="affiliation-code"),

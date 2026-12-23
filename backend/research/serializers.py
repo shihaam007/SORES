@@ -42,6 +42,8 @@ class ProjectSerializer(serializers.ModelSerializer):
         user = getattr(request, "user", None)
         if user is None or not user.is_authenticated:
             return False
+        if getattr(user,"workspace_id",obj.institution_id) != obj.institution_id:
+            return False
         if user.pk in (obj.owner_id, obj.supervisor_id) or can(user, P.RESEARCH_APPROVE_ANY):
             return True
         if "_managed_institution" not in self.context:  # hal query liiska oo dhan
@@ -69,7 +71,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def _is_owner(self, obj):
         request = self.context.get("request")
-        return bool(request and getattr(request.user, "pk", None) == obj.owner_id)
+        return bool(request and getattr(request.user, "pk", None) == obj.owner_id and getattr(request.user,"workspace_id",obj.institution_id) == obj.institution_id)
 
     def get_repository(self, obj) -> dict | None:
         # A repository is private to its owner, so only the owner sees which one is linked.
@@ -91,7 +93,7 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
     """Milkiiluhu wuxuu dejin karaa title/abstract/field/keywords/supervisor oo keliya."""
 
     supervisor = serializers.PrimaryKeyRelatedField(
-        queryset=User.objects.filter(role=User.Role.LECTURER, status=User.Status.ACTIVE),
+        queryset=User.objects.filter(status=User.Status.ACTIVE),
         required=False, allow_null=True,
     )
     keywords = serializers.ListField(
@@ -125,7 +127,7 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
         return self._clean_list(value)
 
     def validate_repository(self, repository):
-        if repository is not None and repository.owner_id != self.context["request"].user.pk:
+        if repository is not None and (repository.owner_id != self.context["request"].user.pk or repository.institution_id != getattr(self.context["request"].user,"workspace_id",None)):
             raise serializers.ValidationError("Choose one of your own repositories.")
         return repository
 
@@ -144,7 +146,7 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
         if supervisor.pk == owner.pk:
             raise serializers.ValidationError("You cannot supervise your own research.")
         mine = active_membership(owner)
-        theirs = active_membership(supervisor, Membership.Role.LECTURER)
+        theirs = mine and Membership.objects.filter(user=supervisor,institution=mine.institution,role="lecturer",status="active").first()
         # Kormeeruhu waa inuu macallin ka yahay isla jaamacadda qofka.
         if mine is None or theirs is None or mine.institution_id != theirs.institution_id:
             raise serializers.ValidationError("Choose a lecturer from your own university.")

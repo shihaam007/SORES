@@ -71,7 +71,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             return qs
         scope = self.request.query_params.get("scope", "mine")
         if scope == "mine":
-            return qs.filter(owner=user)
+            return qs.filter(owner=user, **({"institution_id":user.workspace_id} if hasattr(user,"workspace_id") else {}))
         if scope == "supervising":
             return qs.filter(supervisor=user) if can(user, P.RESEARCH_SUPERVISE) else qs.none()
         if scope == "institution":
@@ -109,7 +109,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         ser.is_valid(raise_exception=True)
         # Research projects per person come from their plan (billing/entitlements.py).
         entitlements.check_room(entitlements.for_user(request.user), "max_projects",
-                                ResearchProject.objects.filter(owner=request.user).count(), noun="research projects")
+                                ResearchProject.objects.filter(owner=request.user, institution_id=getattr(request.user,"workspace_id",None)).count(), noun="research projects")
         membership = active_membership(request.user)
         project = ser.save(owner=request.user, institution=membership.institution if membership else None)
         log_action(request.user, "research.created", project, request=request, title=project.title)
@@ -154,7 +154,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         rows = (
             Membership.objects.filter(
                 institution_id=mine.institution_id, role=Membership.Role.LECTURER, status=Membership.Status.ACTIVE,
-                user__status="active", user__role="lecturer",
+                user__status="active",
             )
             .exclude(user=request.user)
             .select_related("user")

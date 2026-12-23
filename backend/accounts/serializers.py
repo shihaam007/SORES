@@ -29,6 +29,11 @@ class UserSerializer(serializers.ModelSerializer):
             "id", "email", "role", "date_joined", "signup_type", "account_type", "onboarding_completed",
         ]
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["role"] = getattr(instance, "workspace_role", instance.role)
+        return data
+
     def get_plan_usage(self, obj) -> dict:
         """What the person's plan allows now and what they use (billing/entitlements.py)."""
         from billing.entitlements import usage
