@@ -4,13 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  BellIcon,
   BookIcon,
   BookmarkIcon,
-  ChatIcon,
   CheckListIcon,
   ChevronDownIcon,
-  FolderIcon,
   FormIcon,
   LogoutIcon,
   MenuIcon,
@@ -77,7 +74,6 @@ function initials(name: string) {
 const RS_NAV = [
   { href: "/research", key: "research", Icon: BookIcon },
   { href: "/reviews", key: "reviews", Icon: CheckListIcon },
-  { href: "/support", key: "support", Icon: ChatIcon },
 ] as const;
 
 /** `onToggle` adds the collapse button (desktop); `collapsed` shows icons only. */
@@ -121,7 +117,6 @@ function SidebarContent({
       id: "research",
       label: t.appNav.research,
       items: [
-        { href: "/projects", label: t.appNav.projects, Icon: FolderIcon },
         { href: "/saved", label: t.appNav.saved, Icon: BookmarkIcon },
         ...rsNav,
       ],
@@ -133,7 +128,6 @@ function SidebarContent({
         ...(canManageUniversity(user) || (user?.role === "inst_admin" && user.university)
           ? [{ href: "/university", label: RN_TEXT[locale].nav.university, Icon: UniversityIcon }]
           : []),
-        { href: "/notifications", label: RN_TEXT[locale].nav.notifications, Icon: BellIcon },
         { href: "/account", label: t.appNav.profile, Icon: UserIcon },
       ],
     },

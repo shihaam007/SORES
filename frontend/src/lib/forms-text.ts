@@ -3,7 +3,7 @@
 import type { Locale } from "./i18n";
 
 const en = {
-  nav: "Forms",
+  nav: "My forms",
   status: { draft: "Draft", published: "Accepting responses", closed: "Closed" },
   roles: { owner: "Owner", editor: "Editor", viewer: "Viewer" },
   common: {
@@ -330,7 +330,7 @@ const en = {
 export type FormsText = typeof en;
 
 const so: FormsText = {
-  nav: "Foomam",
+  nav: "Foomamkayga",
   status: { draft: "Qabyo", published: "Jawaabo ayuu qaadanayaa", closed: "Xiran" },
   roles: { owner: "Milkiile", editor: "Tafatire", viewer: "Daawade" },
   common: {
@@ -655,7 +655,7 @@ const so: FormsText = {
 };
 
 const ar: FormsText = {
-  nav: "النماذج",
+  nav: "نماذجي",
   status: { draft: "مسودة", published: "يستقبل الردود", closed: "مغلق" },
   roles: { owner: "المالك", editor: "محرر", viewer: "مشاهد" },
   common: {
