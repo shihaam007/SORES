@@ -21,9 +21,10 @@ import {
 import type { FormsText } from "@/lib/forms-text";
 import type { Locale } from "@/lib/i18n";
 import { AnalyzePanel } from "./AnalyzePanel";
-import { IconButton, Tabs } from "./parts";
+import { CopyChartButton, PIE_COLORS, PieChart, type ChartSpec } from "./charts";
+import { IconButton, Tabs, fieldBase } from "./parts";
 
-type View = "summary" | "analyze" | "individual" | "table";
+type View = "summary" | "question" | "individual" | "analyze" | "table";
 
 const fmtDate = (iso: string, locale: Locale, withTime = true) =>
   new Intl.DateTimeFormat(locale === "so" ? "en-GB" : locale, {
@@ -98,7 +99,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
   if (!results || !rows) return <p className="py-10 text-center text-muted">{t.common.loading}</p>;
 
   return (
-    <div className={`mx-auto space-y-5 ${view === "analyze" ? "max-w-[1100px]" : "max-w-[900px]"}`}>
+    <div className={`mx-auto space-y-5 ${view === "table" ? "max-w-full" : view === "analyze" ? "max-w-[1100px]" : "max-w-[900px]"}`}>
       <div className="rounded-xl border border-line bg-white p-5 shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -128,8 +129,9 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
               onChange={setView}
               tabs={[
                 { key: "summary", label: t.results.summary },
-                { key: "analyze", label: t.results.analyze },
+                { key: "question", label: t.results.question },
                 { key: "individual", label: t.results.individual },
+                { key: "analyze", label: t.results.analyze },
                 { key: "table", label: t.results.table },
               ]}
             />
@@ -143,6 +145,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
       ) : (
         <div role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
           {view === "summary" && <Summary results={results} t={t} locale={locale} />}
+          {view === "question" && <QuestionView rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} />}
           {view === "analyze" && <AnalyzePanel results={results} questions={questions} t={t} />}
           {view === "individual" && (
             <Individual rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} onDelete={canDelete ? remove : undefined} />
@@ -161,42 +164,85 @@ function Summary({ results, t, locale }: { results: FormResults; t: FormsText; l
     <div className="space-y-4">
       <Timeline data={results.timeline} t={t} locale={locale} />
       {results.questions.map((q) => (
-        <div key={q.question_id} className="rounded-xl border border-line bg-white p-5 shadow-soft sm:p-6">
-          <h3 className="font-medium" dir="auto">
+        <SummaryCard key={q.question_id} q={q} t={t} />
+      ))}
+    </div>
+  );
+}
+
+function SummaryCard({ q, t }: { q: QuestionSummary; t: FormsText }) {
+  const [bars, setBars] = useState(false);
+  const spec = chartSpec(q, t, bars);
+  return (
+    <div className="rounded-xl border border-line bg-white p-5 shadow-soft sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-medium break-words" dir="auto">
             {q.label || t.common.untitledQuestion}
           </h3>
           <p className="mt-0.5 text-sm text-muted">
             {t.types[q.type]} · {q.type === "file_upload" ? t.results.files(q.answered) : t.results.answered(q.answered)}
             {q.average != null && ` · ${t.results.average(q.average)}`}
           </p>
-          <div className="mt-4">
-            <QuestionChart q={q} t={t} />
-          </div>
         </div>
-      ))}
+        {spec && <CopyChartButton spec={spec} t={t} />}
+      </div>
+      {isPie(q) && (
+        <div className="mt-3 flex justify-end gap-1">
+          {[false, true].map((mode) => (
+            <button
+              key={String(mode)}
+              type="button"
+              aria-pressed={bars === mode}
+              onClick={() => setBars(mode)}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:text-primary aria-pressed:bg-soft aria-pressed:text-accent"
+            >
+              {mode ? t.results.barChart : t.results.ringChart}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="mt-4">
+        <QuestionChart q={q} t={t} bars={bars} />
+      </div>
     </div>
   );
 }
 
-function QuestionChart({ q, t }: { q: QuestionSummary; t: FormsText }) {
+/** Single-choice questions with up to six options are pies; checkboxes (several answers each) and longer lists stay bars. */
+const isPie = (q: QuestionSummary) => (q.type === "multiple_choice" || q.type === "dropdown") && !!q.choices && q.choices.length <= PIE_COLORS.length;
+
+/** What "Copy chart" draws for a card; null for cards without a chart (text answers, files). */
+function chartSpec(q: QuestionSummary, t: FormsText, bars = false): ChartSpec | null {
+  const head = { title: q.label || t.common.untitledQuestion, subtitle: t.results.answered(q.answered), base: q.answered };
+  if (q.choices) {
+    const items = q.choices.map((c) => ({ label: c.label, count: c.count }));
+    return { ...head, kind: q.type === "linear_scale" ? "columns" : isPie(q) && !bars ? "pie" : "bars", items };
+  }
+  if (q.rows && q.columns) return { ...head, kind: "grid", columns: q.columns.map((c) => c.label), rows: q.rows.map((r) => ({ label: r.label, counts: r.counts })) };
+  return null;
+}
+
+function QuestionChart({ q, t, bars = false }: { q: QuestionSummary; t: FormsText; bars?: boolean }) {
   if (q.choices) {
     const max = Math.max(1, ...q.choices.map((c) => c.count));
     const base = Math.max(1, q.answered);
     if (q.type === "linear_scale") return <Columns items={q.choices} max={max} base={base} />;
+    if (isPie(q) && !bars) return <PieChart items={q.choices} base={q.answered} />;
     return (
       <ul className="space-y-2.5">
         {q.choices.map((c) => {
           const pct = Math.round((c.count / base) * 100);
           return (
             <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3 text-sm sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-              <span className="truncate" dir="auto" title={c.label}>
+              <span className="break-words whitespace-pre-line" dir="auto">
                 {c.label}
               </span>
               <span className="group relative flex items-center gap-2" title={`${c.label}: ${c.count} (${pct}%)`}>
-                <span className="h-5 rounded-e bg-accent transition-[width]" style={{ width: `${Math.max(c.count ? 2 : 0, (c.count / max) * 85)}%` }} aria-hidden />
+                <span className="h-5 min-w-0 rounded-e bg-accent transition-[width]" style={{ width: `${Math.max(c.count ? 2 : 0, (c.count / max) * 85)}%` }} aria-hidden />
                 <span className="shrink-0 tabular-nums text-primary">
                   {c.count}
-                  <span className="sr-only"> ({pct}%)</span>
+                  <span className="text-xs text-muted"> ({pct}%)</span>
                 </span>
                 <span className="pointer-events-none absolute -top-8 start-0 z-10 hidden rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-white shadow-lift group-hover:block">
                   {c.count} · {pct}%
@@ -372,6 +418,98 @@ type ListProps = {
   hasMore: boolean;
   more: () => void;
 };
+
+/** One question at a time: every answer it received, identical answers grouped with a count. */
+function QuestionView({ rows, count, questions, t, hasMore, more }: ListProps) {
+  const [index, setIndex] = useState(0);
+  const i = Math.min(index, questions.length - 1);
+  const q = questions[i];
+  const groups = useMemo(() => {
+    if (!q) return [];
+    const map = new Map<string, { text: string; count: number; files?: FileAnswer[]; spellings?: Map<string, number> }>();
+    for (const r of rows) {
+      const v = r.answers[q.id];
+      if (q.type === "file_upload") {
+        if (Array.isArray(v) && v.length) map.set(r.id, { text: "", count: 1, files: v as FileAnswer[] });
+        continue;
+      }
+      const text = answerText(q, v).trim();
+      if (!text) continue;
+      // "Amina" and " amina " are the same answer (as in the Summary's most frequent answers).
+      const key = text.replace(/\s+/g, " ").toLocaleLowerCase();
+      const g = map.get(key) ?? { text, count: 0, spellings: new Map<string, number>() };
+      g.count += 1;
+      g.spellings!.set(text, (g.spellings!.get(text) ?? 0) + 1);
+      map.set(key, g);
+    }
+    // Show each group with the spelling most people used.
+    for (const g of map.values()) {
+      if (g.spellings) g.text = [...g.spellings.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count);
+  }, [rows, q]);
+  if (!q) return null;
+  const answered = groups.reduce((n, g) => n + g.count, 0);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-4 py-3 shadow-soft">
+        <label className="min-w-0 flex-1">
+          <span className="sr-only">{t.results.question}</span>
+          <select value={i} onChange={(e) => setIndex(Number(e.target.value))} className={`w-full ${fieldBase}`}>
+            {questions.map((x, n) => (
+              <option key={x.id} value={n}>
+                {`${n + 1}. ${x.label || t.common.untitledQuestion}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button variant="outline" size="sm" onClick={() => setIndex(i - 1)} disabled={i === 0}>
+          {t.results.previous}
+        </Button>
+        <span className="text-sm tabular-nums text-muted" aria-live="polite">
+          {t.results.questionOf(i + 1, questions.length)}
+        </span>
+        <Button variant="outline" size="sm" onClick={() => setIndex(i + 1)} disabled={i >= questions.length - 1}>
+          {t.results.next}
+        </Button>
+      </div>
+      <div className="rounded-xl border border-line bg-white p-5 shadow-soft sm:p-6">
+        <h3 className="font-medium break-words" dir="auto">
+          {q.label || t.common.untitledQuestion}
+        </h3>
+        <p className="mt-0.5 text-sm text-muted">{t.results.count(answered)}</p>
+        {groups.length === 0 ? (
+          <p className="mt-4 text-sm text-muted italic">{t.results.noAnswer}</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-line">
+            {groups.map((g, n) => (
+              <li key={n} className="flex items-start justify-between gap-4 py-2.5 text-[15px]">
+                {g.files ? (
+                  <Files files={g.files} t={t} />
+                ) : (
+                  <span className="min-w-0 break-words whitespace-pre-line" dir="auto">
+                    {g.text}
+                  </span>
+                )}
+                {g.count > 1 && <span className="shrink-0 rounded-full bg-soft px-2.5 py-0.5 text-xs tabular-nums text-muted">{t.results.count(g.count)}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {(hasMore || rows.length < count) && (
+        <div className="flex items-center justify-between gap-3 text-sm text-muted">
+          <span>{t.results.showing(rows.length, count)}</span>
+          {hasMore && (
+            <Button variant="outline" size="sm" onClick={more}>
+              {t.results.loadMore}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Individual({ rows, count, questions, form, t, locale, hasMore, more, onDelete }: ListProps & { onDelete?: (id: string) => void }) {
   const [index, setIndex] = useState(0);
