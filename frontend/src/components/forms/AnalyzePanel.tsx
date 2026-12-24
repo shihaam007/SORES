@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { exportSpss, type FormDetail, type FormResults, type Question, type QuestionSummary } from "@/lib/forms-api";
 import type { FormsText } from "@/lib/forms-text";
 import { fieldBase } from "./parts";
+import { PlsSem } from "./PlsSem";
 import { SpssTables } from "./SpssTables";
 
 /**
@@ -155,6 +156,8 @@ export function AnalyzePanel({ results, questions, t, form }: { results: FormRes
       )}
 
       <SpssTables results={results} questions={questions} t={t} />
+
+      {form && results.total > 0 && <PlsSem form={form} questions={questions} />}
     </div>
   );
 }
