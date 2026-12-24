@@ -188,6 +188,8 @@ PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000/api/v1").rst
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 # Academic prices asking for an academic verification (billing/verification.py). Off: choosing a plan goes
 # straight to checkout and the plan opens once the payment is confirmed.
+# Paper search on the Search page (research/papers.py). Kept only in backend/.env, never in git.
+OPENALEX_API_KEY = os.getenv("OPENALEX_API_KEY", "")
 ACADEMIC_VERIFICATION_REQUIRED = os.getenv("ACADEMIC_VERIFICATION_REQUIRED", "").lower() in ("1", "true", "yes")
 
 

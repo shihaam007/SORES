@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { CloseIcon } from "@/components/icons";
 import { useLocale } from "@/lib/locale";
-import type { Paper } from "@/lib/sample-results";
+import type { Paper } from "@/lib/papers-api";
+import { PAPERS_TEXT } from "@/lib/papers-text";
 
-/** One row per paper. Custom columns are shown with a placeholder until AI extraction exists. */
+const SHORT = 280;
+
+/** One row per real paper (OpenAlex). Custom columns are shown with a placeholder until extraction exists. */
 export function ResultsTable({
   papers,
   customColumns,
@@ -15,12 +18,13 @@ export function ResultsTable({
   customColumns: string[];
   onRemoveColumn: (name: string) => void;
 }) {
-  const { t } = useLocale();
-  const [openQuotes, setOpenQuotes] = useState<Set<number>>(new Set());
+  const { t, locale } = useLocale();
+  const p = PAPERS_TEXT[locale];
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const c = t.results.columns;
 
-  function toggleQuote(id: number) {
-    setOpenQuotes((prev) => {
+  function toggle(id: string) {
+    setOpen((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -29,17 +33,18 @@ export function ResultsTable({
   }
 
   const th = "px-4 py-3 text-start text-xs font-semibold tracking-wide text-muted uppercase whitespace-nowrap";
+  const link = "font-medium text-primary-hover underline-offset-2 hover:underline";
 
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-white shadow-soft print:overflow-visible print:shadow-none">
       <table className="w-full min-w-[900px] border-collapse text-sm print:min-w-0">
         <thead className="bg-soft">
           <tr>
-            <th scope="col" className={`${th} w-[24%]`}>{c.title}</th>
+            <th scope="col" className={`${th} w-[28%]`}>{c.title}</th>
             <th scope="col" className={th}>{c.authors}</th>
             <th scope="col" className={th}>{c.year}</th>
-            <th scope="col" className={`${th} w-[24%]`}>{c.summary}</th>
-            <th scope="col" className={`${th} w-[20%]`}>{c.findings}</th>
+            <th scope="col" className={th}>{p.venue}</th>
+            <th scope="col" className={`${th} w-[34%]`}>{p.abstract}</th>
             <th scope="col" className={`${th} text-end`}>{c.citations}</th>
             {customColumns.map((name) => (
               <th key={name} scope="col" className={th}>
@@ -59,49 +64,60 @@ export function ResultsTable({
           </tr>
         </thead>
         <tbody>
-          {papers.map((p) => {
-            const quoteOpen = openQuotes.has(p.id);
+          {papers.map((paper, i) => {
+            const full = open.has(paper.id);
+            const long = paper.abstract.length > SHORT;
+            const shown = full || !long ? paper.abstract : `${paper.abstract.slice(0, SHORT).trimEnd()}…`;
             return (
-              <tr key={p.id} className="border-t border-line align-top transition-colors hover:bg-surface">
+              <tr key={paper.id} className="border-t border-line align-top transition-colors hover:bg-surface">
                 <td className="px-4 py-4">
                   <div className="flex gap-2.5">
-                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded bg-highlight text-[11px] font-semibold">
-                      {p.id}
+                    <span className="mt-0.5 grid h-5 min-w-5 shrink-0 place-items-center rounded bg-highlight px-1 text-[11px] font-semibold">
+                      {i + 1}
                     </span>
-                    <span lang="en" dir="auto" className="font-display text-base leading-snug">
-                      {p.title}
-                    </span>
+                    <div className="min-w-0">
+                      <a href={paper.url} target="_blank" rel="noopener noreferrer" lang="en" dir="auto"
+                        className="font-display text-base leading-snug hover:text-primary-hover hover:underline">
+                        {paper.title}
+                      </a>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs print:hidden">
+                        {paper.open_access && (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">{p.openAccess}</span>
+                        )}
+                        {paper.pdf_url && (
+                          <a href={paper.pdf_url} target="_blank" rel="noopener noreferrer" className={link}>{p.pdf}</a>
+                        )}
+                        <a href={paper.url} target="_blank" rel="noopener noreferrer" className={link}>{p.open}</a>
+                      </div>
+                    </div>
                   </div>
                 </td>
-                <td lang="en" dir="auto" className="px-4 py-4 text-muted">{p.authors}</td>
-                <td className="px-4 py-4 tabular-nums text-muted">{p.year}</td>
+                <td lang="en" dir="auto" className="px-4 py-4 text-muted">{paper.authors.join(", ")}</td>
+                <td className="px-4 py-4 tabular-nums text-muted">{paper.year ?? ""}</td>
+                <td lang="en" dir="auto" className="px-4 py-4 text-muted">{paper.venue}</td>
                 <td className="px-4 py-4">
-                  <p lang="en" dir="auto" className="leading-relaxed">{p.summary}</p>
-                  <button
-                    type="button"
-                    onClick={() => toggleQuote(p.id)}
-                    aria-expanded={quoteOpen}
-                    className="mt-2 text-xs font-medium text-primary-hover underline-offset-2 hover:underline print:hidden"
-                  >
-                    {quoteOpen ? t.results.hideQuote : t.results.showQuote}
-                  </button>
-                  {quoteOpen && (
-                    <blockquote lang="en" dir="ltr" className="mt-2 rounded-md border-s-2 border-primary-hover bg-soft px-3 py-2 font-serif text-[15px] italic leading-relaxed">
-                      “{p.quote}”
-                    </blockquote>
+                  {paper.abstract ? (
+                    <>
+                      <p lang="en" dir="auto" className="leading-relaxed">{shown}</p>
+                      {long && (
+                        <button
+                          type="button"
+                          onClick={() => toggle(paper.id)}
+                          aria-expanded={full}
+                          className="mt-2 text-xs font-medium text-primary-hover underline-offset-2 hover:underline print:hidden"
+                        >
+                          {full ? p.hideAbstract : p.showAbstract}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted italic">{p.noAbstract}</p>
                   )}
                 </td>
-                <td className="px-4 py-4">
-                  <ul lang="en" dir="auto" className="list-disc space-y-1 ps-4 leading-relaxed marker:text-primary-hover">
-                    {p.findings.map((f) => (
-                      <li key={f}>{f}</li>
-                    ))}
-                  </ul>
-                </td>
-                <td className="px-4 py-4 text-end tabular-nums">{p.citations}</td>
+                <td className="px-4 py-4 text-end tabular-nums">{paper.citations.toLocaleString("en")}</td>
                 {customColumns.map((name) => (
                   <td key={name} className="px-4 py-4 text-xs text-muted italic">
-                    {t.results.pendingExtraction}
+                    {p.notExtracted}
                   </td>
                 ))}
               </tr>
