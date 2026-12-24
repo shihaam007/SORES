@@ -38,7 +38,9 @@ class ProfilePhotoTests(APITestCase):
         self.assertRegex(first, r"^public/avatars/[0-9a-f]{32}\.png$")
         self.assertEqual(res.data["bio"], "Hello")  # other fields still save in the same request
         self.assertTrue(self.photo_path(first).is_file())
-        self.assertEqual(APIClient().get(f"/api/v1/{first}").status_code, 200)
+        served = APIClient().get(f"/api/v1/{first}")
+        self.assertEqual(served.status_code, 200)
+        served.close()  # FileResponse keeps the photo open; Windows cannot delete an open file
 
         res = self.patch(avatar=SimpleUploadedFile("new.png", PNG, content_type="image/png"))
         second = res.data["avatar_url"]
