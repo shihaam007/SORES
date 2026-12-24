@@ -3,18 +3,28 @@
 import { useEffect, useRef, useState } from "react";
 import { DownloadIcon, FileIcon, PlusIcon, SearchIcon, UploadIcon } from "@/components/icons";
 import { ResultsTable } from "@/components/research/ResultsTable";
-import { SynthesizedAnswer } from "@/components/research/SynthesizedAnswer";
-import { Button } from "@/components/ui";
+import { Button, ErrorNote } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { downloadCsv, printToPdf } from "@/lib/export";
 import { useLocale } from "@/lib/locale";
-import { SAMPLE_ANSWER, SAMPLE_PAPERS } from "@/lib/sample-results";
+import { searchPapers, type Paper, type PaperFilters, type SearchMode } from "@/lib/papers-api";
+import { PAPERS_TEXT } from "@/lib/papers-text";
 
 export default function SearchPage() {
   const { user } = useAuth();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const pt = PAPERS_TEXT[locale];
   const [query, setQuery] = useState("");
+  // Real papers (backend/research/papers.py -> OpenAlex).
+  const [papers, setPapers] = useState<Paper[]>([]);
+  const [count, setCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [mode, setMode] = useState<SearchMode>("semantic");
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [filters, setFilters] = useState<PaperFilters>({});
+  const runId = useRef(0);
   const [submitted, setSubmitted] = useState<string | null>(null);
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [columns, setColumns] = useState<string[]>([]);
@@ -28,6 +38,8 @@ export default function SearchPage() {
     function reset() {
       setQuery("");
       setSubmitted(null);
+      setPapers([]);
+      setCount(0);
       setPdfName(null);
       setColumns([]);
       setAddingColumn(false);
@@ -37,12 +49,41 @@ export default function SearchPage() {
     return () => window.removeEventListener(NEW_SEARCH_EVENT, reset);
   }, []);
 
-  function search(q: string) {
+  /** First page of a new search (or more pages of the current one), newest request wins. */
+  async function load(q: string, nextPage: number, f: PaperFilters, m: SearchMode) {
+    const id = ++runId.current;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const res = await searchPapers(q, nextPage, f, m);
+      if (id !== runId.current) return;
+      setPapers((prev) => (nextPage === 1 ? res.results : [...prev, ...res.results.filter((r) => !prev.some((x) => x.id === r.id))]));
+      setCount(res.count);
+      setPage(nextPage);
+      setMode(res.mode);
+    } catch {
+      if (id === runId.current) setFailed(true);
+    } finally {
+      if (id === runId.current) setLoading(false);
+    }
+  }
+
+  function search(q: string, f: PaperFilters = filters) {
     const trimmed = q.trim();
-    if (!trimmed) return;
+    if (trimmed.length < 2) return;
     setQuery(trimmed);
     setSubmitted(trimmed);
+    setPapers([]);
+    setCount(0);
+    load(trimmed, 1, f, "semantic");
   }
+
+  function changeFilters(next: PaperFilters) {
+    setFilters(next);
+    if (submitted) search(submitted, next);
+  }
+
+  const hasMore = papers.length > 0 && papers.length < count && !loading;
 
   function addColumn(e: React.FormEvent) {
     e.preventDefault();
@@ -56,14 +97,16 @@ export default function SearchPage() {
     const c = t.results.columns;
     downloadCsv(
       "sores-results.csv",
-      [c.title, c.authors, c.year, c.summary, c.findings, c.citations, ...columns],
-      SAMPLE_PAPERS.map((p) => [
+      [c.title, c.authors, c.year, pt.venue, pt.abstract, c.citations, "DOI", "URL", ...columns],
+      papers.map((p) => [
         p.title,
-        p.authors,
-        p.year,
-        p.summary,
-        p.findings.join("; "),
+        p.authors.join(", "),
+        p.year ?? "",
+        p.venue,
+        p.abstract,
         p.citations,
+        p.doi,
+        p.url,
         ...columns.map(() => ""),
       ]),
     );
@@ -149,8 +192,28 @@ export default function SearchPage() {
         <div className="space-y-8">
           {searchForm}
 
+          <div className="flex flex-wrap items-end gap-3 print:hidden">
+            <label className="text-xs font-medium text-muted">
+              {pt.fromYear}
+              <input type="number" min={1900} max={2100} inputMode="numeric" defaultValue={filters.fromYear ?? ""}
+                onBlur={(e) => { const v = Number(e.target.value) || undefined; if (v !== filters.fromYear) changeFilters({ ...filters, fromYear: v }); }}
+                className="mt-1 block w-28 rounded-lg border border-line bg-white px-3 py-2 text-sm text-primary outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight" />
+            </label>
+            <label className="text-xs font-medium text-muted">
+              {pt.toYear}
+              <input type="number" min={1900} max={2100} inputMode="numeric" defaultValue={filters.toYear ?? ""}
+                onBlur={(e) => { const v = Number(e.target.value) || undefined; if (v !== filters.toYear) changeFilters({ ...filters, toYear: v }); }}
+                className="mt-1 block w-28 rounded-lg border border-line bg-white px-3 py-2 text-sm text-primary outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight" />
+            </label>
+            <label className="mb-2 inline-flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!!filters.openAccess} onChange={(e) => changeFilters({ ...filters, openAccess: e.target.checked })}
+                className="size-4 accent-[var(--color-primary-hover)]" />
+              {pt.openAccessOnly}
+            </label>
+          </div>
+
           <p role="note" className="rounded-lg border border-highlight bg-highlight/30 px-4 py-3 text-sm print:hidden">
-            {t.results.sampleBanner}
+            {mode === "semantic" ? pt.source : pt.sourceKeyword}
           </p>
 
           <div>
@@ -160,12 +223,10 @@ export default function SearchPage() {
             </h1>
           </div>
 
-          <SynthesizedAnswer parts={SAMPLE_ANSWER} papers={SAMPLE_PAPERS} />
-
           <section aria-labelledby="papers-title" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="papers-title" className="font-display text-2xl">
-                {t.results.papers(SAMPLE_PAPERS.length)}
+                {count > 0 ? pt.found(papers.length, count) : t.results.papers(papers.length)}
               </h2>
               <div className="flex flex-wrap items-center gap-2 print:hidden">
                 {addingColumn ? (
@@ -202,11 +263,26 @@ export default function SearchPage() {
                 </Button>
               </div>
             </div>
-            <ResultsTable
-              papers={SAMPLE_PAPERS}
-              customColumns={columns}
-              onRemoveColumn={(name) => setColumns(columns.filter((c) => c !== name))}
-            />
+            {failed && (
+              <div className="space-y-3">
+                <ErrorNote message={pt.error} />
+                <Button variant="secondary" onClick={() => submitted && load(submitted, papers.length ? page + 1 : 1, filters, mode)}>{pt.retry}</Button>
+              </div>
+            )}
+            {papers.length > 0 && (
+              <ResultsTable
+                papers={papers}
+                customColumns={columns}
+                onRemoveColumn={(name) => setColumns(columns.filter((c) => c !== name))}
+              />
+            )}
+            {loading && <p role="status" className="py-8 text-center text-sm text-muted">{pt.loading}</p>}
+            {!loading && !failed && papers.length === 0 && <p className="py-8 text-center text-sm text-muted">{pt.noResults}</p>}
+            {hasMore && (
+              <div className="flex justify-center print:hidden">
+                <Button variant="secondary" onClick={() => submitted && load(submitted, page + 1, filters, mode)}>{pt.loadMore}</Button>
+              </div>
+            )}
           </section>
         </div>
       )}
