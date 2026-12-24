@@ -259,6 +259,32 @@ export function uploadThemeImage(id: string, kind: "banner" | "logo", file: File
 export const removeThemeImage = (id: string, kind: "banner" | "logo") =>
   api<FormDetail>(`/forms/${id}/theme/${kind}`, { method: "DELETE" });
 
+/** A question read from an imported file (backend/forms/importer.py); the builder gives it ids. */
+export interface ImportDraft {
+  type: QuestionType;
+  label: string;
+  help_text: string;
+  required: boolean;
+  choices: string[];
+  validation: QuestionValidation;
+  options: QuestionOptions;
+}
+export interface ImportResult {
+  source: "pdf" | "docx" | "xlsx" | "xls" | "sheet" | "xlsform" | "txt";
+  questions: ImportDraft[];
+  warnings: string[];
+  removed: { duplicates: number; empty: number };
+}
+/** Largest file the import accepts (same as the server). */
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Read a PDF / Excel / Word / CSV / TXT (or XLSForm) file into draft questions. Nothing is saved. */
+export function importQuestions(id: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return api<ImportResult>(`/forms/${id}/import`, { method: "POST", body });
+}
+
 export const listCollaborators = (id: string) => api<{ results: Collaborator[] }>(`/forms/${id}/collaborators`);
 export const addCollaborator = (id: string, email: string, role: Collaborator["role"]) =>
   api<Collaborator>(`/forms/${id}/collaborators`, json({ email, role }));

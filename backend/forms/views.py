@@ -10,6 +10,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -22,6 +23,7 @@ from billing import entitlements
 from .access import accessible_forms, get_form_for, max_forms, monthly_quota, release_held, response_quota
 from .files import CONTENT_TYPES, check_theme_image, extension
 from .models import Form, FormCollaborator, FormQuestion, FormResponse, FormResponseAnswer, FormSection, new_share_slug
+from .importer import parse_upload
 from .results import export_csv, export_spss, export_xlsx, form_out, response_out, summary
 from .schema import clean_document, clean_settings, full_settings
 
@@ -447,6 +449,21 @@ class ExportView(APIView):
         res["Content-Disposition"] = f'attachment; filename="form-{form.id}-responses.csv"'
         res["X-Content-Type-Options"] = "nosniff"
         return res
+
+
+class FormImportView(APIView):
+    """POST (editor), multipart `file`: read a PDF / Excel / Word / CSV / TXT (or XLSForm) file and
+    return draft questions for the builder to review. Nothing is saved (see importer.py)."""
+
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(request={"multipart/form-data": OpenApiTypes.OBJECT}, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk):
+        get_form_for(request.user, pk, "editor")
+        f = request.FILES.get("file")
+        if f is None:
+            raise serializers.ValidationError({"file": "Choose a file to import."})
+        return Response(parse_upload(f))
 
 
 class ExportSpssView(APIView):

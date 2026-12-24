@@ -18,6 +18,7 @@ urlpatterns = [
     path("forms/<uuid:pk>/responses/<uuid:rid>/files/<uuid:aid>", views.ResponseFileView.as_view(), name="form-response-file"),
     path("forms/<uuid:pk>/export.csv", views.ExportView.as_view(), name="form-export"),
     path("forms/<uuid:pk>/export.xlsx", views.ExportXlsxView.as_view(), name="form-export-xlsx"),
+    path("forms/<uuid:pk>/import", views.FormImportView.as_view(), name="form-import"),
     re_path(r"^forms/(?P<pk>[0-9a-f-]{36})/export\.spss\.(?P<kind>csv|codebook)$", views.ExportSpssView.as_view(), name="form-export-spss"),
     # Super Admin: every form on SORES
     path("admin/forms", admin.AdminFormListView.as_view(), name="admin-forms"),

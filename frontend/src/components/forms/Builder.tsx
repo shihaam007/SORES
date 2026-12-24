@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImageIcon, PaletteIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { ImageIcon, PaletteIcon, PlusIcon, TrashIcon, UploadIcon } from "@/components/icons";
 import { ErrorNote } from "@/components/ui";
 import {
   assetUrl,
@@ -16,6 +16,7 @@ import { duplicateQuestion, newQuestion, newSection } from "@/lib/forms-logic";
 import type { FormsText } from "@/lib/forms-text";
 import { accentStyle } from "./FormRenderer";
 import { CoverPicker, FormCover } from "./covers";
+import { ImportDialog } from "./ImportDialog";
 import { QuestionEditor } from "./QuestionEditor";
 import { IconButton, fieldBase } from "./parts";
 
@@ -48,6 +49,7 @@ export function Builder({
   const dragging = useRef<string | null>(null);
   const [dropAt, setDropAt] = useState<{ section: string; index: number } | null>(null);
   const [coverOpen, setCoverOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const hasResponses = form.response_count + form.held_count > 0;
   const sections = doc.sections;
 
@@ -119,6 +121,18 @@ export function Builder({
       };
     });
     setActive(q.id);
+  }
+
+  /** Imported questions go after a section's questions, or replace every question (one section kept). */
+  function applyImport(qs: Question[], mode: "append" | "replace", sectionId: string) {
+    if (!qs.length) return;
+    setDoc((d) => {
+      if (mode === "replace") return { ...d, sections: [{ ...d.sections[0], go_to: "", questions: qs }] };
+      const target = d.sections.some((s) => s.id === sectionId) ? sectionId : d.sections[d.sections.length - 1].id;
+      return { ...d, sections: d.sections.map((s) => (s.id === target ? { ...s, questions: [...s.questions, ...qs] } : s)) };
+    });
+    setActive(qs[0].id);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-question-editor="${qs[0].id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   }
 
   function addSection() {
@@ -419,8 +433,24 @@ export function Builder({
               </span>
               {t.builder.addSection}
             </button>
+            <button type="button" onClick={() => setImportOpen(true)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-soft">
+              <UploadIcon className="size-[18px] text-accent" />
+              {t.importer.button}
+            </button>
           </div>
         </div>
+      )}
+      {!readOnly && importOpen && (
+        <ImportDialog
+          open
+          onClose={() => setImportOpen(false)}
+          formId={form.id}
+          sections={sections}
+          defaultSection={sections[where(active ?? "")?.si ?? sections.length - 1].id}
+          canReplace={!hasResponses}
+          onApply={applyImport}
+          t={t}
+        />
       )}
     </div>
   );
