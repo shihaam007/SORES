@@ -1,0 +1,172 @@
+# SORES: check every push to main, then deploy that exact commit to the VPS over SSH.
+#
+# Flow:  backend checks ─┐
+#                        ├─> deploy (only if both pass)
+#        frontend build ─┘
+#
+# No password, token or key is stored here. Everything sensitive comes from GitHub Secrets:
+#   SSH_HOST         server address (falls back to 84.46.250.33 if unset)
+#   SSH_USER         login user on the server
+#   SSH_PORT         optional, default 22
+#   SSH_PRIVATE_KEY  private key whose public half is in the server's ~/.ssh/authorized_keys
+#   DEPLOY_PATH      project directory on the server, e.g. /opt/sores
+#   SSH_KNOWN_HOSTS  optional but recommended: output of `ssh-keyscan -H <host>`, pins the server's identity
+#
+# Optional repository *variables* (Settings > Secrets and variables > Actions > Variables), not secrets:
+#   DEPLOY_MODE      auto (default) | hook | docker | pm2 | systemd | none
+#   RUN_MIGRATIONS   "true" to run `manage.py migrate` on deploy. Off by default: deploys never change a DB schema.
+#   HEALTHCHECK_URL  URL checked from the server after restart, e.g. http://127.0.0.1:8000/api/v1/
+#
+# What runs on the server lives in deploy/remote-deploy.sh.
+
+name: Deploy SORES
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}        # "Run workflow" button for a manual redeploy of main
+
+permissions:
+  contents: read
+
+# One deploy at a time. A newer push waits for the running deploy instead of cutting it off halfway.
+concurrency:
+  group: deploy-sores-production
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    name: Backend checks (Django)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # No DATABASE_URL here, so Django uses SQLite; `manage.py test` always forces SQLite too.
+      # CI never connects to the shared Neon database.
+      - name: Django system check
+        run: python manage.py check
+
+      - name: Check for model changes without a migration
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Tests
+        run: python manage.py test --noinput
+
+  frontend:
+    name: Frontend typecheck + build (Next.js)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  deploy:
+    name: Deploy to VPS
+    needs: [backend, frontend]
+    # Only real pushes to main (or a manual run on main) deploy. Forks and other branches never do.
+    if: github.ref == 'refs/heads/main' && github.repository == 'shihaamabdirahmaan-ship-it/SORES'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check required secrets
+        env:
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          missing=""
+          [ -n "$SSH_USER" ]        || missing="$missing SSH_USER"
+          [ -n "$SSH_PRIVATE_KEY" ] || missing="$missing SSH_PRIVATE_KEY"
+          [ -n "$DEPLOY_PATH" ]     || missing="$missing DEPLOY_PATH"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub secrets:$missing (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+
+      - name: Set up SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST || '84.46.250.33' }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          # printf keeps the key byte-for-byte; the trailing newline is required by OpenSSH.
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::SSH_KNOWN_HOSTS is not set; trusting the host key seen right now. Add the secret to pin it."
+            ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host sores-server
+            HostName $SSH_HOST
+            Port $SSH_PORT
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ServerAliveInterval 30
+            ServerAliveCountMax 10
+            ConnectTimeout 20
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Deploy over SSH
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          TARGET_SHA: ${{ github.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          DEPLOY_MODE: ${{ vars.DEPLOY_MODE || 'auto' }}
+          RUN_MIGRATIONS: ${{ vars.RUN_MIGRATIONS || 'false' }}
+          HEALTHCHECK_URL: ${{ vars.HEALTHCHECK_URL }}
+        run: |
+          # Values are shell-quoted with %q, so paths with spaces or odd characters arrive intact.
+          remote_env="$(printf 'DEPLOY_PATH=%q TARGET_SHA=%q REPO_URL=%q DEPLOY_MODE=%q RUN_MIGRATIONS=%q HEALTHCHECK_URL=%q' \
+            "$DEPLOY_PATH" "$TARGET_SHA" "$REPO_URL" "$DEPLOY_MODE" "$RUN_MIGRATIONS" "$HEALTHCHECK_URL")"
+          ssh sores-server "env $remote_env bash -s" < deploy/remote-deploy.sh
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
