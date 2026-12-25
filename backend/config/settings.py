@@ -149,7 +149,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.security.SoresJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour", "paper_file": "30/hour",
-                               "admin_otp": "30/hour"},
+                               "admin_otp": "30/hour", "google_login": "60/hour"},
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -209,6 +209,9 @@ RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 RESEND_FROM = os.getenv("RESEND_FROM", "SORES <no-reply@sores.so>")
 ADMIN_OTP_REQUIRED = os.getenv("ADMIN_OTP_REQUIRED", "true").lower() in ("1", "true", "yes")
 ADMIN_OTP_TTL_MINUTES = int(os.getenv("ADMIN_OTP_TTL_MINUTES", "10"))
+# "Continue with Google" (accounts/google.py): the OAuth client ID from Google Cloud Console (public, not a
+# secret; the frontend has the same value in NEXT_PUBLIC_GOOGLE_CLIENT_ID). Empty: Google sign-in is off.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 
 
 MAILERS = {

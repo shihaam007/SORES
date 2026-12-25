@@ -190,7 +190,7 @@ export default function LoginPage() {
       <p className="mt-2 text-center text-sm text-muted">{t.auth.signInSubtitle}</p>
 
       <div className="mt-8">
-        <OAuthButtons />
+        <OAuthButtons onBusy={setSuccess} />
       </div>
       <OrDivider />
 
