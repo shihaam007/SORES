@@ -194,6 +194,8 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 OPENALEX_API_KEY = os.getenv("OPENALEX_API_KEY", "")
 # WhatsApp notices (notifications/whatsapp.py): switched on/off by the Super Admin in the dashboard
 # (System Settings: whatsapp_enabled). The API URL and token stay here, never in the database.
+# Replies people send to the SORES number reach api/v1/whatsapp/webhook?token=<this secret> (from WAHA).
+WHATSAPP_WEBHOOK_SECRET = os.getenv("WHATSAPP_WEBHOOK_SECRET", "")
 WHATSAPP_API_URL = os.getenv("WHATSAPP_API_URL", "")
 WHATSAPP_API_TOKEN = os.getenv("WHATSAPP_API_TOKEN", "")
 # A search costs $0.001 and OpenAlex gives $1 free a day; the rest comes from the prepaid balance.

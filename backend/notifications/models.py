@@ -50,3 +50,21 @@ class Notification(TimeStampedModel):
         db_table = "notifications"
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["recipient", "read_at", "-created_at"])]
+
+
+class WhatsAppMessage(TimeStampedModel):
+    """A message someone sent to the SORES WhatsApp number (received from WAHA's webhook)."""
+
+    wa_id = models.CharField(max_length=200, unique=True)  # WhatsApp's message id: a repeated webhook is stored once
+    phone = models.CharField(max_length=30, db_index=True)  # +252612345678
+    name = models.CharField(max_length=150, blank=True, default="")  # the sender's WhatsApp display name
+    body = models.TextField(max_length=4000, blank=True, default="")
+    has_media = models.BooleanField(default=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="whatsapp_messages"
+    )  # the SORES account with this phone number, if any
+    received_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        db_table = "notification_whatsapp_messages"
+        ordering = ["-received_at"]

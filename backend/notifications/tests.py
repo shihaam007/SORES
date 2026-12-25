@@ -224,3 +224,63 @@ class WhatsAppTests(APITestCase):
         req = urlopen.call_args.args[0]
         self.assertEqual(req.get_header("Authorization"), "Bearer t")
         self.assertEqual(json.loads(req.data)["to"], "252612345678")
+
+
+@override_settings(WHATSAPP_WEBHOOK_SECRET="s3cret", PUBLIC_API_URL="https://sores.so/api/v1")
+class WhatsAppRepliesTests(RBACBase):
+    """Replies people send to the SORES number: stored from WAHA's webhook, listed for the Super Admin."""
+
+    def event(self, **payload):
+        base = {"id": "false_252612345678@c.us_ABC", "timestamp": 1767000000, "from": "252612345678@c.us",
+                "fromMe": False, "body": "Mahadsanid!", "hasMedia": False, "_data": {"notifyName": "Asha"}}
+        return {"event": "message", "session": "default", "payload": {**base, **payload}}
+
+    def hook(self, data, token="s3cret"):
+        self.client.credentials()
+        return self.client.post(f"/api/v1/whatsapp/webhook?token={token}", data, format="json")
+
+    def test_reply_is_stored_once_and_linked_to_the_account(self):
+        from .models import WhatsAppMessage
+
+        asha = self.make("asha@sores.test", phone="+252612345678")
+        self.assertEqual(self.hook(self.event()).status_code, 200)
+        self.assertEqual(self.hook(self.event()).status_code, 200)  # WAHA retry: still one row
+        m = WhatsAppMessage.objects.get()
+        self.assertEqual((m.phone, m.name, m.body, m.user), ("+252612345678", "Asha", "Mahadsanid!", asha))
+
+        self.as_(self.root)
+        res = self.get("admin/whatsapp/messages")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["count"], 1)
+        self.assertEqual(res.data["results"][0]["user"]["email"], "asha@sores.test")
+        self.assertEqual(self.get("admin/whatsapp/messages", search="nothing").data["count"], 0)
+
+    def test_wrong_token_and_skipped_events(self):
+        from .models import WhatsAppMessage
+
+        self.assertEqual(self.hook(self.event(), token="nope").status_code, 403)
+        self.assertEqual(self.hook(self.event(), token="").status_code, 403)
+        self.hook(self.event(id="a", fromMe=True))  # our own message
+        self.hook(self.event(id="b", **{"from": "12036304@g.us"}))  # a group
+        self.hook({"event": "session.status", "payload": {}})
+        self.hook(["not", "an", "object"])
+        self.assertEqual(WhatsAppMessage.objects.count(), 0)
+
+    def test_only_settings_managers_see_replies(self):
+        self.as_(self.make("plain@sores.test"))
+        self.assertEqual(self.get("admin/whatsapp/messages").status_code, 403)
+
+    @override_settings(WHATSAPP_API_URL="http://waha:3000", WHATSAPP_API_TOKEN="k")
+    def test_linked_session_gets_the_webhook_added(self):
+        from . import whatsapp
+
+        calls = []
+
+        def fake(method, path="", body=None, timeout=10):
+            calls.append((method, path, body))
+            return {"status": "WORKING", "config": {}} if method == "GET" else {}
+
+        with mock.patch("notifications.whatsapp._request", side_effect=fake):
+            whatsapp.session_status()
+        put = [c for c in calls if c[0] == "PUT"]
+        self.assertEqual(put[0][2]["config"]["webhooks"][0]["url"], "https://sores.so/api/v1/whatsapp/webhook?token=s3cret")

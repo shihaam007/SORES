@@ -15,6 +15,7 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
 from accounts.audit import log_action
@@ -162,3 +163,60 @@ class WhatsAppSessionView(APIView):
         if res.status_code == 200 and res.data["configured"]:
             log_action(request.user, f"whatsapp.{act}", None, request=request)
         return res
+
+
+class WhatsAppWebhookView(APIView):
+    """
+    POST whatsapp/webhook?token=<WHATSAPP_WEBHOOK_SECRET>: WAHA delivers messages people send to the SORES number.
+    No login (WAHA calls it), so the secret token is required; a wrong or missing token gets 403.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(exclude=True)
+    def post(self, request):
+        import hmac
+
+        from django.conf import settings
+
+        from . import whatsapp
+
+        secret = getattr(settings, "WHATSAPP_WEBHOOK_SECRET", "")
+        token = request.query_params.get("token", "")
+        if not secret or not hmac.compare_digest(token.encode(), secret.encode()):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        try:
+            whatsapp.save_incoming(request.data if isinstance(request.data, dict) else {})
+        except Exception as exc:  # noqa: BLE001 - always answer 200 so WAHA does not retry forever
+            whatsapp.log.warning("WhatsApp reply not stored: %s", exc)
+        return Response({"ok": True})
+
+
+class WhatsAppMessagesView(APIView):
+    """GET admin/whatsapp/messages?search=: replies people sent to the SORES WhatsApp number, newest first."""
+
+    permission_classes = [HasPerm.of(P.SETTINGS_MANAGE)]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        from .models import WhatsAppMessage
+
+        qs = WhatsAppMessage.objects.select_related("user")
+        q = request.query_params.get("search", "").strip()
+        if q:
+            qs = qs.filter(Q(phone__icontains=q) | Q(name__icontains=q) | Q(body__icontains=q) | Q(user__email__icontains=q))
+        page = AdminPagination()
+        rows = page.paginate_queryset(qs, request, view=self)
+        return page.get_paginated_response([
+            {
+                "id": str(m.id),
+                "phone": m.phone,
+                "name": m.name,
+                "body": m.body,
+                "has_media": m.has_media,
+                "received_at": m.received_at.isoformat(),
+                "user": {"id": str(m.user.id), "full_name": m.user.full_name, "email": m.user.email} if m.user else None,
+            }
+            for m in rows
+        ])

@@ -92,6 +92,22 @@ def _post(phone, text):
 
 # ---- WAHA session (Super Admin page: start, scan the QR code, see the linked number, log out) ----
 
+def webhook_url():
+    """Where WAHA sends incoming messages (None when WHATSAPP_WEBHOOK_SECRET is not set)."""
+    secret = getattr(settings, "WHATSAPP_WEBHOOK_SECRET", "")
+    return f"{settings.PUBLIC_API_URL}/whatsapp/webhook?token={secret}" if secret else None
+
+
+def _session_config():
+    url = webhook_url()
+    return {"webhooks": [{"url": url, "events": ["message"]}]} if url else {}
+
+
+def _has_webhook(data):
+    url = webhook_url()
+    return not url or any(h.get("url") == url for h in ((data.get("config") or {}).get("webhooks") or []))
+
+
 def session_status():
     """{"status": STOPPED | STARTING | SCAN_QR_CODE | WORKING | FAILED | MISSING, "me": {"id", "pushName"} | None}."""
     try:
@@ -100,6 +116,12 @@ def session_status():
         if exc.code == 404:
             return {"status": "MISSING", "me": None}
         raise
+    if not _has_webhook(data):
+        # Session linked before replies were collected: add the webhook (WAHA restarts it, no new QR code).
+        try:
+            _request("PUT", f"/api/sessions/{SESSION}", {"config": _session_config()})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("WAHA webhook not set: %s", exc)
     me = data.get("me") or None
     return {"status": data.get("status") or "STOPPED", "me": me and {"id": me.get("id", ""), "pushName": me.get("pushName", "")}}
 
@@ -110,7 +132,7 @@ def session_start():
         _request("POST", f"/api/sessions/{SESSION}/start")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
-            _request("POST", "/api/sessions", {"name": SESSION, "start": True})
+            _request("POST", "/api/sessions", {"name": SESSION, "start": True, "config": _session_config()})
         elif exc.code != 422:  # 422: already started
             raise
     return session_status()
@@ -122,6 +144,42 @@ def session_qr():
     if data.get("data"):
         return f"data:{data.get('mimetype') or 'image/png'};base64,{data['data']}"
     return None
+
+
+def save_incoming(event):
+    """Store one WAHA "message" event (a reply someone sent). Returns the WhatsAppMessage, or None if skipped."""
+    from datetime import UTC, datetime
+
+    from accounts.models import User
+
+    from .models import WhatsAppMessage
+
+    if (event or {}).get("event") != "message":
+        return None
+    p = event.get("payload") or {}
+    sender = str(p.get("from") or "")
+    # Only people writing to us: not our own messages, groups, channels or status updates.
+    if p.get("fromMe") or not sender.endswith("@c.us") or not p.get("id"):
+        return None
+    phone = normalize_phone("+" + sender.split("@")[0]) or ("+" + sender.split("@")[0])[:30]
+    try:
+        when = datetime.fromtimestamp(int(p.get("timestamp")), tz=UTC)
+    except (TypeError, ValueError, OverflowError, OSError):
+        when = datetime.now(tz=UTC)
+    data = p.get("_data") or {}
+    name = str(data.get("notifyName") or (data.get("Info") or {}).get("PushName") or p.get("notifyName") or "")[:150]
+    msg, _ = WhatsAppMessage.objects.get_or_create(
+        wa_id=str(p["id"])[:200],
+        defaults={
+            "phone": phone,
+            "name": name,
+            "body": str(p.get("body") or "")[:4000],
+            "has_media": bool(p.get("hasMedia")),
+            "user": User.objects.filter(phone=phone).order_by("date_joined").first(),
+            "received_at": when,
+        },
+    )
+    return msg
 
 
 def session_logout():
