@@ -188,7 +188,7 @@ export function BottomNav({
           type="button"
           onClick={onBack}
           disabled={isFirst}
-          className="rounded-lg border border-line bg-white px-5 py-2.5 text-sm font-medium text-[var(--form-accent)] transition-colors hover:bg-soft disabled:invisible"
+          className="shrink-0 rounded-lg border border-line bg-white px-4 py-2.5 sm:px-5 text-sm font-medium text-[var(--form-accent)] transition-colors hover:bg-soft disabled:invisible"
         >
           {t.public.back}
         </button>
@@ -197,7 +197,7 @@ export function BottomNav({
           type="button"
           onClick={onPrimary}
           disabled={primaryDisabled}
-          className="rounded-lg bg-[var(--form-accent)] px-6 py-2.5 text-sm font-semibold text-white shadow-soft transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+          className="shrink-0 rounded-lg bg-[var(--form-accent)] px-5 py-2.5 sm:px-6 text-sm font-semibold text-white shadow-soft transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {primaryLabel}
         </button>

@@ -104,7 +104,7 @@ export function Tabs<K extends string>({
     refs.current[k]?.focus();
   }
   return (
-    <div role="tablist" aria-label={label} className={`flex gap-1 ${size === "md" ? "border-b border-line" : "rounded-lg bg-soft p-1"}`}>
+    <div role="tablist" aria-label={label} className={`flex flex-wrap gap-1 ${size === "md" ? "border-b border-line" : "rounded-lg bg-soft p-1"}`}>
       {tabs.map((tab, i) => {
         const active = tab.key === value;
         return (
@@ -166,10 +166,10 @@ export function Dialog({
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className={`m-auto w-[calc(100%-2rem)] ${wide ? "max-w-2xl" : "max-w-lg"} rounded-2xl border border-line bg-surface p-0 text-primary shadow-lift backdrop:bg-ink/50`}
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto ${wide ? "max-w-2xl" : "max-w-lg"} rounded-2xl border border-line bg-surface p-0 text-primary shadow-lift backdrop:bg-ink/50`}
     >
       {open && (
-        <div className="p-6">
+        <div className="p-5 sm:p-6">
           <h2 id={titleId} className="font-display text-xl">
             {title}
           </h2>

@@ -199,7 +199,7 @@ export default function FormWorkspacePage() {
             <ArrowRightIcon className="size-4 rotate-180 rtl:rotate-0" />
             {t.header.back}
           </Link>
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
             <h1 className="truncate font-display text-lg" dir="auto">
               {doc.title || t.common.untitled}
             </h1>
