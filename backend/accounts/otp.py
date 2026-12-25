@@ -9,16 +9,13 @@ Super Admin sign-in, step 2: a 6-digit code sent to the admin's email with Resen
 Only an HMAC of the code is stored. A code lasts ADMIN_OTP_TTL_MINUTES, allows MAX_ATTEMPTS tries and
 works once; a wrong code counts as a failed sign-in for the lockout (accounts/security.py).
 Without RESEND_API_KEY: in DEBUG the code goes to the server log; otherwise sign-in stops with 503.
-Only the standard library is used to call Resend (no new packages).
+The email goes through notifications/email.py (Resend).
 """
 
 import hashlib
 import hmac
-import json
 import logging
 import secrets
-import urllib.error
-import urllib.request
 from datetime import timedelta
 from html import escape
 
@@ -27,12 +24,13 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import exceptions, status
 
+from notifications.email import EmailNotSent, send_email
+
 from .audit import client_ip
 from .models import LoginChallenge, User
 
 log = logging.getLogger(__name__)
 
-RESEND_URL = "https://api.resend.com/emails"
 MAX_ATTEMPTS = 5
 MAX_SENDS = 5
 RESEND_COOLDOWN_SECONDS = 60
@@ -131,30 +129,12 @@ def _message(user, code, request):
 
 def send(user, code, request):
     subject, text, html = _message(user, code, request)
-    key = settings.RESEND_API_KEY
-    if not key:
-        if settings.DEBUG:
-            log.warning("RESEND_API_KEY is not set (DEBUG): admin sign-in code for %s is %s", user.email, code)
-            return
-        log.error("RESEND_API_KEY is not set: admin sign-in codes cannot be sent.")
-        raise OtpUnavailable()
-    body = json.dumps(
-        {"from": settings.RESEND_FROM, "to": [user.email], "subject": subject, "text": text, "html": html}
-    ).encode()
-    req = urllib.request.Request(
-        RESEND_URL,
-        data=body,
-        method="POST",
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "SORES/1.0"},
-    )
+    if not settings.RESEND_API_KEY and settings.DEBUG:
+        log.warning("RESEND_API_KEY is not set (DEBUG): admin sign-in code for %s is %s", user.email, code)
+        return
     try:
-        with urllib.request.urlopen(req, timeout=10) as res:
-            res.read()
-    except urllib.error.HTTPError as exc:
-        detail = exc.read()[:300].decode("utf-8", "replace")
-        log.error("Resend refused the admin sign-in email (HTTP %s): %s", exc.code, detail)
-        raise OtpUnavailable() from None
-    except Exception as exc:  # noqa: BLE001 - network errors, timeouts
+        send_email(user.email, subject, text, html)
+    except EmailNotSent as exc:
         log.error("Admin sign-in email not sent: %s", exc)
         raise OtpUnavailable() from None
 

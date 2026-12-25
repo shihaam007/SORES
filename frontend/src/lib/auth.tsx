@@ -39,7 +39,7 @@ interface AuthState {
   verifyLoginCode: (challenge: string, code: string) => Promise<User>;
   resendLoginCode: (challenge: string) => Promise<LoginChallenge>;
   /** Continue with Google: the ID token from Google's button -> signed in (a new email gets a Free account). */
-  googleSignIn: (credential: string) => Promise<User>;
+  googleSignIn: (credential: string, locale?: Locale) => Promise<User>;
   register: (data: RegisterData) => Promise<User>;
   /** PATCH /me and keep the signed-in user in sync everywhere. */
   updateProfile: (data: ProfileUpdate) => Promise<User>;
@@ -138,10 +138,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const googleSignIn = useCallback(
-    async (credential: string) => {
+    async (credential: string, locale?: Locale) => {
       const t = await api<{ access: string; refresh: string }>("/auth/google", {
         method: "POST",
-        body: JSON.stringify({ credential }),
+        body: JSON.stringify({ credential, locale }),
       });
       return signInWith(t);
     },

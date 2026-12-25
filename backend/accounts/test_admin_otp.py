@@ -32,7 +32,7 @@ class AdminOtpTests(APITestCase):
     def setUp(self):
         self.root = User.objects.create_superuser("root@sores.test", PW, full_name="Root")
         self.student = User.objects.create_user("student@sores.test", PW, full_name="Stu", role="student")
-        patcher = mock.patch("accounts.otp.urllib.request.urlopen")
+        patcher = mock.patch("notifications.email.urllib.request.urlopen")
         self.urlopen = patcher.start()
         self.addCleanup(patcher.stop)
 

@@ -113,6 +113,8 @@ class LoginResendView(NoAuthMixin, APIView):
 
 class GoogleSerializer(serializers.Serializer):
     credential = serializers.CharField(max_length=4096)
+    # Language of the page: a new account (and its welcome email) uses it.
+    locale = serializers.ChoiceField(choices=User.Locale.choices, required=False)
 
 
 class GoogleLoginView(NoAuthMixin, APIView):
@@ -127,7 +129,7 @@ class GoogleLoginView(NoAuthMixin, APIView):
 
         body = GoogleSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        tokens, created = google.sign_in(request, body.validated_data["credential"])
+        tokens, created = google.sign_in(request, body.validated_data["credential"], body.validated_data.get("locale"))
         return Response({**tokens, "created": created}, status=status.HTTP_201_CREATED if created else 200)
 
 
