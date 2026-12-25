@@ -12,20 +12,32 @@ import { useLocale } from "@/lib/locale";
 /** OAuth client ID from Google Cloud Console (public). Empty: the Google button explains it is unavailable. */
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 
-interface GoogleIdApi {
-  initialize(options: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: "popup" }): void;
-  renderButton(parent: HTMLElement, options: Record<string, string | number>): void;
+interface TokenResponse {
+  access_token?: string;
+  error?: string;
+}
+interface TokenClient {
+  requestAccessToken(options?: { prompt?: string }): void;
+}
+interface GoogleOAuth2 {
+  initTokenClient(options: {
+    client_id: string;
+    scope: string;
+    prompt?: string;
+    callback: (r: TokenResponse) => void;
+    error_callback?: (e: { type: string }) => void;
+  }): TokenClient;
 }
 declare global {
   interface Window {
-    google?: { accounts: { id: GoogleIdApi } };
+    google?: { accounts: { oauth2: GoogleOAuth2 } };
   }
 }
 
 let gisScript: Promise<void> | null = null;
 /** Google Identity Services, loaded once and only on the pages that show the button. */
 function loadGoogle(): Promise<void> {
-  if (window.google?.accounts?.id) return Promise.resolve();
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
   gisScript ??= new Promise<void>((resolve, reject) => {
     const s = document.createElement("script");
     s.src = "https://accounts.google.com/gsi/client";
@@ -40,46 +52,6 @@ function loadGoogle(): Promise<void> {
   return gisScript;
 }
 
-/** Google's own "Continue with Google" button; calls onCredential with the ID token Google returns. */
-function GoogleButton({ onCredential, onUnavailable }: { onCredential: (c: string) => void; onUnavailable: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { locale } = useLocale();
-  const callback = useRef(onCredential);
-  const unavailable = useRef(onUnavailable);
-  useEffect(() => {
-    callback.current = onCredential;
-    unavailable.current = onUnavailable;
-  });
-
-  useEffect(() => {
-    let cancelled = false;
-    loadGoogle()
-      .then(() => {
-        const el = ref.current;
-        const id = window.google?.accounts.id;
-        if (cancelled || !el || !id) return;
-        id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => callback.current(r.credential), ux_mode: "popup" });
-        el.replaceChildren();
-        id.renderButton(el, {
-          type: "standard",
-          theme: "outline",
-          size: "large",
-          text: "continue_with",
-          shape: "rectangular",
-          logo_alignment: "center",
-          width: Math.min(400, Math.max(200, el.offsetWidth)),
-          locale,
-        });
-      })
-      .catch(() => !cancelled && unavailable.current());
-    return () => {
-      cancelled = true;
-    };
-  }, [locale]);
-
-  return <div ref={ref} className="flex min-h-[44px] w-full justify-center" />;
-}
-
 function GoogleMark() {
   return (
     <svg aria-hidden viewBox="0 0 24 24" className="size-[18px]">
@@ -92,23 +64,24 @@ function GoogleMark() {
 }
 
 /**
- * The Google button: signs in or creates a Free account (POST auth/google; a new account gets a welcome email),
- * then goes on like the email sign-in; `onBusy(true)` lets the page keep its form while the redirect happens.
+ * "Continue with Google": a plain button (no account shown on it). A click opens Google's account chooser;
+ * the access token Google returns signs in or creates a Free account (POST auth/google; a new account gets a
+ * welcome email), then it goes on like the email sign-in. `onBusy(true)` keeps the page's form during the redirect.
  */
 export function OAuthButtons({ onBusy }: { onBusy?: (busy: boolean) => void }) {
   const { t, locale } = useLocale();
   const { googleSignIn } = useAuth();
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
-  const [googleReady, setGoogleReady] = useState(Boolean(GOOGLE_CLIENT_ID));
   const [pending, setPending] = useState(false);
+  const client = useRef<TokenClient | null>(null);
 
-  async function onCredential(credential: string) {
+  async function signIn(accessToken: string) {
     setNote(null);
     setPending(true);
     onBusy?.(true);
     try {
-      const me = await googleSignIn(credential, locale);
+      const me = await googleSignIn(accessToken, locale);
       router.replace(afterSignIn(me));
     } catch (err) {
       onBusy?.(false);
@@ -124,23 +97,54 @@ export function OAuthButtons({ onBusy }: { onBusy?: (busy: boolean) => void }) {
       );
     }
   }
+  // Google calls back long after the render that set it up: always reach the latest signIn.
+  const latest = useRef(signIn);
+  useEffect(() => {
+    latest.current = signIn;
+  });
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return;
+    let cancelled = false;
+    loadGoogle()
+      .then(() => {
+        const oauth2 = window.google?.accounts.oauth2;
+        if (cancelled || !oauth2) return;
+        client.current = oauth2.initTokenClient({
+          client_id: GOOGLE_CLIENT_ID,
+          scope: "openid email profile",
+          prompt: "select_account",
+          // No token (the person said no on Google's screen): nothing to report.
+          callback: (r) => r.access_token && latest.current(r.access_token),
+        });
+      })
+      .catch(() => {
+        client.current = null;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function onGoogle() {
+    setNote(null);
+    // Opened straight from the click, so the browser does not block Google's window.
+    if (client.current) client.current.requestAccessToken({ prompt: "select_account" });
+    else setNote(t.auth.googleUnavailable);
+  }
 
   return (
     <div className="space-y-2.5">
-      {googleReady ? (
-        <div className={pending ? "pointer-events-none opacity-60" : undefined} aria-busy={pending}>
-          <GoogleButton onCredential={onCredential} onUnavailable={() => setGoogleReady(false)} />
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setNote(t.auth.googleUnavailable)}
-          className={buttonClass("outline", "md", "w-full")}
-        >
-          <GoogleMark />
-          {t.auth.google}
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={onGoogle}
+        disabled={pending}
+        aria-busy={pending}
+        className={buttonClass("outline", "md", "w-full disabled:opacity-60")}
+      >
+        <GoogleMark />
+        {t.auth.google}
+      </button>
       {note && (
         <p role="status" className="rounded-lg bg-highlight/40 px-3.5 py-2.5 text-sm">
           {note}

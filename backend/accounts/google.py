@@ -1,15 +1,18 @@
 """
-Sign in / sign up with Google (POST auth/google {credential}).
+Sign in / sign up with Google (POST auth/google {access_token} or {credential}).
 
-The login page shows Google's own button (Google Identity Services). Google gives the browser an
-ID token (`credential`); this module checks it with Google and signs the person in:
+The login page has a plain "Continue with Google" button: it opens Google's account chooser
+(Google Identity Services, token client) and Google gives the browser an access token. An ID token
+(`credential`, from Google's own rendered button) is also accepted. This module checks the token with
+Google and signs the person in:
 - an existing account with the same email signs in;
 - a new email gets a new account on the Free plan, exactly like the email sign-up (accounts/serializers.py),
   in the language of the page, and a welcome email (notifications/welcome.py);
 - a Super Admin cannot use Google: their sign-in is email + password + email code (accounts/otp.py).
 
-The token is checked at Google's tokeninfo endpoint (signature, expiry) and then here: it must be for our
-GOOGLE_CLIENT_ID, from Google, and for a verified email. Only the standard library is used.
+The token is checked at Google's tokeninfo endpoint (validity, expiry) and then here: it must be for our
+GOOGLE_CLIENT_ID (a token made for another app is refused) and for a verified email. Only the standard
+library is used.
 """
 
 import json
@@ -33,6 +36,7 @@ from .models import LoginAttempt, User
 log = logging.getLogger(__name__)
 
 TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
+USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 INVALID = "Google sign-in failed. Please try again."
 
@@ -43,26 +47,62 @@ class GoogleUnavailable(exceptions.APIException):
     default_code = "google_unavailable"
 
 
-def verify_credential(credential):
-    """The checked claims of a Google ID token (email lower-cased), or AuthenticationFailed."""
-    client_id = settings.GOOGLE_CLIENT_ID
-    if not client_id:
-        raise GoogleUnavailable()
-    if not credential or len(credential) > 4096:
-        raise exceptions.AuthenticationFailed(INVALID, code="google_invalid")
-    url = f"{TOKENINFO_URL}?{urllib.parse.urlencode({'id_token': credential})}"
-    req = urllib.request.Request(url, headers={"User-Agent": "SORES/1.0"})
+def _google_json(url, token=None):
+    """GET a Google endpoint. A refused token -> 401; Google not reachable -> 503."""
+    headers = {"User-Agent": "SORES/1.0"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     try:
-        with urllib.request.urlopen(req, timeout=10) as res:
-            claims = json.load(res)
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=10) as res:
+            return json.load(res)
     except urllib.error.HTTPError as exc:
-        if exc.code == 400:  # Google: not a valid / expired token
+        if exc.code in (400, 401):  # Google: not a valid / expired token
             raise exceptions.AuthenticationFailed(INVALID, code="google_invalid") from None
-        log.error("Google tokeninfo error: HTTP %s", exc.code)
+        log.error("Google error: HTTP %s from %s", exc.code, url.split("?")[0])
         raise GoogleUnavailable() from None
     except Exception as exc:  # noqa: BLE001 - network errors, timeouts, bad JSON
-        log.error("Google tokeninfo not reachable: %s", exc)
+        log.error("Google not reachable: %s", exc)
         raise GoogleUnavailable() from None
+
+
+def _check_token(token):
+    if not settings.GOOGLE_CLIENT_ID:
+        raise GoogleUnavailable()
+    if not token or len(token) > 4096:
+        raise exceptions.AuthenticationFailed(INVALID, code="google_invalid")
+
+
+def verify_access_token(token):
+    """The account behind an access token from Google's account chooser (email lower-cased)."""
+    _check_token(token)
+    info = _google_json(f"{TOKENINFO_URL}?{urllib.parse.urlencode({'access_token': token})}")
+    email = (info.get("email") or "").strip().lower()
+    try:
+        expired = int(info.get("expires_in", 0)) <= 0
+    except (TypeError, ValueError):
+        expired = True
+    if (
+        settings.GOOGLE_CLIENT_ID not in (info.get("aud"), info.get("azp"))
+        or str(info.get("email_verified")).lower() != "true"
+        or not email
+        or expired
+    ):
+        raise exceptions.AuthenticationFailed(INVALID, code="google_invalid")
+    claims = {"email": email}
+    try:  # the name only; the account itself is already checked above
+        profile = _google_json(USERINFO_URL, token)
+        if (profile.get("email") or "").strip().lower() == email:
+            claims["name"] = profile.get("name") or ""
+    except exceptions.APIException:
+        pass
+    return claims
+
+
+def verify_credential(credential):
+    """The checked claims of a Google ID token (email lower-cased), or AuthenticationFailed."""
+    _check_token(credential)
+    client_id = settings.GOOGLE_CLIENT_ID
+    claims = _google_json(f"{TOKENINFO_URL}?{urllib.parse.urlencode({'id_token': credential})}")
 
     email = (claims.get("email") or "").strip().lower()
     try:
@@ -95,9 +135,9 @@ def _create_account(claims, request, locale=None):
     return user
 
 
-def sign_in(request, credential, locale=None):
-    """-> ({access, refresh}, created) for the Google account in `credential`."""
-    claims = verify_credential(credential)
+def sign_in(request, credential=None, locale=None, access_token=None):
+    """-> ({access, refresh}, created) for the Google account in `access_token` or `credential`."""
+    claims = verify_access_token(access_token) if access_token else verify_credential(credential)
     email = claims["email"]
     user = User.objects.filter(email=email).first()
     created = False
