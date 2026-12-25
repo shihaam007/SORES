@@ -38,6 +38,8 @@ interface AuthState {
   login: (email: string, password: string) => Promise<User | LoginChallenge>;
   verifyLoginCode: (challenge: string, code: string) => Promise<User>;
   resendLoginCode: (challenge: string) => Promise<LoginChallenge>;
+  /** Continue with Google: the ID token from Google's button -> signed in (a new email gets a Free account). */
+  googleSignIn: (credential: string) => Promise<User>;
   register: (data: RegisterData) => Promise<User>;
   /** PATCH /me and keep the signed-in user in sync everywhere. */
   updateProfile: (data: ProfileUpdate) => Promise<User>;
@@ -135,6 +137,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [signInWith],
   );
 
+  const googleSignIn = useCallback(
+    async (credential: string) => {
+      const t = await api<{ access: string; refresh: string }>("/auth/google", {
+        method: "POST",
+        body: JSON.stringify({ credential }),
+      });
+      return signInWith(t);
+    },
+    [signInWith],
+  );
+
   const resendLoginCode = useCallback(
     (challenge: string) =>
       api<LoginChallenge>("/auth/login/resend", { method: "POST", body: JSON.stringify({ challenge }) }),
@@ -177,7 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, verifyLoginCode, resendLoginCode, register, updateProfile, refresh, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyLoginCode, resendLoginCode, googleSignIn, register, updateProfile, refresh, logout }}>
       {children}
     </AuthContext.Provider>
   );

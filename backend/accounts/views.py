@@ -111,6 +111,26 @@ class LoginResendView(NoAuthMixin, APIView):
         return Response(security.resend_login_code(request, body.validated_data["challenge"]))
 
 
+class GoogleSerializer(serializers.Serializer):
+    credential = serializers.CharField(max_length=4096)
+
+
+class GoogleLoginView(NoAuthMixin, APIView):
+    """POST /api/v1/auth/google {credential} -> {access, refresh, created}: sign in or sign up with Google."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "google_login"
+
+    @extend_schema(request=GoogleSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        from . import google
+
+        body = GoogleSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        tokens, created = google.sign_in(request, body.validated_data["credential"])
+        return Response({**tokens, "created": created}, status=status.HTTP_201_CREATED if created else 200)
+
+
 class RefreshSerializer(serializers.Serializer):
     refresh = serializers.CharField()
 
