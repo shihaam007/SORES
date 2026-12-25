@@ -2,22 +2,78 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { isLoginChallenge, useAuth, type LoginChallenge } from "@/lib/auth";
 import { afterSignIn } from "@/lib/chat";
 import { useLocale } from "@/lib/locale";
 
 export default function LoginPage() {
-  const { login, user } = useAuth();
+  const { login, verifyLoginCode, resendLoginCode, user } = useAuth();
   const { t } = useLocale();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(false);
+  // Super Admin: step 2, the code sent to the email.
+  const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
+  const [resendIn, setResendIn] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const id = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [resendIn]);
+
+  function codeError(err: unknown) {
+    if (err instanceof ApiError && err.status === 401) return t.auth.otpInvalid;
+    if (err instanceof ApiError && err.status === 503) return t.auth.otpUnavailable;
+    return err instanceof Error ? err.message : t.common.error;
+  }
+
+  async function onVerify(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!challenge) return;
+    const form = new FormData(e.currentTarget);
+    setError(null);
+    setNotice(null);
+    setPending(true);
+    try {
+      setSuccess(true);
+      const me = await verifyLoginCode(challenge.challenge, String(form.get("code")).replace(/\s/g, ""));
+      setTimeout(() => router.replace(afterSignIn(me)), 600);
+    } catch (err) {
+      setSuccess(false);
+      setError(codeError(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onResend() {
+    if (!challenge) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const next = await resendLoginCode(challenge.challenge);
+      setChallenge(next);
+      setResendIn(next.resend_in);
+      setNotice(t.auth.otpResent);
+    } catch (err) {
+      setError(codeError(err));
+    }
+  }
+
+  function startOver() {
+    setChallenge(null);
+    setError(null);
+    setNotice(null);
+    setSuccess(false);
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -26,8 +82,14 @@ export default function LoginPage() {
     setPending(true);
     try {
       setSuccess(true);
-      const me = await login(String(form.get("email")).trim(), String(form.get("password")));
-      setTimeout(() => router.replace(afterSignIn(me)), 600);
+      const res = await login(String(form.get("email")).trim(), String(form.get("password")));
+      if (isLoginChallenge(res)) {
+        setSuccess(false);
+        setChallenge(res);
+        setResendIn(res.resend_in);
+        return;
+      }
+      setTimeout(() => router.replace(afterSignIn(res)), 600);
     } catch (err) {
       setSuccess(false);
       setError(
@@ -44,6 +106,64 @@ export default function LoginPage() {
 
   // Still signed in: offer to continue or sign out first (switch account) instead of redirecting.
   if (user && !success) return <SignedInNotice mode="login" />;
+
+  if (challenge) {
+    return (
+      <>
+        <h1 className="text-center font-display text-[32px] leading-[1.1]">{t.auth.otpTitle}</h1>
+        <p className="mt-2 text-center text-sm text-muted">{t.auth.otpSubtitle(challenge.email_hint)}</p>
+
+        <form onSubmit={onVerify} className="mt-8 space-y-4">
+          <Input
+            label={t.auth.otpCode}
+            id="code"
+            name="code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9 ]{6,7}"
+            maxLength={7}
+            placeholder="123456"
+            dir="ltr"
+            autoFocus
+            required
+            className="text-center font-mono text-2xl tracking-[0.5em]"
+          />
+          <ErrorNote message={error} />
+          {notice && !error && (
+            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+              {notice}
+            </p>
+          )}
+          {success && !error && !pending && (
+            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+              {t.auth.signInSuccess}
+            </p>
+          )}
+          <Button type="submit" size="lg" disabled={pending || (success && !error)} className="w-full">
+            {pending ? t.auth.otpPending : t.auth.otpSubmit}
+          </Button>
+        </form>
+
+        <div className="mt-6 flex items-center justify-between text-sm">
+          <button
+            type="button"
+            onClick={startOver}
+            className="font-medium text-muted underline-offset-2 hover:text-primary hover:underline"
+          >
+            {t.auth.otpBack}
+          </button>
+          <button
+            type="button"
+            onClick={onResend}
+            disabled={resendIn > 0}
+            className="font-medium text-primary underline-offset-2 hover:text-primary-hover hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+          >
+            {resendIn > 0 ? t.auth.otpResendIn(resendIn) : t.auth.otpResend}
+          </button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>

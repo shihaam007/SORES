@@ -7,6 +7,7 @@ from rest_framework import exceptions, generics, mixins, permissions, serializer
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -62,7 +63,10 @@ class RegisterView(NoAuthMixin, generics.CreateAPIView):
 
 
 class LoginView(NoAuthMixin, APIView):
-    """POST /api/v1/auth/login {email, password} -> {access, refresh}. Waa la diiwaangeliyaa, xannibaadna leh."""
+    """POST /api/v1/auth/login {email, password} -> {access, refresh}. Waa la diiwaangeliyaa, xannibaadna leh.
+
+    Super Admin: {otp_required, challenge, email_hint, ...} instead; auth/login/verify gives the tokens.
+    """
 
     @extend_schema(request=LoginSerializer, responses=TokenPairSerializer)
     def post(self, request):
@@ -70,6 +74,41 @@ class LoginView(NoAuthMixin, APIView):
         body.is_valid(raise_exception=True)
         tokens = security.login(request, body.validated_data["email"], body.validated_data["password"])
         return Response(tokens)
+
+
+class LoginCodeSerializer(serializers.Serializer):
+    challenge = serializers.CharField(max_length=64)
+    code = serializers.CharField(max_length=12)
+
+
+class ResendCodeSerializer(serializers.Serializer):
+    challenge = serializers.CharField(max_length=64)
+
+
+class LoginVerifyView(NoAuthMixin, APIView):
+    """POST /api/v1/auth/login/verify {challenge, code} -> {access, refresh}: Super Admin, step 2 (email code)."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "admin_otp"
+
+    @extend_schema(request=LoginCodeSerializer, responses=TokenPairSerializer)
+    def post(self, request):
+        body = LoginCodeSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return Response(security.verify_login_code(request, body.validated_data["challenge"], body.validated_data["code"]))
+
+
+class LoginResendView(NoAuthMixin, APIView):
+    """POST /api/v1/auth/login/resend {challenge}: a new email code (once a minute at most)."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "admin_otp"
+
+    @extend_schema(request=ResendCodeSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        body = ResendCodeSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return Response(security.resend_login_code(request, body.validated_data["challenge"]))
 
 
 class RefreshSerializer(serializers.Serializer):

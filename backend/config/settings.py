@@ -148,7 +148,8 @@ REST_FRAMEWORK = {
     # JWT + hubinta session-ka (revoked = 401) + maintenance mode — eeg accounts/security.py
     "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.security.SoresJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour", "paper_file": "30/hour"},
+    "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour", "paper_file": "30/hour",
+                               "admin_otp": "30/hour"},
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -200,6 +201,14 @@ WHATSAPP_API_TOKEN = os.getenv("WHATSAPP_API_TOKEN", "")
 OPENALEX_DAILY_LIMIT_USD = float(os.getenv("OPENALEX_DAILY_LIMIT_USD", "2"))
 PAPER_SEARCHES_PER_USER_DAY = int(os.getenv("PAPER_SEARCHES_PER_USER_DAY", "60"))
 ACADEMIC_VERIFICATION_REQUIRED = os.getenv("ACADEMIC_VERIFICATION_REQUIRED", "").lower() in ("1", "true", "yes")
+# Super Admin sign-in needs a 6-digit code sent to the admin's email with Resend (accounts/otp.py).
+# RESEND_API_KEY lives only in backend/.env; RESEND_FROM must be on a domain verified in Resend.
+# Without the key: in DEBUG the code is written to the server log; in production the admin cannot sign in
+# (set ADMIN_OTP_REQUIRED=false on the server to switch the code off in an emergency).
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+RESEND_FROM = os.getenv("RESEND_FROM", "SORES <no-reply@sores.so>")
+ADMIN_OTP_REQUIRED = os.getenv("ADMIN_OTP_REQUIRED", "true").lower() in ("1", "true", "yes")
+ADMIN_OTP_TTL_MINUTES = int(os.getenv("ADMIN_OTP_TTL_MINUTES", "10"))
 
 
 MAILERS = {
@@ -218,3 +227,5 @@ if "test" in sys.argv:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "test.sqlite3"}}
     # Cache la'aan: dejinta (System Settings) test kasta toos ayay DB-ga uga akhrinaysaa (ma jiro wax ka hadha).
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}}
+    # Most tests sign the Super Admin in with a password only; accounts/test_admin_otp.py turns the code on.
+    ADMIN_OTP_REQUIRED = False

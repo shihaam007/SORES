@@ -4,7 +4,7 @@ from rest_framework.routers import SimpleRouter
 from .admin_views import AdminActivityListView, AdminOverviewView, AdminStatsView, AdminUserViewSet
 from .onboarding import AvatarView, OnboardingCompleteView
 from .security_views import AdminSessionViewSet, LoginAttemptListView, SecuritySummaryView, UnlockView
-from .views import LoginView, LogoutView, MeView, MySessionViewSet, RefreshView, RegisterView
+from .views import LoginResendView, LoginVerifyView, LoginView, LogoutView, MeView, MySessionViewSet, RefreshView, RegisterView
 
 router = SimpleRouter(trailing_slash=False)
 router.register("admin/users", AdminUserViewSet, basename="admin-users")
@@ -14,6 +14,8 @@ router.register("me/sessions", MySessionViewSet, basename="my-sessions")
 urlpatterns = [
     path("auth/register", RegisterView.as_view(), name="auth-register"),
     path("auth/login", LoginView.as_view(), name="auth-login"),
+    path("auth/login/verify", LoginVerifyView.as_view(), name="auth-login-verify"),
+    path("auth/login/resend", LoginResendView.as_view(), name="auth-login-resend"),
     path("auth/refresh", RefreshView.as_view(), name="auth-refresh"),
     path("auth/logout", LogoutView.as_view(), name="auth-logout"),
     path("me", MeView.as_view(), name="me"),

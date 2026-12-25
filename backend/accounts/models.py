@@ -172,6 +172,9 @@ class LoginAttempt(TimeStampedModel):
         # Ma aha isku-day: admin ayaa furay xannibaadda (email ama IP). Tirinta guuldarrada halkan ayay ka bilaabataa.
         UNLOCKED = "unlocked", "Unlocked by admin"
         UNLOCKED_IP = "unlocked_ip", "IP unlocked by admin"
+        # Super Admin: password right, email code sent (step 2, accounts/otp.py) / email code wrong.
+        OTP_SENT = "otp_sent", "Email code sent"
+        OTP_FAILED = "otp_failed", "Wrong email code"
 
     email = models.EmailField(db_index=True)  # sida loo qoray (lowercase), xitaa haddii akoonku jirin
     user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="login_attempts")
@@ -227,3 +230,20 @@ class UserSession(TimeStampedModel):
         return cls.active().filter(user=user).update(
             revoked_at=timezone.now(), revoked_by=by, revoke_reason=reason[:200], updated_at=timezone.now()
         )
+
+
+class LoginChallenge(TimeStampedModel):
+    """Super Admin sign-in, step 2: the one-time email code (accounts/otp.py). Only its HMAC is kept."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="login_challenges")
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    sends = models.PositiveSmallIntegerField(default=1)
+    last_sent_at = models.DateTimeField(default=timezone.now)
+    used_at = models.DateTimeField(null=True, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        db_table = "login_challenges"
+        ordering = ["-created_at"]
