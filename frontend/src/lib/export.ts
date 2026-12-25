@@ -8,8 +8,11 @@ function csvCell(value: string | number): string {
 /** Download rows as a UTF-8 CSV (with BOM so Excel shows Arabic and Somali text correctly). */
 export function downloadCsv(filename: string, header: string[], rows: (string | number)[][]) {
   const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
+  downloadText(filename, "\uFEFF" + csv, "text/csv");
+}
+
+export function downloadText(filename: string, text: string, type = "text/plain") {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;

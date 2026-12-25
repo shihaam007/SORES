@@ -99,3 +99,20 @@ class PublicationRequest(TimeStampedModel):
     @property
     def is_open(self):
         return self.status in OPEN_STATUSES
+
+
+class SavedPaper(TimeStampedModel):
+    """A paper someone saved from the Search page. `data` is the row from OpenAlex (research/papers.py),
+    copied when it was saved, so the list opens without asking OpenAlex again."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_papers")
+    openalex_id = models.CharField(max_length=20)  # W123
+    data = models.JSONField()
+
+    class Meta:
+        db_table = "saved_papers"
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "openalex_id"], name="uniq_saved_paper_per_user")]
+
+    def __str__(self):
+        return self.data.get("title") or self.openalex_id
