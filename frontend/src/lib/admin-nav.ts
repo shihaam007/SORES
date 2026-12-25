@@ -1,8 +1,8 @@
 // Super Admin navigation: shown in the sidebar under "Admin" (replaces the old top tabs).
-// Kept to: Overview, Users, Clients, Subscriptions, Reports, Forms, Repositories. Other admin pages
-// (universities, support, notifications, quota requests, activity) still exist but are not listed.
+// Kept to: Overview, Users, Clients, Subscriptions, Reports, Forms, Repositories, Notifications (broadcasts +
+// the WhatsApp switch). Other admin pages (universities, support, quota requests, activity) exist but are not listed.
 
-import { CardIcon, ChartIcon, FileIcon, HomeIcon, RepoIcon, UserIcon, UsersIcon } from "@/components/icons";
+import { BellIcon, CardIcon, ChartIcon, FileIcon, HomeIcon, RepoIcon, UserIcon, UsersIcon } from "@/components/icons";
 import { ADMIN_SECTIONS_TEXT } from "./admin-sections-text";
 import { ADMIN_TEXT } from "./admin-text";
 import { ORG_TEXT } from "./admin-org-text";
@@ -33,5 +33,6 @@ export function adminNav(locale: Locale) {
     { href: "/admin/reports", label: RN_TEXT[locale].tabs.reports, Icon: ChartIcon },
     { href: "/admin/forms", label: s.forms.nav, Icon: FileIcon },
     { href: "/admin/repositories", label: s.repos.nav, Icon: RepoIcon },
+    { href: "/admin/notifications", label: RN_TEXT[locale].tabs.notifications, Icon: BellIcon },
   ];
 }

@@ -3,7 +3,8 @@ WhatsApp notices (optional): a welcome after registration, and a notice when the
 response quota runs out.
 
 Safe by design:
-- Off unless WHATSAPP_ENABLED is true AND WHATSAPP_API_URL + WHATSAPP_API_TOKEN are set.
+- Off unless the Super Admin switches it on in the dashboard (System Settings: whatsapp_enabled)
+  AND the server has WHATSAPP_API_URL + WHATSAPP_API_TOKEN in its environment.
 - Sent after the database transaction commits, in a background thread: the request that
   triggered it never waits for WhatsApp and never fails because of it.
 - Every error is logged and swallowed.
@@ -42,12 +43,15 @@ def normalize_phone(raw):
     return s if _E164.match(s) else None
 
 
+def configured():
+    """The server has the API URL and token (set in .env, not in the dashboard)."""
+    return bool(getattr(settings, "WHATSAPP_API_URL", "") and getattr(settings, "WHATSAPP_API_TOKEN", ""))
+
+
 def enabled():
-    return bool(
-        getattr(settings, "WHATSAPP_ENABLED", False)
-        and getattr(settings, "WHATSAPP_API_URL", "")
-        and getattr(settings, "WHATSAPP_API_TOKEN", "")
-    )
+    from core.registry import get_setting
+
+    return configured() and bool(get_setting("whatsapp_enabled"))
 
 
 def _post(phone, text):

@@ -77,6 +77,9 @@ SETTINGS: dict[str, Spec] = {
     "login_max_failures": Spec(int, 5, group="security", min=3, max=50),
     "login_lockout_minutes": Spec(int, 15, group="security", min=1, max=1440),
     "login_ip_max_failures": Spec(int, 30, group="security", min=5, max=1000),
+    # Ogeysiisyada: WhatsApp (notifications/whatsapp.py). Switch-ka waa halkan (dashboard-ka);
+    # URL-ka iyo token-ka API-ga waxay ku jiraan .env-ka serverka oo keliya, database-ka lagama kaydiyo.
+    "whatsapp_enabled": Spec(bool, False, group="notifications"),
 }
 
 

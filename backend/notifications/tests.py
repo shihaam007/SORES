@@ -86,6 +86,35 @@ class InboxTests(RBACBase):
         self.assertIsNone(theirs.read_at)
 
 
+def switch_on():
+    from core.models import SystemSetting
+    from core.registry import clear_cache
+
+    SystemSetting.objects.update_or_create(key="whatsapp_enabled", defaults={"value": True})
+    clear_cache()
+
+
+class WhatsAppDashboardTests(RBACBase):
+    def test_super_admin_switches_whatsapp_and_sees_if_server_is_ready(self):
+        self.as_(self.root)
+        res = self.get("admin/settings")
+        self.assertEqual(res.data["integrations"], {"whatsapp": False})
+        self.assertFalse({s["key"]: s for s in res.data["settings"]}["whatsapp_enabled"]["value"])
+        res = self.patch("admin/settings", {"whatsapp_enabled": True})
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data["changed"], ["whatsapp_enabled"])
+        with override_settings(WHATSAPP_API_URL="https://wa.invalid", WHATSAPP_API_TOKEN="t"):
+            from .whatsapp import enabled
+
+            self.assertTrue(enabled())
+            self.assertEqual(self.get("admin/settings").data["integrations"], {"whatsapp": True})
+            self.assertNotIn("wa.invalid", str(self.get("admin/settings").data))  # secrets never sent
+
+    def test_others_cannot_switch_it(self):
+        self.as_(self.make("plain@sores.test"))
+        self.assertEqual(self.patch("admin/settings", {"whatsapp_enabled": True}).status_code, 403)
+
+
 class WhatsAppTests(APITestCase):
     """Phone on sign-up (optional, normalised) and the WhatsApp notice: off by default, never blocking."""
 
@@ -118,8 +147,16 @@ class WhatsAppTests(APITestCase):
             self.assertEqual(self.register(phone="+252612345678").status_code, 201)
         post.assert_not_called()
 
-    @override_settings(WHATSAPP_ENABLED=True, WHATSAPP_API_URL="https://wa.invalid/messages", WHATSAPP_API_TOKEN="t")
+    @override_settings(WHATSAPP_API_URL="https://wa.invalid/messages", WHATSAPP_API_TOKEN="t")
+    def test_configured_but_switched_off_in_dashboard_sends_nothing(self):
+        with mock.patch("notifications.whatsapp._post") as post, self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.register(phone="+252612345678").status_code, 201)
+        post.assert_not_called()
+
+    @override_settings(WHATSAPP_API_URL="https://wa.invalid/messages", WHATSAPP_API_TOKEN="t")
     def test_sent_after_commit_and_api_errors_never_break_sign_up(self):
+        switch_on()
+
         class Inline:  # run the background thread inline so the test can see it
             def __init__(self, target, args, daemon):
                 self.target, self.args = target, args

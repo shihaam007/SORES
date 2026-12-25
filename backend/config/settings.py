@@ -191,8 +191,8 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 # straight to checkout and the plan opens once the payment is confirmed.
 # Paper search on the Search page (research/papers.py). Kept only in backend/.env, never in git.
 OPENALEX_API_KEY = os.getenv("OPENALEX_API_KEY", "")
-# WhatsApp notices (notifications/whatsapp.py): off until all three are set on the server.
-WHATSAPP_ENABLED = os.getenv("WHATSAPP_ENABLED", "").lower() in ("1", "true", "yes")
+# WhatsApp notices (notifications/whatsapp.py): switched on/off by the Super Admin in the dashboard
+# (System Settings: whatsapp_enabled). The API URL and token stay here, never in the database.
 WHATSAPP_API_URL = os.getenv("WHATSAPP_API_URL", "")
 WHATSAPP_API_TOKEN = os.getenv("WHATSAPP_API_TOKEN", "")
 # A search costs $0.001 and OpenAlex gives $1 free a day; the rest comes from the prepaid balance.

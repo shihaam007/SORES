@@ -48,12 +48,19 @@ def describe_settings():
     ]
 
 
+def integrations():
+    """Whether the server has what each integration needs (its secrets stay on the server, never sent)."""
+    from notifications.whatsapp import configured
+
+    return {"whatsapp": configured()}
+
+
 class AdminSettingsView(APIView):
     permission_classes = [HasPerm.of(P.SETTINGS_MANAGE)]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        return Response({"settings": describe_settings()})
+        return Response({"settings": describe_settings(), "integrations": integrations()})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def patch(self, request):
@@ -80,7 +87,7 @@ class AdminSettingsView(APIView):
                     SystemSetting.objects.update_or_create(key=key, defaults={"value": new, "updated_by": request.user})
                 log_action(request.user, "settings.updated", None, request=request, changes=changes)
             registry.clear_cache()
-        return Response({"settings": describe_settings(), "changed": sorted(changes)})
+        return Response({"settings": describe_settings(), "integrations": integrations(), "changed": sorted(changes)})
 
 
 class AdminUsageReportView(APIView):
