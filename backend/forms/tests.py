@@ -616,3 +616,45 @@ class AdminPreviewTests(FormsBase):
         self.assertTrue(AuditLog.objects.filter(action="form.viewed_by_admin", target_id=draft["id"]).exists())
         self.assertEqual(self.post(f"{url}/responses", {"answers": {}}).status_code, 404)
         self.assertEqual(self.get("admin/forms").data["results"][0]["share_slug"], draft["share_slug"])
+
+
+class ConsentGateTests(FormsBase):
+    """The respondent page asks for consent and background before the questions."""
+
+    def test_answers_are_stored_shown_and_exported(self):
+        q1 = uid()
+        form = self.build([{"id": uid(), "questions": [text_q(q1)]}])
+        self.client.credentials()
+        url = f"{API}public/forms/{form['share_slug']}/responses"
+        body = {"answers": {q1: "Asha"}, "consent": "yes", "background": "no"}
+        res = self.client.post(url, body, format="json", HTTP_X_RESPONDENT_TOKEN=TOKEN)
+        self.assertEqual(res.status_code, 201, res.data)
+        resp = FormResponse.objects.get(id=res.data["id"])
+        self.assertEqual((resp.metadata_json["consent"], resp.metadata_json["background"]), ("yes", "no"))
+
+        self.as_(self.owner)
+        row = self.get(f"forms/{form['id']}/responses").data["results"][0]
+        self.assertEqual(row["screening"], {"consent": "yes", "background": "no"})
+        csv = self.client.get(f"{API}forms/{form['id']}/export.csv").content.decode("utf-8-sig").splitlines()
+        self.assertIn("Consent,Background in topic", csv[0])
+        self.assertIn("Yes,No,Asha", csv[1])
+
+    def test_declined_consent_is_not_saved_and_old_clients_still_work(self):
+        q1 = uid()
+        form = self.build([{"id": uid(), "questions": [text_q(q1)]}])
+        res = self.submit(form, {q1: "x"})  # older page / offline queue: no gate fields
+        self.assertEqual(res.status_code, 201, res.data)
+        self.client.credentials()
+        url = f"{API}public/forms/{form['share_slug']}/responses"
+        res = self.client.post(url, {"answers": {q1: "y"}, "consent": "no"}, format="json", HTTP_X_RESPONDENT_TOKEN="other-token-123456")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(FormResponse.objects.filter(form_id=form["id"]).count(), 1)
+        bad = self.client.post(url, {"answers": {q1: "z"}, "consent": "maybe", "background": "<b>"}, format="json", HTTP_X_RESPONDENT_TOKEN="third-token-123456")
+        self.assertEqual(bad.status_code, 201)
+        self.assertNotIn("background", FormResponse.objects.get(id=bad.data["id"]).metadata_json)
+
+        self.as_(self.owner)
+        rows = self.get(f"forms/{form['id']}/responses").data["results"]
+        self.assertEqual([r["screening"] for r in rows], [None, None])
+        csv = self.client.get(f"{API}forms/{form['id']}/export.csv").content.decode("utf-8-sig")
+        self.assertNotIn("Background in topic", csv)

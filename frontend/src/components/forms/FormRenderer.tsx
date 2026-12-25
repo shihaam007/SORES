@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fieldErrors, ApiError } from "@/lib/api";
 import {
   assetUrl,
@@ -11,14 +12,16 @@ import {
   type AnswerValue,
   type FileAnswer,
   type PublicForm,
+  type Screening,
   type Section,
   type SubmitResult,
 } from "@/lib/forms-api";
 import { applyVisibility, checkAnswer, isEmpty, nextTarget, pathOf, seededShuffle, type Answers } from "@/lib/forms-logic";
-import { clearDraft, enqueue, isNetworkError, loadDraft, saveDraft, useAutoSync } from "@/lib/forms-offline";
+import { clearDraft, clearScreening, enqueue, isNetworkError, loadDraft, saveDraft, useAutoSync } from "@/lib/forms-offline";
 import { OfflineStatus } from "./OfflineStatus";
 import type { FormsText } from "@/lib/forms-text";
 import { QuestionField } from "./QuestionField";
+import { BottomNav, PrintView, RespondentToolbar } from "./RespondentChrome";
 import { FormCover } from "./covers";
 
 function omit(errors: Record<string, string>, key: string) {
@@ -105,6 +108,8 @@ export function FormRenderer({
   initial,
   editToken,
   onDone,
+  screening,
+  toolbar,
 }: {
   slug: string;
   form: PublicForm;
@@ -113,6 +118,10 @@ export function FormRenderer({
   initial?: { email: string; answers: Record<string, AnswerValue> };
   editToken?: string;
   onDone: (result: SubmitResult) => void;
+  /** The consent gate's answers, sent with a new response. */
+  screening?: Screening;
+  /** Where the page header keeps room for the Print and Sections controls. */
+  toolbar?: HTMLElement | null;
 }) {
   const sections = useMemo(() => respondentSections(form.sections ?? []), [form.sections]);
   const settings = form.settings!;
@@ -181,6 +190,29 @@ export function FormRenderer({
     [section, settings.shuffle_questions, seed, visibility],
   );
   const askEmail = settings.collect_emails === "input";
+
+  // Question numbers across the whole form, in the order respondents see them (hidden ones skipped).
+  const numbers = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const s of sections) {
+      const shown = settings.shuffle_questions ? seededShuffle(s.questions, `${seed}:${s.id}`) : s.questions;
+      for (const q of shown) if (!visibility.hidden.has(q.id)) out.set(q.id, out.size + 1);
+    }
+    return out;
+  }, [sections, settings.shuffle_questions, seed, visibility]);
+
+  /**
+   * Open a section on the path the answers lead through. Going forward skips the checks of the
+   * sections in between; Submit still checks every one of them and opens the first with a problem.
+   */
+  function jumpTo(id: string) {
+    const at = plannedPath.indexOf(id);
+    if (at < 0) return;
+    setHistory(plannedPath.slice(0, at + 1));
+    setErrors({});
+    setFormError(null);
+    scrollTop();
+  }
 
   function setAnswer(qid: string, v: AnswerValue) {
     setAnswers((a) => ({ ...a, [qid]: v }));
@@ -261,8 +293,9 @@ export function FormRenderer({
     const hasNewFiles = Object.values(upload).some((f) => f.length);
     /** Keep the response on this device and send it when the connection is back. */
     const queueIt = () => {
-      enqueue(slug, payload, email.trim());
+      enqueue(slug, payload, email.trim(), editToken ? undefined : screening);
       clearDraft(slug);
+      clearScreening(slug);
       setQueuedOk(true);
       scrollTop();
     };
@@ -274,9 +307,10 @@ export function FormRenderer({
     try {
       const res = editToken
         ? await updateResponse(slug, editToken, payload, email.trim(), upload)
-        : await submitResponse(slug, payload, email.trim(), upload);
+        : await submitResponse(slug, payload, email.trim(), upload, screening);
       if (res.edit_token) storeEditToken(slug, res.edit_token);
       if (offline) clearDraft(slug);
+      if (!editToken) clearScreening(slug);
       onDone(editToken ? { ...res, edit_token: editToken } : res);
     } catch (err) {
       // The connection dropped while sending: queue it instead of losing it.
@@ -346,7 +380,32 @@ export function FormRenderer({
   const hasRequired = sections.some((s) => s.questions.some((q) => q.required));
 
   return (
-    <div ref={top} className="scroll-mt-6 space-y-3">
+    <>
+    {toolbar &&
+      createPortal(
+        <RespondentToolbar
+          items={sections
+            .filter((s) => s.id === sections[0]?.id || hasShown(s.id))
+            .map((s, i) => ({ id: s.id, label: s.title || t.respond.sectionN(i + 1), onPath: plannedPath.includes(s.id), current: s.id === currentId }))}
+          onJump={jumpTo}
+          onClear={clearAll}
+          t={t}
+        />,
+        toolbar,
+      )}
+    <PrintView
+      title={form.title}
+      description={form.description ?? ""}
+      sections={sections}
+      hidden={visibility.hidden}
+      numbers={numbers}
+      answers={answers}
+      files={files}
+      email={email.trim() || form.signed_in_email || ""}
+      screening={screening}
+      t={t}
+    />
+    <div ref={top} className="scroll-mt-20 space-y-3 print:hidden">
       {offline && <OfflineStatus slug={slug} t={t} />}
       {restored && (
         <p role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
@@ -454,6 +513,7 @@ export function FormRenderer({
           }}
           error={errors[q.id]}
           t={t}
+          number={numbers.get(q.id)}
         />
       ))}
 
@@ -463,57 +523,25 @@ export function FormRenderer({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 pt-2">
-        {!isFirst && (
-          <button
-            type="button"
-            onClick={() => {
-              setHistory((h) => h.slice(0, -1));
-              setErrors({});
-              scrollTop();
-            }}
-            className="rounded-lg border border-line bg-white px-5 py-2.5 text-sm font-medium text-[var(--form-accent)] transition-colors hover:bg-soft"
-          >
-            {t.public.back}
-          </button>
-        )}
-        {isLast ? (
-          <button
-            type="button"
-            onClick={submit}
-            disabled={pending || preview}
-            className="rounded-lg bg-[var(--form-accent)] px-6 py-2.5 text-sm font-semibold text-white shadow-soft transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {pending ? t.common.loading : editToken ? t.public.saveChanges : t.public.submit}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={goNext}
-            className="rounded-lg bg-[var(--form-accent)] px-6 py-2.5 text-sm font-semibold text-white shadow-soft transition-[filter] hover:brightness-110"
-          >
-            {t.public.next}
-          </button>
-        )}
-        {settings.show_progress && sections.length > 1 && (
-          <div className="flex min-w-40 flex-1 items-center gap-3">
-            <div
-              className="h-2 flex-1 overflow-hidden rounded-full bg-line"
-              role="progressbar"
-              aria-valuemin={1}
-              aria-valuemax={totalSteps}
-              aria-valuenow={step}
-              aria-label={t.public.page(step, totalSteps)}
-            >
-              <div className="h-full rounded-full bg-[var(--form-accent)] transition-[width] duration-300" style={{ width: `${(step / totalSteps) * 100}%` }} />
-            </div>
-            <span className="shrink-0 text-sm text-muted">{t.public.page(step, totalSteps)}</span>
-          </div>
-        )}
-        <button type="button" onClick={clearAll} className="ms-auto rounded-lg px-3 py-2 text-sm font-medium text-[var(--form-accent)] hover:bg-white">
-          {t.public.clear}
-        </button>
-      </div>
+      <BottomNav
+        isFirst={isFirst}
+        isLast={isLast}
+        step={step}
+        total={totalSteps}
+        showProgress={settings.show_progress}
+        primaryLabel={isLast ? (pending ? t.common.loading : editToken ? t.public.saveChanges : t.public.submit) : t.public.next}
+        primaryDisabled={isLast && (pending || preview)}
+        onBack={() => {
+          setHistory((h) => h.slice(0, -1));
+          setErrors({});
+          scrollTop();
+        }}
+        onPrimary={isLast ? submit : goNext}
+        onBeginning={() => jumpTo(sections[0]?.id)}
+        onEnd={() => jumpTo(plannedPath[plannedPath.length - 1])}
+        t={t}
+      />
     </div>
+    </>
   );
 }

@@ -587,6 +587,18 @@ function Individual({ rows, count, questions, form, t, locale, hasMore, more, on
           )}
           <dt className="text-muted">{t.results.respondent}</dt>
           <dd>{r.respondent?.full_name ?? t.results.anonymous}</dd>
+          {r.screening?.consent && (
+            <>
+              <dt className="text-muted">{t.respond.consent}</dt>
+              <dd>{r.screening.consent === "yes" ? t.respond.yes : t.respond.no}</dd>
+            </>
+          )}
+          {r.screening?.background && (
+            <>
+              <dt className="text-muted">{t.respond.background}</dt>
+              <dd>{r.screening.background === "yes" ? t.respond.yes : t.respond.no}</dd>
+            </>
+          )}
         </dl>
       </div>
       {questions.map((q) => {

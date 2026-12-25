@@ -103,6 +103,8 @@ def response_out(resp, files_by_response=None):
         else:
             answers[qid] = a.value_json
     user = resp.respondent_user
+    meta = resp.metadata_json or {}
+    screening = {k: meta[k] for k in ("consent", "background") if k in meta}
     return {
         "id": str(resp.id),
         "status": resp.status,
@@ -111,6 +113,8 @@ def response_out(resp, files_by_response=None):
         "submitted_at": resp.submitted_at,
         "updated_at": resp.updated_at,
         "answers": answers,
+        # The consent gate's answers; null for responses sent before the gate existed.
+        "screening": screening or None,
     }
 
 
@@ -244,7 +248,11 @@ def export_table(form):
     settings = full_settings(form.settings_json)
     with_email = settings["collect_emails"] != "off" or form.responses.exclude(respondent_email="").exists()
 
-    header = ["Submitted at"] + (["Email"] if with_email else [])
+    # Consent gate (added later): columns only once some response has the answers.
+    with_screening = form.responses.filter(metadata_json__has_key="background").exists()
+    yes_no = {"yes": "Yes", "no": "No"}
+
+    header = ["Submitted at"] + (["Email"] if with_email else []) + (["Consent", "Background in topic"] if with_screening else [])
     columns = []  # (question, grid_row_id or None)
     for q in questions:
         label = q.label or "Untitled question"
@@ -272,6 +280,9 @@ def export_table(form):
         row = [timezone.localtime(resp.submitted_at).strftime("%Y-%m-%d %H:%M:%S")]
         if with_email:
             row.append(resp.respondent_email)
+        if with_screening:
+            meta = resp.metadata_json or {}
+            row += [yes_no.get(meta.get("consent"), ""), yes_no.get(meta.get("background"), "")]
         for q, rid in columns:
             if q.type == T.GPS:
                 point = values.get(q.id) if isinstance(values.get(q.id), dict) else {}

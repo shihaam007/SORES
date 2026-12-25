@@ -174,6 +174,8 @@ export interface FormResponseRow {
   submitted_at: string;
   updated_at: string;
   answers: Record<string, AnswerValue>;
+  /** The consent gate's answers; null for responses sent before the gate existed. */
+  screening?: { consent?: "yes" | "no"; background?: "yes" | "no" } | null;
 }
 
 export interface Paged<T> {
@@ -399,8 +401,17 @@ export interface SubmitResult {
   edit_token?: string;
 }
 
-/** Sent with a response queued offline: its own id (so a retry is not saved twice) and when it was filled. */
-export interface OfflineMeta {
+/** The consent gate before the questions: agreed to take part, and background in the topic. */
+export interface Screening {
+  consent: "yes";
+  background: "yes" | "no";
+}
+
+/**
+ * Sent with a response: for one queued offline, its own id (so a retry is not saved twice) and when
+ * it was filled; and the consent gate's answers.
+ */
+export interface OfflineMeta extends Partial<Screening> {
   client_id?: string;
   captured_at?: string;
 }

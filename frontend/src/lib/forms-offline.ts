@@ -8,7 +8,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ApiError } from "./api";
-import { submitResponse, type AnswerValue, type SubmitResult } from "./forms-api";
+import { submitResponse, type AnswerValue, type Screening, type SubmitResult } from "./forms-api";
 import { newId } from "./forms-logic";
 
 const DRAFT_KEY = (slug: string) => `sores.forms.draft.${slug}`;
@@ -27,6 +27,8 @@ export interface QueuedResponse {
   answers: Record<string, unknown>;
   email: string;
   captured_at: string;
+  /** The consent gate's answers, sent with the response. */
+  screening?: Screening;
   /** Last failure the server gave (e.g. the form closed); the item stays until sent or removed. */
   error?: string;
 }
@@ -67,12 +69,41 @@ export const loadDraft = (slug: string) => read<Draft>(DRAFT_KEY(slug));
 export const saveDraft = (slug: string, d: Omit<Draft, "saved_at">) => write(DRAFT_KEY(slug), { ...d, saved_at: new Date().toISOString() });
 export const clearDraft = (slug: string) => write(DRAFT_KEY(slug), null);
 
+// ------------------------------------------------------------------ consent gate
+
+// The consent gate's answers are kept on this device until the response is sent, so a reload or an offline
+// draft does not ask again; after sending, the next respondent on the device is asked afresh.
+const SCREENING_KEY = (slug: string) => `sores.forms.screening.${slug}`;
+
+export function loadScreening(slug: string): Screening | null {
+  try {
+    const s = JSON.parse(window.localStorage.getItem(SCREENING_KEY(slug)) ?? "null") as Screening | null;
+    return s && s.consent === "yes" && (s.background === "yes" || s.background === "no") ? s : null;
+  } catch {
+    return null;
+  }
+}
+export function saveScreening(slug: string, s: Screening) {
+  try {
+    window.localStorage.setItem(SCREENING_KEY(slug), JSON.stringify(s));
+  } catch {
+    /* storage blocked: the gate is simply asked again after a reload */
+  }
+}
+export function clearScreening(slug: string) {
+  try {
+    window.localStorage.removeItem(SCREENING_KEY(slug));
+  } catch {
+    /* nothing kept */
+  }
+}
+
 // ------------------------------------------------------------------ queue
 
 export const queued = (slug: string) => read<QueuedResponse[]>(QUEUE_KEY(slug)) ?? [];
 
-export function enqueue(slug: string, answers: Record<string, unknown>, email: string) {
-  const item: QueuedResponse = { client_id: newId(), answers, email, captured_at: new Date().toISOString() };
+export function enqueue(slug: string, answers: Record<string, unknown>, email: string, screening?: Screening) {
+  const item: QueuedResponse = { client_id: newId(), answers, email, captured_at: new Date().toISOString(), ...(screening ? { screening } : {}) };
   write(QUEUE_KEY(slug), [...queued(slug), item]);
   return item;
 }
@@ -108,7 +139,7 @@ export async function syncQueue(slug: string): Promise<{ sent: number; failed: n
   try {
     for (const item of queued(slug)) {
       try {
-        const res = await submitResponse(slug, item.answers, item.email, {}, { client_id: item.client_id, captured_at: item.captured_at });
+        const res = await submitResponse(slug, item.answers, item.email, {}, { client_id: item.client_id, captured_at: item.captured_at, ...item.screening });
         dropQueued(slug, item.client_id);
         out.sent++;
         out.results.push(res);

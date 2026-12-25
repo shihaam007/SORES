@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ConsentGate } from "@/components/forms/ConsentGate";
 import { FormHeader, FormRenderer, accentStyle } from "@/components/forms/FormRenderer";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
@@ -15,8 +16,10 @@ import {
   storedEditToken,
   type AnswerValue,
   type PublicForm,
+  type Screening,
   type SubmitResult,
 } from "@/lib/forms-api";
+import { loadScreening } from "@/lib/forms-offline";
 import { FORMS_TEXT } from "@/lib/forms-text";
 import { useLocale } from "@/lib/locale";
 
@@ -33,6 +36,8 @@ export default function PublicFormPage() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [done, setDone] = useState<SubmitResult | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // The header's slot for the form's Print and Sections controls.
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,15 +68,21 @@ export default function PublicFormPage() {
 
   return (
     <div className="min-h-screen bg-[color-mix(in_srgb,var(--form-accent)_9%,#f4f5fb)]" style={accentStyle(accent)}>
-      <header className="mx-auto flex max-w-[760px] items-center justify-between px-4 pt-5 sm:px-6">
-        <Logo />
-        <LanguageSwitcher />
+      <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur print:hidden">
+        <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between gap-2 px-4 sm:px-6">
+          <Logo />
+          <div className="flex items-center gap-1">
+            <div ref={setToolbar} className="contents" />
+            <LanguageSwitcher />
+          </div>
+        </div>
       </header>
       <main className="mx-auto max-w-[760px] px-4 py-6 sm:px-6 sm:py-8">
         <Body
           load={load}
           slug={slug}
           t={t}
+          toolbar={toolbar}
           done={done}
           onDone={(r) => {
             setDone(r);
@@ -83,7 +94,7 @@ export default function PublicFormPage() {
             setReloadKey((k) => k + 1);
           }}
         />
-        <footer className="mt-10 space-y-1 text-center text-xs text-muted">
+        <footer className="mt-10 space-y-1 text-center text-xs text-muted print:hidden">
           <p>{t.public.neverPasswords}</p>
           <p>{t.public.madeWith}</p>
         </footer>
@@ -96,6 +107,7 @@ function Body({
   load,
   slug,
   t,
+  toolbar,
   done,
   onDone,
   onAgain,
@@ -103,6 +115,7 @@ function Body({
   load: Load;
   slug: string;
   t: (typeof FORMS_TEXT)["en"];
+  toolbar: HTMLElement | null;
   done: SubmitResult | null;
   onDone: (r: SubmitResult) => void;
   onAgain: () => void;
@@ -205,16 +218,49 @@ function Body({
   }
 
   if (!form.sections) return null;
-  return (
-    <FormRenderer
-      slug={slug}
-      form={form}
-      t={t}
-      initial={load.edit ? { email: load.edit.email, answers: load.edit.answers } : undefined}
-      editToken={load.edit?.token}
-      onDone={onDone}
-    />
-  );
+  if (load.edit)
+    return (
+      <FormRenderer
+        slug={slug}
+        form={form}
+        t={t}
+        initial={{ email: load.edit.email, answers: load.edit.answers }}
+        editToken={load.edit.token}
+        onDone={onDone}
+        toolbar={toolbar}
+      />
+    );
+  return <Gated slug={slug} form={form} t={t} onDone={onDone} toolbar={toolbar} />;
+}
+
+/** New responses: the consent gate first, then the questions. */
+function Gated({
+  slug,
+  form,
+  t,
+  onDone,
+  toolbar,
+}: {
+  slug: string;
+  form: PublicForm;
+  t: (typeof FORMS_TEXT)["en"];
+  onDone: (r: SubmitResult) => void;
+  toolbar: HTMLElement | null;
+}) {
+  const [screening, setScreening] = useState<Screening | null>(() => (form.preview ? null : loadScreening(slug)));
+  if (!screening)
+    return (
+      <ConsentGate
+        slug={slug}
+        form={form}
+        t={t}
+        onDone={(s) => {
+          setScreening(s);
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    );
+  return <FormRenderer slug={slug} form={form} t={t} onDone={onDone} screening={screening} toolbar={toolbar} />;
 }
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {

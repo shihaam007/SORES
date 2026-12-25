@@ -165,6 +165,20 @@ def _client_fields(request):
     return cid, when
 
 
+def _screening_fields(request):
+    """
+    The respondent page's consent gate: {"consent": "yes", "background": "yes" | "no"}. Only the
+    values "yes" and "no" are kept; older pages and responses queued offline before the gate send
+    nothing, which stays {}.
+    """
+    out = {}
+    for key in ("consent", "background"):
+        value = request.data.get(key, "")
+        if value in ("yes", "no"):
+            out[key] = value
+    return out
+
+
 def _save_answers(resp, values, files):
     FormResponseAnswer.objects.bulk_create(
         [FormResponseAnswer(response=resp, question=q, value_json=v) for q, v in values.items()]
@@ -240,6 +254,9 @@ class PublicSubmitView(PublicBase):
             if settings["limit_one_response"] and not _signed_in(request) and not _fingerprint(request, form):
                 raise serializers.ValidationError({"detail": "Your browser did not send a respondent token. Reload the page and try again."})
 
+            screening = _screening_fields(request)
+            if screening.get("consent") == "no":
+                raise serializers.ValidationError({"consent": "You did not agree to take part, so no answers are saved."})
             respondent_email = self.respondent_email(request, settings, email)
             values, files, errors = check_submission(section_order(form), answers, uploads)
             if errors:
@@ -262,6 +279,7 @@ class PublicSubmitView(PublicBase):
                     "user_agent": request.headers.get("User-Agent", "")[:200],
                     **({"client_id": client_id} if client_id else {}),
                     **({"captured_at": captured_at} if captured_at else {}),  # when it was filled offline
+                    **screening,  # consent gate: agreed to take part, background in the topic
                 },
             )
             _save_answers(resp, values, files)

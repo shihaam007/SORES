@@ -25,6 +25,7 @@ export function QuestionField({
   error,
   t,
   disabled = false,
+  number,
 }: {
   q: Question;
   value: AnswerValue | undefined;
@@ -34,6 +35,8 @@ export function QuestionField({
   error?: string | null;
   t: FormsText;
   disabled?: boolean;
+  /** Its number in the whole form (respondent view). */
+  number?: number;
 }) {
   const id = useId();
   const errId = `${id}-err`;
@@ -46,6 +49,7 @@ export function QuestionField({
   const heading = (
     <>
       <span className="text-[16px] font-medium text-primary" dir="auto">
+        {number !== undefined && <span className="me-1.5 tabular-nums text-muted">{number}.</span>}
         {label}
       </span>
       {q.required && (
