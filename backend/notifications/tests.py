@@ -113,6 +113,46 @@ class WhatsAppDashboardTests(RBACBase):
     def test_others_cannot_switch_it(self):
         self.as_(self.make("plain@sores.test"))
         self.assertEqual(self.patch("admin/settings", {"whatsapp_enabled": True}).status_code, 403)
+        self.assertEqual(self.get("admin/whatsapp/session").status_code, 403)
+        self.assertEqual(self.post("admin/whatsapp/session", {"action": "start"}).status_code, 403)
+
+    def test_session_when_server_not_configured(self):
+        self.as_(self.root)
+        res = self.get("admin/whatsapp/session")
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.data["configured"])
+
+    @override_settings(WHATSAPP_API_URL="http://waha:3000", WHATSAPP_API_TOKEN="k")
+    def test_start_shows_qr_then_connected(self):
+        self.as_(self.root)
+        calls = []
+
+        def fake(method, path="", body=None, timeout=10):
+            calls.append((method, path))
+            if path == "/api/sessions/default":
+                return {"status": "SCAN_QR_CODE"} if len(calls) < 4 else {"status": "WORKING", "me": {"id": "252612345678@c.us", "pushName": "SORES"}}
+            if path.startswith("/api/default/auth/qr"):
+                return {"mimetype": "image/png", "data": "QUJD"}
+            return {}
+
+        with mock.patch("notifications.whatsapp._request", side_effect=fake):
+            res = self.post("admin/whatsapp/session", {"action": "start"})
+            self.assertEqual(res.status_code, 200, res.data)
+            self.assertEqual(res.data["status"], "SCAN_QR_CODE")
+            self.assertEqual(res.data["qr"], "data:image/png;base64,QUJD")
+            res = self.get("admin/whatsapp/session")
+            self.assertEqual(res.data["status"], "WORKING")
+            self.assertIsNone(res.data["qr"])
+            self.assertEqual(res.data["me"]["id"], "252612345678@c.us")
+        self.assertIn(("POST", "/api/sessions/default/start"), calls)
+        self.assertNotIn("waha:3000", str(res.data))
+        self.assertEqual(self.post("admin/whatsapp/session", {"action": "nope"}).status_code, 400)
+
+    @override_settings(WHATSAPP_API_URL="http://waha:3000", WHATSAPP_API_TOKEN="k")
+    def test_waha_down_is_502_not_500(self):
+        self.as_(self.root)
+        with mock.patch("notifications.whatsapp._request", side_effect=OSError("refused")):
+            self.assertEqual(self.get("admin/whatsapp/session").status_code, 502)
 
 
 class WhatsAppTests(APITestCase):
@@ -169,7 +209,18 @@ class WhatsAppTests(APITestCase):
                 self.captureOnCommitCallbacks(execute=True):
             res = self.register(phone="+252612345678")
         self.assertEqual(res.status_code, 201, res.data)
+        req = urlopen.call_args.args[0]  # WAHA (default provider)
+        self.assertEqual(req.full_url, "https://wa.invalid/messages/api/sendText")
+        self.assertEqual(req.get_header("X-api-key"), "t")
+        self.assertEqual(json.loads(req.data), {"session": "default", "chatId": "252612345678@c.us", "text": mock.ANY})
+
+    @override_settings(WHATSAPP_API_URL="https://graph.facebook.com/v21.0/1/messages", WHATSAPP_API_TOKEN="t")
+    def test_meta_cloud_api_body(self):
+        from .whatsapp import _post
+
+        with mock.patch("notifications.whatsapp.urllib.request.urlopen") as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value = b"{}"
+            _post("+252612345678", "hi")
         req = urlopen.call_args.args[0]
-        self.assertEqual(req.full_url, "https://wa.invalid/messages")
         self.assertEqual(req.get_header("Authorization"), "Bearer t")
         self.assertEqual(json.loads(req.data)["to"], "252612345678")

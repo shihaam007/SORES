@@ -44,7 +44,8 @@ interface SettingsResponse {
   integrations?: { whatsapp?: boolean };
 }
 
-export function WhatsAppSettings() {
+/** `page`: on its own page (/admin/whatsapp), which already has the WhatsApp heading. */
+export function WhatsAppSettings({ page = false }: { page?: boolean }) {
   const { locale, t } = useLocale();
   const x = TEXT[locale];
   const [on, setOn] = useState<boolean | null>(null);
@@ -81,8 +82,8 @@ export function WhatsAppSettings() {
 
   if (hidden || on === null) return null;
   return (
-    <Card className="mb-8 p-5 sm:p-6">
-      <h2 className="mb-4 font-display text-xl">{x.title}</h2>
+    <Card className={page ? "p-5 sm:p-6" : "mb-8 p-5 sm:p-6"}>
+      {!page && <h2 className="mb-4 font-display text-xl">{x.title}</h2>}
       <Switch id="whatsapp-enabled" checked={on} onChange={toggle} disabled={busy} label={x.label} description={x.body} />
       <p
         className={`mt-4 rounded-lg border px-3.5 py-2.5 text-sm ${ready ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}

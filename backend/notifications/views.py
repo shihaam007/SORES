@@ -15,6 +15,7 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from accounts.audit import log_action
 from accounts.models import User
@@ -117,3 +118,47 @@ class BroadcastViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
 
 class InstitutionBroadcastViewSet(BroadcastViewSet):
     permission_classes = [IsInstitutionAdminWithInstitution, HasPerm.of(P.NOTIFY_INSTITUTION)]
+
+
+class WhatsAppSessionView(APIView):
+    """
+    Super Admin: link the WhatsApp number used for notices (WAHA, self-hosted).
+    GET  admin/whatsapp/session                      -> {configured, provider, status, me, qr}
+    POST admin/whatsapp/session {"action": "start" | "logout"}
+    The API URL and key stay on the server; only the status and the QR picture reach the browser.
+    """
+
+    permission_classes = [HasPerm.of(P.SETTINGS_MANAGE)]
+
+    def _state(self, fn):
+        from . import whatsapp
+
+        if not whatsapp.configured():
+            return Response({"configured": False, "provider": None, "status": None, "me": None, "qr": None})
+        if whatsapp.provider() != "waha":  # Meta Cloud API: no QR code, nothing to link here
+            return Response({"configured": True, "provider": "meta", "status": "WORKING", "me": None, "qr": None})
+        try:
+            state = fn()
+            qr = whatsapp.session_qr() if state["status"] == "SCAN_QR_CODE" else None
+        except Exception as exc:  # noqa: BLE001 - WAHA down or refusing: say so, never a 500
+            whatsapp.log.warning("WAHA unreachable: %s", exc)
+            return Response({"detail": "The WhatsApp service is not answering. Try again in a minute."}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response({"configured": True, "provider": "waha", **state, "qr": qr})
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        from . import whatsapp
+
+        return self._state(whatsapp.session_status)
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        from . import whatsapp
+
+        act = (request.data or {}).get("action")
+        if act not in ("start", "logout"):
+            raise ValidationError({"action": "Use start or logout."})
+        res = self._state(whatsapp.session_start if act == "start" else whatsapp.session_logout)
+        if res.status_code == 200 and res.data["configured"]:
+            log_action(request.user, f"whatsapp.{act}", None, request=request)
+        return res

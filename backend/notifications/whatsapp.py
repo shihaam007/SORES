@@ -9,9 +9,12 @@ Safe by design:
   triggered it never waits for WhatsApp and never fails because of it.
 - Every error is logged and swallowed.
 
-The request body follows the WhatsApp Cloud API (Meta):
-  POST WHATSAPP_API_URL   e.g. https://graph.facebook.com/v21.0/<PHONE_NUMBER_ID>/messages
-  Authorization: Bearer WHATSAPP_API_TOKEN
+Two kinds of API, picked from WHATSAPP_API_URL:
+- WAHA (default): a self-hosted WhatsApp HTTP API container, e.g. WHATSAPP_API_URL=http://sores-waha:3000,
+  WHATSAPP_API_TOKEN = its WAHA_API_KEY (sent as X-Api-Key). A number is linked by scanning a QR code
+  from the Super Admin page (/admin/whatsapp), through the session helpers below.
+- Meta WhatsApp Cloud API: a URL on graph.facebook.com, e.g.
+  https://graph.facebook.com/v21.0/<PHONE_NUMBER_ID>/messages, token sent as a Bearer token.
 Only the standard library is used (no new packages).
 """
 
@@ -19,6 +22,7 @@ import json
 import logging
 import re
 import threading
+import urllib.error
 import urllib.request
 
 from django.conf import settings
@@ -54,28 +58,76 @@ def enabled():
     return configured() and bool(get_setting("whatsapp_enabled"))
 
 
+def provider():
+    return "meta" if "graph.facebook.com" in getattr(settings, "WHATSAPP_API_URL", "") else "waha"
+
+
+SESSION = "default"  # WAHA Core (free) has exactly one session, called "default"
+
+
+def _request(method, path="", body=None, timeout=10):
+    """Call the WhatsApp API; returns the parsed JSON (or {}). Raises on HTTP / network errors."""
+    url = settings.WHATSAPP_API_URL.rstrip("/") + path
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "SORES/1.0"}
+    if provider() == "meta":
+        headers["Authorization"] = f"Bearer {settings.WHATSAPP_API_TOKEN}"
+    else:
+        headers["X-Api-Key"] = settings.WHATSAPP_API_TOKEN
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as res:
+        raw = res.read()
+    return json.loads(raw) if raw.strip() else {}
+
+
 def _post(phone, text):
-    body = json.dumps({
-        "messaging_product": "whatsapp",
-        "to": phone.lstrip("+"),
-        "type": "text",
-        "text": {"body": text[:4000]},
-    }).encode()
-    req = urllib.request.Request(
-        settings.WHATSAPP_API_URL,
-        data=body,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {settings.WHATSAPP_API_TOKEN}",
-            "Content-Type": "application/json",
-            "User-Agent": "SORES/1.0",
-        },
-    )
     try:
-        with urllib.request.urlopen(req, timeout=10) as res:
-            res.read()
+        if provider() == "meta":
+            _request("POST", "", {"messaging_product": "whatsapp", "to": phone.lstrip("+"), "type": "text", "text": {"body": text[:4000]}})
+        else:
+            _request("POST", "/api/sendText", {"session": SESSION, "chatId": f"{phone.lstrip('+')}@c.us", "text": text[:4000]})
     except Exception as exc:  # noqa: BLE001 - a notice must never break anything
         log.warning("WhatsApp message not sent: %s", exc)
+
+
+# ---- WAHA session (Super Admin page: start, scan the QR code, see the linked number, log out) ----
+
+def session_status():
+    """{"status": STOPPED | STARTING | SCAN_QR_CODE | WORKING | FAILED | MISSING, "me": {"id", "pushName"} | None}."""
+    try:
+        data = _request("GET", f"/api/sessions/{SESSION}")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return {"status": "MISSING", "me": None}
+        raise
+    me = data.get("me") or None
+    return {"status": data.get("status") or "STOPPED", "me": me and {"id": me.get("id", ""), "pushName": me.get("pushName", "")}}
+
+
+def session_start():
+    """Start the session, creating it first if it does not exist yet. Already started is fine."""
+    try:
+        _request("POST", f"/api/sessions/{SESSION}/start")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            _request("POST", "/api/sessions", {"name": SESSION, "start": True})
+        elif exc.code != 422:  # 422: already started
+            raise
+    return session_status()
+
+
+def session_qr():
+    """The QR code to scan, as a data: URL (PNG), or None when there is none (not in SCAN_QR_CODE)."""
+    data = _request("GET", f"/api/{SESSION}/auth/qr?format=image")
+    if data.get("data"):
+        return f"data:{data.get('mimetype') or 'image/png'};base64,{data['data']}"
+    return None
+
+
+def session_logout():
+    """Unlink the number (the next start shows a new QR code)."""
+    _request("POST", f"/api/sessions/{SESSION}/logout")
+    return session_status()
 
 
 def send_whatsapp(phone, text):
