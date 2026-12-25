@@ -112,3 +112,90 @@ class GoogleSignInTests(APITestCase):
         with mock.patch("accounts.google.get_setting", return_value=False):
             self.assertEqual(self.post().status_code, 403)
         self.assertFalse(User.objects.exists())
+
+
+class _NowThread:
+    """threading.Thread stand-in: runs the target at start() so the test can see the email."""
+
+    def __init__(self, target, args=(), daemon=None):
+        self.target, self.args = target, args
+
+    def start(self):
+        self.target(*self.args)
+
+
+@override_settings(GOOGLE_CLIENT_ID=CID, RESEND_API_KEY="re_test_key", RESEND_FROM="SORES <no-reply@sores.so>",
+                   FRONTEND_URL="https://sores.so")
+class GoogleWelcomeEmailTests(APITestCase):
+    def setUp(self):
+        # Google's tokeninfo and Resend both go through urllib.request.urlopen: one mock, split by URL.
+        self.google_claims = claims()
+        self.resend = mock.MagicMock()
+        self.resend.return_value = google_says({"id": "email-1"})
+
+        def urlopen(req, timeout=None):
+            url = req.full_url
+            if url.startswith("https://api.resend.com/"):
+                return self.resend(req, timeout=timeout)
+            return google_says(self.google_claims)
+
+        for target, new in (
+            ("urllib.request.urlopen", urlopen),
+            ("notifications.email.threading.Thread", _NowThread),
+        ):
+            p = mock.patch(target, new)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def sign_up(self, locale=None, data=None):
+        self.google_claims = data or claims()
+        body = {"credential": "h.p.s", **({"locale": locale} if locale else {})}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(URL, body, format="json")
+
+    def emails(self):
+        return [json.loads(c.args[0].data) for c in self.resend.call_args_list]
+
+    def test_new_account_gets_a_welcome_email_in_its_language(self):
+        res = self.sign_up(locale="so")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(User.objects.get(email="amina@gmail.com").locale, "so")
+        [mail] = self.emails()
+        self.assertEqual(mail["to"], ["amina@gmail.com"])
+        self.assertEqual(mail["from"], "SORES <no-reply@sores.so>")
+        self.assertEqual(mail["subject"], "Ku soo dhawoow SORES, Amina!")
+        self.assertIn("https://sores.so/dashboard", mail["html"])
+        self.assertIn("https://sores.so/dashboard", mail["text"])
+
+    def test_english_by_default(self):
+        self.sign_up()
+        self.assertEqual(self.emails()[0]["subject"], "Welcome to SORES, Amina!")
+
+    def test_existing_account_gets_no_welcome(self):
+        User.objects.create_user("amina@gmail.com", "Sores-Pass-2026", full_name="Amina", role="student")
+        self.assertEqual(self.sign_up().status_code, 200)
+        self.resend.assert_not_called()
+
+    def test_email_failure_does_not_block_sign_up(self):
+        self.resend.side_effect = OSError("network down")
+        with self.assertLogs("notifications.email", "WARNING"):
+            res = self.sign_up()
+        self.assertEqual(res.status_code, 201)
+        self.assertTrue(User.objects.filter(email="amina@gmail.com").exists())
+
+    @override_settings(RESEND_API_KEY="")
+    def test_no_email_without_resend_key(self):
+        self.assertEqual(self.sign_up().status_code, 201)
+        self.resend.assert_not_called()
+
+
+class WelcomeTemplateTests(APITestCase):
+    def test_arabic_is_right_to_left_and_names_are_escaped(self):
+        from notifications.welcome import build
+
+        user = User(email="x@gmail.com", full_name="<b>Ali</b> Omar", locale="ar")
+        subject, text, html = build(user)
+        self.assertIn('dir="rtl"', html)
+        self.assertIn("&lt;b&gt;Ali&lt;/b&gt;", html)
+        self.assertNotIn("<b>Ali</b>", html)
+        self.assertIn("SORES", subject)

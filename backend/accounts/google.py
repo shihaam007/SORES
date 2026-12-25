@@ -4,7 +4,8 @@ Sign in / sign up with Google (POST auth/google {credential}).
 The login page shows Google's own button (Google Identity Services). Google gives the browser an
 ID token (`credential`); this module checks it with Google and signs the person in:
 - an existing account with the same email signs in;
-- a new email gets a new account on the Free plan, exactly like the email sign-up (accounts/serializers.py);
+- a new email gets a new account on the Free plan, exactly like the email sign-up (accounts/serializers.py),
+  in the language of the page, and a welcome email (notifications/welcome.py);
 - a Super Admin cannot use Google: their sign-in is email + password + email code (accounts/otp.py).
 
 The token is checked at Google's tokeninfo endpoint (signature, expiry) and then here: it must be for our
@@ -23,6 +24,7 @@ from django.db import transaction
 from rest_framework import exceptions, status
 
 from core.registry import get_setting
+from notifications.welcome import send_welcome
 
 from . import security
 from .audit import log_action
@@ -79,20 +81,21 @@ def verify_credential(credential):
     return claims
 
 
-def _create_account(claims, request):
+def _create_account(claims, request, locale=None):
     from billing.services import start_onboarding_plan
 
     if not get_setting("allow_registration"):
         raise exceptions.PermissionDenied("New registrations are closed at the moment.")
     name = (claims.get("name") or "").strip()[:150] or claims["email"].split("@")[0][:150]
+    extra = {"locale": locale} if locale in User.Locale.values else {}
     user = User.objects.create_user(
-        claims["email"], None, full_name=name, role=User.Role.RESEARCHER, onboarding_completed=True
+        claims["email"], None, full_name=name, role=User.Role.RESEARCHER, onboarding_completed=True, **extra
     )  # no password: they sign in with Google
     start_onboarding_plan(user, "free", "academic", "month", request=request)
     return user
 
 
-def sign_in(request, credential):
+def sign_in(request, credential, locale=None):
     """-> ({access, refresh}, created) for the Google account in `credential`."""
     claims = verify_credential(credential)
     email = claims["email"]
@@ -101,8 +104,9 @@ def sign_in(request, credential):
     if user is None:
         security.ensure_not_in_maintenance()
         with transaction.atomic():
-            user = _create_account(claims, request)
+            user = _create_account(claims, request, locale)
             tokens, _ = security.issue_tokens(user, request)
+            send_welcome(user)  # after commit, in the background; never blocks the sign-up
         created = True
         log_action(user, "user.registered", user, request=request, email=email, role=user.role,
                    signup_type=user.signup_type, method="google")

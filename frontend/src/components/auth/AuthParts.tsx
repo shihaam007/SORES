@@ -91,20 +91,12 @@ function GoogleMark() {
   );
 }
 
-function GitHubMark() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-[18px]" fill="currentColor">
-      <path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5Z" />
-    </svg>
-  );
-}
-
 /**
- * Google / GitHub buttons. Google signs in or creates a Free account (POST auth/google), then goes on like the
- * email sign-in; `onBusy(true)` lets the page keep its form while the redirect happens. GitHub: coming soon.
+ * The Google button: signs in or creates a Free account (POST auth/google; a new account gets a welcome email),
+ * then goes on like the email sign-in; `onBusy(true)` lets the page keep its form while the redirect happens.
  */
 export function OAuthButtons({ onBusy }: { onBusy?: (busy: boolean) => void }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { googleSignIn } = useAuth();
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
@@ -116,7 +108,7 @@ export function OAuthButtons({ onBusy }: { onBusy?: (busy: boolean) => void }) {
     setPending(true);
     onBusy?.(true);
     try {
-      const me = await googleSignIn(credential);
+      const me = await googleSignIn(credential, locale);
       router.replace(afterSignIn(me));
     } catch (err) {
       onBusy?.(false);
@@ -149,14 +141,6 @@ export function OAuthButtons({ onBusy }: { onBusy?: (busy: boolean) => void }) {
           {t.auth.google}
         </button>
       )}
-      <button
-        type="button"
-        onClick={() => setNote(t.auth.oauthSoon("GitHub"))}
-        className={buttonClass("outline", "md", "w-full")}
-      >
-        <GitHubMark />
-        {t.auth.github}
-      </button>
       {note && (
         <p role="status" className="rounded-lg bg-highlight/40 px-3.5 py-2.5 text-sm">
           {note}
