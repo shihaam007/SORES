@@ -97,7 +97,7 @@ jobs:
     name: Deploy to VPS
     needs: [backend, frontend]
     # Only real pushes to main (or a manual run on main) deploy. Forks and other branches never do.
-    if: github.ref == 'refs/heads/main' && github.repository == 'shihaamabdirahmaan-ship-it/SORES'
+    if: github.ref == 'refs/heads/main' && github.repository == 'shihaam007/SORES'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
