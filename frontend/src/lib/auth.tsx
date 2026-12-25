@@ -10,6 +10,8 @@ export interface RegisterData {
   full_name?: string;
   password: string;
   locale: Locale;
+  /** Optional WhatsApp number with country code; the server stores it as +<digits>. */
+  phone?: string;
 }
 
 export type ProfileUpdate = Partial<

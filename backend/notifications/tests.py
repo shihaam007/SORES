@@ -1,3 +1,10 @@
+import json
+from unittest import mock
+
+from django.test import override_settings
+from rest_framework.test import APITestCase
+
+from accounts.models import User
 from accounts.testing import RBACBase
 
 from .models import Notification
@@ -77,3 +84,55 @@ class InboxTests(RBACBase):
         self.assertEqual(self.get("notifications", unread="true").data["count"], 0)
         theirs.refresh_from_db()
         self.assertIsNone(theirs.read_at)
+
+
+class WhatsAppTests(APITestCase):
+    """Phone on sign-up (optional, normalised) and the WhatsApp notice: off by default, never blocking."""
+
+    PW = "Sores-Pass-2026"
+
+    def register(self, **extra):
+        return self.client.post("/api/v1/auth/register", {"email": "wa@example.com", "password": self.PW, **extra}, format="json")
+
+    def test_normalize_phone(self):
+        from .whatsapp import normalize_phone
+
+        self.assertEqual(normalize_phone("+252 61-234 5678"), "+252612345678")
+        self.assertEqual(normalize_phone("00252 (61) 234.5678"), "+252612345678")
+        for bad in ("", None, "0612345678", "+0123456789", "+25261", "+2526123456789012", "abc"):
+            self.assertIsNone(normalize_phone(bad), bad)
+
+    def test_register_without_phone_still_works(self):
+        res = self.register()
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(User.objects.get(email="wa@example.com").phone, "")
+
+    def test_register_stores_normalised_phone_and_rejects_bad(self):
+        self.assertEqual(self.register(phone="061 234 5678").status_code, 400)
+        res = self.register(phone="00252 61 234 5678")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(User.objects.get(email="wa@example.com").phone, "+252612345678")
+
+    def test_not_sent_when_disabled(self):
+        with mock.patch("notifications.whatsapp._post") as post, self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.register(phone="+252612345678").status_code, 201)
+        post.assert_not_called()
+
+    @override_settings(WHATSAPP_ENABLED=True, WHATSAPP_API_URL="https://wa.invalid/messages", WHATSAPP_API_TOKEN="t")
+    def test_sent_after_commit_and_api_errors_never_break_sign_up(self):
+        class Inline:  # run the background thread inline so the test can see it
+            def __init__(self, target, args, daemon):
+                self.target, self.args = target, args
+
+            def start(self):
+                self.target(*self.args)
+
+        with mock.patch("notifications.whatsapp.threading.Thread", Inline), \
+                mock.patch("notifications.whatsapp.urllib.request.urlopen", side_effect=OSError("down")) as urlopen, \
+                self.captureOnCommitCallbacks(execute=True):
+            res = self.register(phone="+252612345678")
+        self.assertEqual(res.status_code, 201, res.data)
+        req = urlopen.call_args.args[0]
+        self.assertEqual(req.full_url, "https://wa.invalid/messages")
+        self.assertEqual(req.get_header("Authorization"), "Bearer t")
+        self.assertEqual(json.loads(req.data)["to"], "252612345678")

@@ -176,10 +176,12 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     password = serializers.CharField(write_only=True, min_length=8)
     full_name = serializers.CharField(required=False, allow_blank=True, max_length=150, default="")
+    # Optional WhatsApp number, stored in international format (+252612345678).
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=30, default="")
 
     class Meta:
         model = User
-        fields = ["email", "full_name", "password", "locale"]
+        fields = ["email", "full_name", "password", "locale", "phone"]
         # Drop the automatic unique check so validate_email's clearer message is used
         # (the database constraint still guarantees uniqueness).
         extra_kwargs = {"email": {"validators": []}}
@@ -189,6 +191,16 @@ class RegisterSerializer(serializers.ModelSerializer):
         if User.objects.filter(email=value).exists():
             raise serializers.ValidationError(_("This email is already registered."))
         return value
+
+    def validate_phone(self, value):
+        from notifications.whatsapp import normalize_phone
+
+        if not value.strip():
+            return ""
+        phone = normalize_phone(value)
+        if not phone:
+            raise serializers.ValidationError(_("Enter a WhatsApp number with its country code, e.g. +252 61 234 5678."))
+        return phone
 
     def validate(self, attrs):
         validate_password(attrs["password"], User(email=attrs["email"], full_name=attrs["full_name"]))

@@ -14,7 +14,10 @@ import { MESSAGES } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const FIELDS = ["email", "password", "confirm"] as const;
+const FIELDS = ["email", "password", "confirm", "phone"] as const;
+// International format: + (or 00), country code, number. Spaces, dashes, dots and brackets are fine.
+const PHONE_RE = /^\+[1-9][0-9]{7,14}$/;
+const cleanPhone = (v: string) => v.trim().replace(/[\s\-().]/g, "").replace(/^00/, "+");
 type Field = (typeof FIELDS)[number];
 
 function FieldError({ id, message }: { id: string; message?: string }) {
@@ -45,6 +48,7 @@ export default function RegisterPage() {
     if (!EMAIL_RE.test(v.email.trim())) errs.email = t.auth.emailInvalid;
     if (v.password.length < 8) errs.password = t.auth.passwordShort;
     if (v.confirm !== v.password) errs.confirm = t.auth.passwordMismatch;
+    if (v.phone.trim() && !PHONE_RE.test(cleanPhone(v.phone))) errs.phone = t.auth.whatsappInvalid;
     return errs;
   }
 
@@ -61,7 +65,7 @@ export default function RegisterPage() {
     try {
       // The account starts on the Free plan: straight to the personal dashboard (or, when a paid plan was
       // picked on /pricing first, on to /plan and checkout).
-      const me = await register({ email: values.email.trim(), password: values.password, locale });
+      const me = await register({ email: values.email.trim(), password: values.password, locale, phone: values.phone.trim() ? cleanPhone(values.phone) : undefined });
       router.replace(afterSignIn(me));
     } catch (err) {
       setRegistering(false);
@@ -157,6 +161,25 @@ export default function RegisterPage() {
             aria-describedby={fieldErrors.confirm ? "confirm-error" : undefined}
           />
           <FieldError id="confirm-error" message={fieldErrors.confirm} />
+        </div>
+        <div>
+          <Input
+            label={t.auth.whatsapp}
+            id="phone"
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="+252 61 234 5678"
+            dir="ltr"
+            aria-invalid={!!fieldErrors.phone}
+            aria-describedby={fieldErrors.phone ? "phone-error" : "phone-hint"}
+          />
+          {fieldErrors.phone ? (
+            <FieldError id="phone-error" message={fieldErrors.phone} />
+          ) : (
+            <p id="phone-hint" className="mt-1.5 text-xs text-muted">{t.auth.whatsappHint}</p>
+          )}
         </div>
         <ErrorNote message={error} />
         <Button type="submit" size="lg" disabled={pending} className="w-full">

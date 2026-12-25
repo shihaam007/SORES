@@ -12,6 +12,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from core.registry import get_setting
+from notifications.whatsapp import notify_registered
 
 from . import security
 from .audit import diff, log_action
@@ -54,6 +55,7 @@ class RegisterView(NoAuthMixin, generics.CreateAPIView):
         with transaction.atomic():
             user = serializer.save()
             tokens, _ = security.issue_tokens(user, request)
+            notify_registered(user)  # WhatsApp, after commit, in the background; never blocks sign-up
         log_action(user, "user.registered", user, request=request, email=user.email, role=user.role,
                    signup_type=user.signup_type)
         return Response({"user": UserSerializer(user).data, **tokens}, status=status.HTTP_201_CREATED)

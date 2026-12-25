@@ -34,6 +34,7 @@ from accounts.audit import log_action
 from accounts.models import User
 from accounts.security import SoresJWTAuthentication, ensure_not_in_maintenance
 from notifications.services import notify
+from notifications.whatsapp import notify_quota_reached
 
 from .access import form_role, monthly_quota
 from .answers import check_submission, section_order
@@ -298,6 +299,7 @@ class PublicSubmitView(PublicBase):
             notify(form.owner, "You reached this month's response limit",
                    f"{quota} responses collected this month across your forms. New responses are kept but held "
                    "until next month or until you upgrade your plan.", link=link)
+            notify_quota_reached(form.owner, quota)  # WhatsApp, if configured; never blocks the response
         elif valid_now == max(1, int(quota * WARN_AT)):
             notify(form.owner, f"You have used {int(WARN_AT * 100)}% of this month's responses",
                    f"{valid_now} of {quota} responses collected this month across your forms.", link=link)
