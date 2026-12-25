@@ -199,3 +199,73 @@ class WelcomeTemplateTests(APITestCase):
         self.assertIn("&lt;b&gt;Ali&lt;/b&gt;", html)
         self.assertNotIn("<b>Ali</b>", html)
         self.assertIn("SORES", subject)
+
+
+def token_info(**over):
+    """What tokeninfo?access_token= returns for a token from our account chooser."""
+    c = {"aud": CID, "azp": CID, "email": "Amina@Gmail.com", "email_verified": "true", "expires_in": "3599",
+         "scope": "openid email profile"}
+    c.update(over)
+    return c
+
+
+@override_settings(GOOGLE_CLIENT_ID=CID)
+class GoogleAccessTokenTests(APITestCase):
+    """The plain "Continue with Google" button: Google's account chooser gives an access token."""
+
+    def setUp(self):
+        self.info = token_info()
+        self.profile = {"email": "amina@gmail.com", "name": "Amina Ali", "email_verified": True}
+        self.urls = []
+
+        def urlopen(req, timeout=None):
+            self.urls.append(req.full_url)
+            if req.full_url.startswith("https://oauth2.googleapis.com/tokeninfo?access_token="):
+                return google_says(self.info)
+            if req.full_url.startswith("https://openidconnect.googleapis.com/v1/userinfo"):
+                self.assertEqual(req.get_header("Authorization"), "Bearer ya29.token")
+                return google_says(self.profile)
+            raise AssertionError(f"unexpected URL {req.full_url}")
+
+        p = mock.patch("urllib.request.urlopen", urlopen)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def post(self, **body):
+        return self.client.post(URL, {"access_token": "ya29.token", **body}, format="json")
+
+    def test_new_account_from_the_account_chooser(self):
+        res = self.post(locale="so")
+        self.assertEqual(res.status_code, 201, res.data)
+        user = User.objects.get(email="amina@gmail.com")
+        self.assertEqual(user.full_name, "Amina Ali")
+        self.assertEqual(user.locale, "so")
+
+    def test_existing_account_signs_in(self):
+        User.objects.create_user("amina@gmail.com", "Sores-Pass-2026", full_name="Amina", role="student")
+        res = self.post()
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("access", res.data)
+
+    def test_token_made_for_another_app_is_refused(self):
+        self.info = token_info(aud="other.apps.googleusercontent.com", azp="other.apps.googleusercontent.com")
+        self.assertEqual(self.post().status_code, 401)
+        self.assertFalse(User.objects.exists())
+
+    def test_unverified_or_expired_is_refused(self):
+        self.info = token_info(email_verified="false")
+        self.assertEqual(self.post().status_code, 401)
+        self.info = token_info(expires_in="0")
+        self.assertEqual(self.post().status_code, 401)
+
+    def test_name_from_another_account_is_ignored(self):
+        self.profile = {"email": "someone@else.com", "name": "Mallory"}
+        self.post()
+        self.assertEqual(User.objects.get(email="amina@gmail.com").full_name, "amina")
+
+    def test_super_admin_cannot_use_google(self):
+        User.objects.create_superuser("amina@gmail.com", "Sores-Pass-2026", full_name="Root")
+        self.assertEqual(self.post().status_code, 403)
+
+    def test_a_token_is_required(self):
+        self.assertEqual(self.client.post(URL, {"locale": "en"}, format="json").status_code, 400)

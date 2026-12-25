@@ -112,13 +112,20 @@ class LoginResendView(NoAuthMixin, APIView):
 
 
 class GoogleSerializer(serializers.Serializer):
-    credential = serializers.CharField(max_length=4096)
+    # access_token: from the account chooser (our button); credential: an ID token from Google's own button.
+    access_token = serializers.CharField(max_length=4096, required=False)
+    credential = serializers.CharField(max_length=4096, required=False)
     # Language of the page: a new account (and its welcome email) uses it.
     locale = serializers.ChoiceField(choices=User.Locale.choices, required=False)
 
+    def validate(self, attrs):
+        if not attrs.get("access_token") and not attrs.get("credential"):
+            raise serializers.ValidationError("Send access_token or credential.")
+        return attrs
+
 
 class GoogleLoginView(NoAuthMixin, APIView):
-    """POST /api/v1/auth/google {credential} -> {access, refresh, created}: sign in or sign up with Google."""
+    """POST /api/v1/auth/google {access_token | credential, locale} -> {access, refresh, created}."""
 
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "google_login"
@@ -129,7 +136,10 @@ class GoogleLoginView(NoAuthMixin, APIView):
 
         body = GoogleSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        tokens, created = google.sign_in(request, body.validated_data["credential"], body.validated_data.get("locale"))
+        data = body.validated_data
+        tokens, created = google.sign_in(
+            request, data.get("credential"), data.get("locale"), access_token=data.get("access_token")
+        )
         return Response({**tokens, "created": created}, status=status.HTTP_201_CREATED if created else 200)
 
 
