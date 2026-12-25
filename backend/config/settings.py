@@ -102,7 +102,8 @@ if DATABASE_URL:
             DATABASE_URL,
             conn_max_age=60,
             conn_health_checks=True,
-            ssl_require=True,
+            # Neon needs SSL; a Postgres on the same server (Docker) can set DATABASE_SSL=disable.
+            ssl_require=os.getenv("DATABASE_SSL", "require").lower() != "disable",
         )
     }
 else:
