@@ -31,10 +31,36 @@ export interface PaperFilters {
   openAccess?: boolean;
 }
 
+/** POST, so a file's passage never ends up in a URL (or a server log). */
 export function searchPapers(q: string, page: number, filters: PaperFilters, mode: SearchMode = "semantic") {
-  const params = new URLSearchParams({ q, page: String(page), mode });
-  if (filters.fromYear) params.set("from_year", String(filters.fromYear));
-  if (filters.toYear) params.set("to_year", String(filters.toYear));
-  if (filters.openAccess) params.set("open_access", "true");
-  return api<PaperPage>(`/research/papers/search?${params}`);
+  return api<PaperPage>("/research/papers/search", {
+    method: "POST",
+    body: JSON.stringify({
+      q,
+      page,
+      mode,
+      open_access: !!filters.openAccess,
+      ...(filters.fromYear ? { from_year: filters.fromYear } : {}),
+      ...(filters.toYear ? { to_year: filters.toYear } : {}),
+    }),
+  });
+}
+
+/** What the server read from an uploaded file (backend/research/documents.py); the file is not kept. */
+export interface FileSubject {
+  name: string;
+  title: string;
+  /** Title and abstract (at most 1,400 characters): the only text sent to OpenAlex. */
+  query: string;
+  /** The uploaded paper itself, when OpenAlex knows it. */
+  paper: Paper | null;
+}
+
+export const FILE_ACCEPT = ".pdf,.docx,.pptx,.xlsx,.xls,.odt,.rtf,.txt,.md,.csv,.tsv";
+export const FILE_MAX_MB = 15;
+
+export function readPaperFile(file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return api<FileSubject>("/research/papers/from-file", { method: "POST", body });
 }

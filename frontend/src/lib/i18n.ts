@@ -360,8 +360,6 @@ const en = {
       "Mobile money adoption among small businesses in East Africa",
       "Rates of malnutrition among pregnant mothers in Mogadishu",
     ],
-    upload: "Upload PDF",
-    uploadNote: (name: string) => `"${name}" is ready. Chatting with your PDFs arrives in Phase 3.`,
   },
   results: {
     sampleBanner:
@@ -927,8 +925,6 @@ const ar: Messages = {
       "انتشار المال عبر الهاتف المحمول بين الشركات الصغيرة في شرق أفريقيا",
       "معدلات سوء التغذية لدى الأمهات الحوامل في مقديشو",
     ],
-    upload: "رفع ملف PDF",
-    uploadNote: (name: string) => `الملف "${name}" جاهز. ستتوفر المحادثة مع ملفات PDF في المرحلة 3.`,
   },
   results: {
     sampleBanner:
@@ -1516,8 +1512,6 @@ const so: Messages = {
       "Mobile money adoption among small businesses in East Africa",
       "Heerka nafaqo-darrada hooyooyinka uurka leh ee Muqdisho",
     ],
-    upload: "Soo geli PDF",
-    uploadNote: (name: string) => `"${name}" waa diyaar. La sheekaysiga PDF-yadaada wuxuu imanayaa Marxaladda 3.`,
   },
   results: {
     sampleBanner:
