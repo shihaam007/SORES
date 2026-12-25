@@ -2,17 +2,28 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LegalNote, OAuthButtons, OrDivider } from "@/components/auth/AuthParts";
 import { SignedInNotice } from "@/components/auth/SignedInNotice";
 import { Button, ErrorNote, Input, PasswordInput } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { ApiError, type User } from "@/lib/api";
 import { isLoginChallenge, useAuth, type LoginChallenge } from "@/lib/auth";
 import { afterSignIn } from "@/lib/chat";
 import { useLocale } from "@/lib/locale";
 
+// WhatsApp number (optional): international format, as on the sign-up page.
+const PHONE_RE = /^\+[1-9][0-9]{7,14}$/;
+const cleanPhone = (v: string) => v.trim().replace(/[\s\-().]/g, "").replace(/^00/, "+");
+
 export default function LoginPage() {
-  const { login, verifyLoginCode, resendLoginCode, user } = useAuth();
+  const { login, verifyLoginCode, resendLoginCode, user, updateProfile } = useAuth();
+  // WhatsApp number typed on the sign-in form, saved once signed in (also after the admin email code).
+  const pendingPhone = useRef("");
+  const savePhone = (me: User) => {
+    const phone = pendingPhone.current;
+    // Signing in still works if this fails.
+    return phone && phone !== me.phone ? updateProfile({ phone }).catch(() => me) : Promise.resolve(me);
+  };
   const { t } = useLocale();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +55,7 @@ export default function LoginPage() {
     setPending(true);
     try {
       setSuccess(true);
-      const me = await verifyLoginCode(challenge.challenge, String(form.get("code")).replace(/\s/g, ""));
+      const me = await savePhone(await verifyLoginCode(challenge.challenge, String(form.get("code")).replace(/\s/g, "")));
       setTimeout(() => router.replace(afterSignIn(me)), 600);
     } catch (err) {
       setSuccess(false);
@@ -78,10 +89,17 @@ export default function LoginPage() {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    const phoneRaw = String(form.get("phone") ?? "").trim();
+    const phone = phoneRaw ? cleanPhone(phoneRaw) : "";
+    if (phone && !PHONE_RE.test(phone)) {
+      setError(t.auth.whatsappInvalid);
+      return;
+    }
     setError(null);
     setPending(true);
     try {
       setSuccess(true);
+      pendingPhone.current = phone;
       const res = await login(String(form.get("email")).trim(), String(form.get("password")));
       if (isLoginChallenge(res)) {
         setSuccess(false);
@@ -89,7 +107,8 @@ export default function LoginPage() {
         setResendIn(res.resend_in);
         return;
       }
-      setTimeout(() => router.replace(afterSignIn(res)), 600);
+      const me = await savePhone(res);
+      setTimeout(() => router.replace(afterSignIn(me)), 600);
     } catch (err) {
       setSuccess(false);
       setError(
@@ -187,6 +206,10 @@ export default function LoginPage() {
           dir="ltr"
           required
         />
+        <div>
+          <Input label={t.auth.whatsapp} id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="+252 61 234 5678" dir="ltr" aria-describedby="phone-hint" />
+          <p id="phone-hint" className="mt-1.5 text-xs text-muted">{t.auth.whatsappHint}</p>
+        </div>
         <ErrorNote message={error} />
         {success && !error && !pending && (
           <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
