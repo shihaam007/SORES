@@ -35,7 +35,8 @@ class LoginAttemptFilter(df.FilterSet):
     created_before = df.IsoDateTimeFilter(field_name="created_at", lookup_expr="lte")
 
     def filter_failed(self, qs, name, value):
-        bad = [LoginAttempt.Result.BAD_CREDENTIALS, LoginAttempt.Result.INACTIVE, LoginAttempt.Result.LOCKED]
+        bad = [LoginAttempt.Result.BAD_CREDENTIALS, LoginAttempt.Result.INACTIVE, LoginAttempt.Result.LOCKED,
+               LoginAttempt.Result.OTP_FAILED]
         return qs.filter(result__in=bad) if value else qs.exclude(result__in=bad)
 
     class Meta:

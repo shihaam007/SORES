@@ -18,10 +18,26 @@ export type ProfileUpdate = Partial<
   Pick<User, "full_name" | "email" | "locale" | "phone" | "organization" | "research_interests" | "bio">
 > & { role?: Role; current_password?: string };
 
+/** Super Admin sign-in, step 2: the password was right and a code went to the admin's email. */
+export interface LoginChallenge {
+  otp_required: true;
+  challenge: string;
+  email_hint: string;
+  expires_in: number;
+  resend_in: number;
+}
+
+export function isLoginChallenge(r: User | LoginChallenge): r is LoginChallenge {
+  return (r as LoginChallenge).otp_required === true;
+}
+
 interface AuthState {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  /** Signs in, or (Super Admin) returns the email-code step to finish with verifyLoginCode. */
+  login: (email: string, password: string) => Promise<User | LoginChallenge>;
+  verifyLoginCode: (challenge: string, code: string) => Promise<User>;
+  resendLoginCode: (challenge: string) => Promise<LoginChallenge>;
   register: (data: RegisterData) => Promise<User>;
   /** PATCH /me and keep the signed-in user in sync everywhere. */
   updateProfile: (data: ProfileUpdate) => Promise<User>;
@@ -90,16 +106,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [userId]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const t = await api<{ access: string; refresh: string }>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email: email.toLowerCase(), password }),
-    });
+  const signInWith = useCallback(async (t: { access: string; refresh: string }) => {
     tokens.set(t.access, t.refresh);
     const me = await api<User>("/me");
     setUser(me);
     return me;
   }, []);
+
+  const login = useCallback(
+    async (email: string, password: string): Promise<User | LoginChallenge> => {
+      const res = await api<{ access: string; refresh: string } | LoginChallenge>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: email.toLowerCase(), password }),
+      });
+      return "otp_required" in res ? res : signInWith(res);
+    },
+    [signInWith],
+  );
+
+  const verifyLoginCode = useCallback(
+    async (challenge: string, code: string) => {
+      const t = await api<{ access: string; refresh: string }>("/auth/login/verify", {
+        method: "POST",
+        body: JSON.stringify({ challenge, code }),
+      });
+      return signInWith(t);
+    },
+    [signInWith],
+  );
+
+  const resendLoginCode = useCallback(
+    (challenge: string) =>
+      api<LoginChallenge>("/auth/login/resend", { method: "POST", body: JSON.stringify({ challenge }) }),
+    [],
+  );
 
   const register = useCallback(
     async (data: RegisterData) => {
@@ -137,7 +177,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, updateProfile, refresh, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyLoginCode, resendLoginCode, register, updateProfile, refresh, logout }}>
       {children}
     </AuthContext.Provider>
   );

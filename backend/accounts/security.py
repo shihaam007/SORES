@@ -14,6 +14,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth.models import update_last_login
+from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 from rest_framework import exceptions, permissions, status
@@ -23,11 +24,14 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from core.registry import get_setting
 
 from .audit import client_ip, log_action
-from .models import LoginAttempt, User, UserSession
+from . import otp
+from .models import LoginAttempt, LoginChallenge, User, UserSession
 
 SID_CLAIM = "sid"
 GENERIC_LOGIN_ERROR = "No active account found with the given credentials."
 SESSION_TOUCH_SECONDS = 60
+# Counted for the lockout: a wrong password, and a wrong Super Admin email code.
+FAILED_RESULTS = (LoginAttempt.Result.BAD_CREDENTIALS, LoginAttempt.Result.OTP_FAILED)
 
 
 class Locked(exceptions.APIException):
@@ -68,7 +72,7 @@ def failures_since_reset(email=None, ip=None):
     last_reset = qs.filter(result__in=reset_kinds).aggregate(t=Max("created_at"))["t"]
     if last_reset:
         qs = qs.filter(created_at__gt=last_reset)
-    return qs.filter(result=LoginAttempt.Result.BAD_CREDENTIALS).count()
+    return qs.filter(result__in=FAILED_RESULTS).count()
 
 
 def is_locked(email=None, ip=None):
@@ -115,9 +119,61 @@ def login(request, email, password):
         raise exceptions.AuthenticationFailed(GENERIC_LOGIN_ERROR)
 
     ensure_not_in_maintenance(user)
+    if otp.required_for(user):
+        # Super Admin: no tokens yet; a code goes to the email and auth/login/verify finishes the sign-in.
+        result = otp.start(user, request)
+        _record(request, email, LoginAttempt.Result.OTP_SENT, user)
+        return result
     tokens, _ = issue_tokens(user, request)
     _record(request, email, LoginAttempt.Result.SUCCESS, user)
     return tokens
+
+
+def _challenge_or_401(challenge_id):
+    challenge = otp.get(challenge_id)
+    if challenge is None:
+        raise exceptions.AuthenticationFailed(otp.INVALID_CODE, code="otp_invalid")
+    return challenge
+
+
+def verify_login_code(request, challenge_id, code):
+    """Step 2 of a Super Admin sign-in: the email code -> tokens."""
+    challenge = _challenge_or_401(challenge_id)
+    user = challenge.user
+    if is_locked(email=user.email) or is_locked(ip=client_ip(request)):
+        _record(request, user.email, LoginAttempt.Result.LOCKED, user)
+        raise Locked()
+
+    with transaction.atomic():
+        challenge = LoginChallenge.objects.select_for_update().select_related("user").get(pk=challenge.pk)
+        ok_to_try = otp.usable(challenge)
+        right = ok_to_try and otp.matches(challenge, code)
+        if right:
+            challenge.used_at = timezone.now()
+            challenge.save(update_fields=["used_at", "updated_at"])
+        elif ok_to_try:
+            challenge.attempts += 1
+            challenge.save(update_fields=["attempts", "updated_at"])
+
+    if not ok_to_try:
+        raise exceptions.AuthenticationFailed(otp.INVALID_CODE, code="otp_invalid")
+    if not right:
+        _record(request, user.email, LoginAttempt.Result.OTP_FAILED, user)
+        if is_locked(email=user.email):
+            log_action(None, "security.account_locked", user, request=request, email=user.email)
+        raise exceptions.AuthenticationFailed(otp.INVALID_CODE, code="otp_invalid")
+
+    ensure_not_in_maintenance(user)
+    tokens, _ = issue_tokens(user, request)
+    _record(request, user.email, LoginAttempt.Result.SUCCESS, user)
+    return tokens
+
+
+def resend_login_code(request, challenge_id):
+    challenge = _challenge_or_401(challenge_id)
+    if is_locked(email=challenge.user.email) or is_locked(ip=client_ip(request)):
+        raise Locked()
+    return otp.resend(challenge, request)
 
 
 def session_from_token(token):
