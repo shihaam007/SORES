@@ -143,9 +143,54 @@ def send_whatsapp(phone, text):
         return False
 
 
+# Welcome message after sign-up, in the language the person chose (WhatsApp *bold* formatting).
+WELCOME = {
+    "so": (
+        "👋 *Ku soo dhawoow SORES, {name}!*\n\n"
+        "Akoonkaagu waa diyaar. Waxaad hadda samayn kartaa:\n"
+        "🔎 Raadi malaayiin cilmi-baaris ah\n"
+        "📝 Samee sahamin (survey) oo ururi jawaabo\n"
+        "📊 Falanqee xogtaada (SPSS, PLS-SEM)\n\n"
+        "👉 Halkan ka bilow: {url}\n"
+        "{help}"
+        "\n— Kooxda SORES 🇸🇴"
+    ),
+    "en": (
+        "👋 *Welcome to SORES, {name}!*\n\n"
+        "Your account is ready. You can now:\n"
+        "🔎 Search millions of research papers\n"
+        "📝 Build surveys and collect responses\n"
+        "📊 Analyse your data (SPSS tables, PLS-SEM)\n\n"
+        "👉 Start here: {url}\n"
+        "{help}"
+        "\n— The SORES team 🇸🇴"
+    ),
+    "ar": (
+        "👋 *أهلاً بك في SORES يا {name}!*\n\n"
+        "حسابك جاهز. يمكنك الآن:\n"
+        "🔎 البحث في ملايين الأبحاث العلمية\n"
+        "📝 إنشاء استبيانات وجمع الردود\n"
+        "📊 تحليل بياناتك (جداول SPSS و PLS-SEM)\n\n"
+        "👉 ابدأ من هنا: {url}\n"
+        "{help}"
+        "\n— فريق SORES 🇸🇴"
+    ),
+}
+HELP = {"so": "💬 Caawimaad: {email}\n", "en": "💬 Need help? {email}\n", "ar": "💬 للمساعدة: {email}\n"}
+
+
 def notify_registered(user):
-    name = (user.full_name or "").split(" ")[0] or user.email
-    return send_whatsapp(user.phone, f"Welcome to SORES, {name}! Your account is ready: {settings.FRONTEND_URL}")
+    from core.registry import get_setting
+
+    lang = user.locale if user.locale in WELCOME else "en"
+    name = (user.full_name or "").split(" ")[0] or user.email.split("@")[0]
+    email = get_setting("support_email")
+    text = WELCOME[lang].format(
+        name=name,
+        url=f"{settings.FRONTEND_URL}/dashboard",
+        help=HELP[lang].format(email=email) if email else "",
+    )
+    return send_whatsapp(user.phone, text)
 
 
 def notify_quota_reached(user, quota):
