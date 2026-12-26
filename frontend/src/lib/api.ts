@@ -152,6 +152,17 @@ export async function downloadFile(path: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Text body of a protected export (CSV/JSON); `check` only confirms access and drops the body. */
+export async function fetchText(path: string, check = false): Promise<string> {
+  const res = await authFetch(path);
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  if (check) {
+    await res.body?.cancel();
+    return "";
+  }
+  return res.text();
+}
+
 /** Field errors from a DRF 400 response: { field: "first message" }. */
 export function fieldErrors(err: unknown): Record<string, string> {
   if (!(err instanceof ApiError) || !err.data || typeof err.data !== "object") return {};

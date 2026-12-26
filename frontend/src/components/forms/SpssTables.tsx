@@ -116,7 +116,8 @@ export function SpssTables({ results, questions, t }: { results: FormResults; qu
   );
 }
 
-function Frequency({ q, total, t }: { q: QuestionSummary; total: number; t: FormsText }) {
+/** One SPSS frequency table (also used by the Data Extract workbook). */
+export function frequencyTable(q: QuestionSummary, total: number, t: FormsText) {
   const s = t.results.spss;
   const multi = q.type === "checkboxes"; // several answers per person: no cumulative column
   const rows: Row[] = (q.choices ?? []).map((c) => ({ label: c.label, count: c.count }));
@@ -127,16 +128,20 @@ function Frequency({ q, total, t }: { q: QuestionSummary; total: number; t: Form
     return [r.label || "—", String(r.count), pct1(r.count, total), pct1(r.count, valid), multi ? "—" : pct1(cum, valid)];
   });
   if (missing) body.push([s.missing, String(missing), pct1(missing, total), "", ""]);
+  const head = [s.option, s.frequency, s.percent, s.validPercent, s.cumulative];
+  const foot = [s.total, String(total), total ? "100.0" : "0.0", multi || !valid ? "" : "100.0", ""];
+  return { head, body, foot, multi };
+}
+
+function Frequency({ q, total, t }: { q: QuestionSummary; total: number; t: FormsText }) {
+  const s = t.results.spss;
+  const { head, body, foot, multi } = frequencyTable(q, total, t);
   return (
     <div>
       <p className="mb-1.5 text-sm font-medium" dir="auto">
         {q.label || t.common.untitledQuestion}
       </p>
-      <Table
-        head={[s.option, s.frequency, s.percent, s.validPercent, s.cumulative]}
-        rows={body}
-        foot={[s.total, String(total), total ? "100.0" : "0.0", multi || !valid ? "" : "100.0", ""]}
-      />
+      <Table head={head} rows={body} foot={foot} />
       {multi && <Note>{s.multiAnswer}</Note>}
     </div>
   );

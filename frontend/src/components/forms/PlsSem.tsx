@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { TrashIcon } from "@/components/icons";
 import { listResponses, type FormDetail, type FormResponseRow, type Question } from "@/lib/forms-api";
 import { useLocale } from "@/lib/locale";
+import { publishPls } from "./DataExtract";
 import {
   MAX_ITERATIONS,
   STOP_CRITERION,
@@ -879,6 +880,14 @@ function Structural({
   const sig = boot ? boot.paths.filter((b) => b?.p !== null && b?.p !== undefined && b.p < 0.05).length : null;
   const cname = (id: string) => result.constructs.find((c) => c.id === id)?.name ?? nameOf(id);
   const r2Level = (r: number) => (r >= 0.75 ? x.r2Levels.substantial : r >= 0.5 ? x.r2Levels.moderate : r >= 0.25 ? x.r2Levels.weak : x.r2Levels.veryWeak);
+
+  // Lets Data Extract (Responses tab) download constructs + paths of the latest run, built only on click.
+  useEffect(() => {
+    publishPls(form.id, () => {
+      const r = buildReport(form, run, boot, warnings.map((w) => describe(w, PLS_TEXT.en, labelOf, cname)), labelOf);
+      return { report: r.report, generated_at: r.generated_at, form: r.form, sample: r.sample, constructs: r.constructs, paths: r.paths };
+    });
+  });
 
   function download(kind: "csv" | "json") {
     const report = buildReport(form, run, boot, warnings.map((w) => describe(w, PLS_TEXT.en, labelOf, cname)), labelOf);

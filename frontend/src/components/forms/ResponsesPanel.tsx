@@ -6,8 +6,6 @@ import { Button, ErrorNote } from "@/components/ui";
 import {
   deleteResponse,
   downloadAnswerFile,
-  exportCsv,
-  exportXlsx,
   getResults,
   listResponses,
   type AnswerValue,
@@ -21,6 +19,7 @@ import {
 import type { FormsText } from "@/lib/forms-text";
 import type { Locale } from "@/lib/i18n";
 import { AnalyzePanel } from "./AnalyzePanel";
+import { DataExtract } from "./DataExtract";
 import { OfflineStatus } from "./OfflineStatus";
 import { gpsPoint, mapLink } from "./QuestionField";
 import { CopyChartButton, PIE_COLORS, PieChart, type ChartSpec } from "./charts";
@@ -64,18 +63,6 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
     };
   }, [form.id, reload, t.common.error]);
 
-  const [exporting, setExporting] = useState<"xlsx" | "csv" | null>(null);
-  async function download(kind: "xlsx" | "csv") {
-    setExporting(kind);
-    try {
-      await (kind === "xlsx" ? exportXlsx : exportCsv)(form.id, form.title);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setExporting(null);
-    }
-  }
-
   async function more() {
     try {
       const list = await listResponses(form.id, page + 1);
@@ -114,16 +101,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
             })()}
             {results.quota !== null && <p className="mt-2 text-sm text-muted">{t.results.quota(results.month_used, results.quota)}</p>}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => download("xlsx")} disabled={!results.total || exporting !== null}>
-              <DownloadIcon className="size-4" />
-              {exporting === "xlsx" ? t.common.loading : t.results.exportExcel}
-            </Button>
-            <Button variant="outline" onClick={() => download("csv")} disabled={!results.total || exporting !== null} aria-label={t.results.export}>
-              <DownloadIcon className="size-4" />
-              {exporting === "csv" ? t.common.loading : t.results.exportCsv}
-            </Button>
-          </div>
+          <DataExtract form={form} results={results} t={t} locale={locale} onError={setError} />
         </div>
         {results.held > 0 && (
           <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">{t.results.held(results.held)}</p>

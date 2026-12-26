@@ -1,6 +1,6 @@
 // Forms module: types and API calls (backend: backend/forms). Value shapes: backend/forms/answers.py.
 
-import { API_URL, ApiError, api, downloadFile, tokens } from "./api";
+import { API_URL, ApiError, api, downloadFile, fetchText, tokens } from "./api";
 
 export type FormStatus = "draft" | "published" | "closed";
 export type FormRole = "owner" | "editor" | "viewer";
@@ -309,6 +309,13 @@ export const exportXlsx = (id: string, title: string) => downloadFile(`/forms/${
 /** SPSS-ready coded data (csv) or the codebook that explains its codes (json). */
 export const exportSpss = (id: string, title: string, kind: "csv" | "codebook") =>
   downloadFile(`/forms/${id}/export.spss.${kind}`, exportName(title, kind === "csv" ? "spss.csv" : "codebook.json"));
+
+/** Raw text of the same exports (for the Data Extract workbook); "excel" only checks the plan allows Excel. */
+export const exportText = (id: string, kind: "csv" | "spss" | "codebook" | "excel") =>
+  fetchText(
+    kind === "csv" ? `/forms/${id}/export.csv` : kind === "excel" ? `/forms/${id}/export.xlsx` : `/forms/${id}/export.spss.${kind === "spss" ? "csv" : "codebook"}`,
+    kind === "excel",
+  );
 
 /** Absolute URL of a theme image (served by the API without auth). */
 export const assetUrl = (path: string | null) => (path ? `${API_URL}${path}` : null);
