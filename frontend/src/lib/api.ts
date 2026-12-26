@@ -152,6 +152,13 @@ export async function downloadFile(path: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** A protected file as a Blob (e.g. a library PDF shown in the browser). */
+export async function fetchBlob(path: string): Promise<Blob> {
+  const res = await authFetch(path);
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  return res.blob();
+}
+
 /** Text body of a protected export (CSV/JSON); `check` only confirms access and drops the body. */
 export async function fetchText(path: string, check = false): Promise<string> {
   const res = await authFetch(path);

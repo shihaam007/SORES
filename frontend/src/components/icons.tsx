@@ -23,6 +23,9 @@ export const PlusIcon = (p: P) => <Icon {...p}><path d="M12 5v14M5 12h14" /></Ic
 export const FolderIcon = (p: P) => (
   <Icon {...p}><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></Icon>
 );
+export const LibraryIcon = (p: P) => (
+  <Icon {...p}><path d="M5 4.5h3v15H5zM10 4.5h3v15h-3zM15.2 5.3l2.9-.8 3.4 14.2-2.9.8z" /></Icon>
+);
 export const BookmarkIcon = (p: P) => <Icon {...p}><path d="M7 4.5h10v15l-5-3.5-5 3.5z" /></Icon>;
 export const SettingsIcon = (p: P) => (
   <Icon {...p}>
