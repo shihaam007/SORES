@@ -106,8 +106,10 @@ export default function FormsPage() {
           {atLimit ? t.list.limitReached : t.list.limit(limits.owned, limits.max_forms)}
         </p>
       )}
-      {limits?.responses_per_month != null && (
+      {limits?.responses_per_month != null ? (
         <MonthUsage used={limits.responses_this_month} max={limits.responses_per_month} t={t} />
+      ) : (
+        limits && <p className="mt-3 text-sm text-muted">{t.list.monthUnlimited(limits.responses_this_month)}</p>
       )}
       <div className="mt-4">
         <ErrorNote message={error} />

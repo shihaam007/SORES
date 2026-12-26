@@ -683,3 +683,49 @@ class LinkViewTests(FormsBase):
         self.assertEqual(self.client.post(f"{API}public/forms/{form.share_slug}/view").status_code, 404)
         form.refresh_from_db()
         self.assertEqual(form.views_count, 0)
+
+
+class ResponseQuotaOverrideTests(FormsBase):
+    """A Super Admin sets a person's monthly response limit, or makes it unlimited."""
+
+    def setUp(self):
+        super().setUp()
+        give_plan(self.owner, "free")  # plan limit 500
+
+    def limits(self):
+        self.as_(self.owner)
+        return self.get("forms").data["limits"]
+
+    def test_only_super_admin_can_change_it(self):
+        url = f"admin/users/{self.owner.id}/response-quota"
+        self.as_(self.owner)
+        self.assertEqual(self.patch(url, {"unlimited_responses": True}).status_code, 403)
+        self.as_(self.uni["a"]["admin"])
+        self.assertEqual(self.patch(url, {"unlimited_responses": True}).status_code, 403)
+        self.as_(self.root)
+        self.assertEqual(self.patch(url, {"custom_responses_limit": 0}).status_code, 400)
+        res = self.patch(url, {"custom_responses_limit": 1})
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data["custom_responses_limit"], res.data["unlimited_responses"]), (1, False))
+
+    def test_custom_limit_then_unlimited_then_back_to_plan(self):
+        q1 = uid()
+        form = self.build([{"id": uid(), "questions": [text_q(q1)]}])
+        self.assertEqual(self.limits()["responses_per_month"], 500)
+
+        self.as_(self.root)
+        self.patch(f"admin/users/{self.owner.id}/response-quota", {"custom_responses_limit": 1})
+        self.assertEqual(self.limits()["responses_per_month"], 1)
+        self.submit(form, {q1: "a"})
+        res = self.submit(form, {q1: "b"}, token="second-token-123456")
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(FormResponse.objects.filter(form_id=form["id"], status="held").count(), 1)
+
+        self.as_(self.root)  # unlimited: the held response is released
+        self.patch(f"admin/users/{self.owner.id}/response-quota", {"unlimited_responses": True})
+        self.assertIsNone(self.limits()["responses_per_month"])
+        self.assertEqual(FormResponse.objects.filter(form_id=form["id"], status="held").count(), 0)
+
+        self.as_(self.root)
+        self.patch(f"admin/users/{self.owner.id}/response-quota", {"unlimited_responses": False, "custom_responses_limit": None})
+        self.assertEqual(self.limits()["responses_per_month"], 500)

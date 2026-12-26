@@ -34,7 +34,7 @@ from accounts.serializers import ReasonSerializer
 from billing.models import Subscription
 from notifications.services import notify
 
-from .access import release_held
+from .access import monthly_limit, release_held
 from .models import Form, FormQuestion, FormResponse, FormResponseAnswer
 from .results import export_csv
 from .schema import full_settings
@@ -99,7 +99,7 @@ def owner_limits(owner_ids):
         out[oid] = {
             "plan": ent.plan_name if ent else (sub.plan.name if sub else None),
             "plan_status": sub.status if sub else None,
-            "quota": ent.limit("max_responses_per_month") if ent else None,
+            "quota": monthly_limit(owners[oid]) if ent else None,  # includes a per-person override
             "month_used": month.get(oid, 0),
             "max_forms": ent.limit("max_forms") if ent else None,
             "owned": owned.get(oid, 0),

@@ -67,6 +67,10 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     locale = models.CharField(max_length=5, choices=Locale.choices, default=Locale.EN)
     # Profile details (all optional). db_default keeps older code that doesn't know these columns working.
     phone = models.CharField(max_length=30, blank=True, default="", db_default="")
+    # Forms: monthly response limit set by a Super Admin for this person (forms/access.py monthly_limit).
+    # unlimited_responses wins; else custom_responses_limit; else (null) the plan's limit.
+    custom_responses_limit = models.PositiveIntegerField(null=True, blank=True)
+    unlimited_responses = models.BooleanField(default=False, db_default=False)
     organization = models.CharField(max_length=200, blank=True, default="", db_default="")  # university / institution
     research_interests = models.CharField(max_length=500, blank=True, default="", db_default="")
     bio = models.TextField(max_length=1000, blank=True, default="", db_default="")

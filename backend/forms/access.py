@@ -47,10 +47,19 @@ def max_forms(user):
     return entitlements.for_user(user).limit("max_forms")
 
 
+def monthly_limit(owner):
+    """The owner's monthly response limit (None = no limit). A Super Admin's per-person override comes first:
+    unlimited_responses -> no limit; custom_responses_limit -> that number; otherwise the plan's limit."""
+    if getattr(owner, "unlimited_responses", False):
+        return None
+    if getattr(owner, "custom_responses_limit", None) is not None:
+        return owner.custom_responses_limit
+    return entitlements.for_user(owner).limit("max_responses_per_month")
+
+
 def monthly_quota(owner):
     """(limit, used): valid responses this calendar month across all of the owner's forms (limit None = no limit)."""
-    limit = entitlements.for_user(owner).limit("max_responses_per_month")
-    return limit, entitlements.responses_this_month(owner)
+    return monthly_limit(owner), entitlements.responses_this_month(owner)
 
 
 def response_quota(form):

@@ -8,7 +8,7 @@ from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django_filters import rest_framework as df
-from rest_framework import filters, generics, status, viewsets
+from rest_framework import filters, generics, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -164,6 +164,11 @@ class AdminUserFilter(df.FilterSet):
         fields = ["role", "status", "locale", "joined_after", "joined_before", "lecturer_requested"]
 
 
+class ResponseQuotaSerializer(serializers.Serializer):
+    unlimited_responses = serializers.BooleanField(required=False)
+    custom_responses_limit = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=10_000_000)
+
+
 class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
     """
     GET    admin/users                      liis (search, role, status, locale, joined_after/before, ordering, page)
@@ -290,6 +295,32 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
                 extra = ["account_type"] if "signup_type" in changes else []
                 target.save(update_fields=[*changes, *extra, "updated_at"])
                 log_action(request.user, "user.updated", target, request=request, email=target.email, changes=changes)
+        return self._respond(target)
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=AdminUserSerializer)
+    @action(detail=True, methods=["patch"], url_path="response-quota")
+    def response_quota(self, request, pk=None):
+        """Super Admin only (IsSuperAdmin on this viewset): this person's monthly Forms response limit.
+        {"unlimited_responses": bool, "custom_responses_limit": int | null (null = the plan's limit)}."""
+        target = self.get_object()
+        data = ResponseQuotaSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        new = {
+            "unlimited_responses": data.validated_data.get("unlimited_responses", target.unlimited_responses),
+            "custom_responses_limit": data.validated_data.get("custom_responses_limit", target.custom_responses_limit),
+        }
+        changes = {k: {"from": getattr(target, k), "to": v} for k, v in new.items() if getattr(target, k) != v}
+        if changes:
+            from forms.access import release_held
+            from forms.models import Form
+
+            with transaction.atomic():
+                for k in changes:
+                    setattr(target, k, new[k])
+                target.save(update_fields=[*changes, "updated_at"])
+                log_action(request.user, "user.response_quota_changed", target, request=request, email=target.email, changes=changes)
+            for form in Form.objects.filter(owner=target, responses__status="held").distinct():
+                release_held(form)  # a higher limit lets responses that were held through, oldest first
         return self._respond(target)
 
     @extend_schema(request=OptionalReasonSerializer, responses=OpenApiTypes.OBJECT)

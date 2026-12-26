@@ -21,6 +21,9 @@ export interface AdminUser {
   signup_type?: string;
   /** Set once a Super Admin deleted the account permanently (personal details erased, email freed). */
   anonymized_at?: string | null;
+  /** Forms: Super Admin override of the monthly response limit (null = the plan's limit). */
+  custom_responses_limit?: number | null;
+  unlimited_responses?: boolean;
 }
 
 export interface Paginated<T> {
@@ -127,4 +130,7 @@ export const userActions = {
   /** Second step after remove(): cannot be undone; frees the email for a new account. */
   deletePermanently: (id: string, reason: string) =>
     api<null>(`/admin/users/${id}/delete-permanently`, { method: "POST", body: json({ reason }) }),
+  /** Monthly Forms response limit for this person (Super Admin only, enforced by the server). */
+  responseQuota: (id: string, body: { unlimited_responses: boolean; custom_responses_limit?: number | null }) =>
+    api<AdminUser>(`/admin/users/${id}/response-quota`, { method: "PATCH", body: json(body) }),
 };

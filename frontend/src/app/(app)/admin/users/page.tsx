@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { QUOTA_TEXT, ResponseQuotaDialog } from "@/components/admin/ResponseQuotaDialog";
 import { UserActionDialog, type UserAction } from "@/components/admin/UserActionDialog";
 import { Button, Card, ErrorNote, Input } from "@/components/ui";
 import { PAGE_SIZE, fetchUsers, type AdminUser, type UserQuery, type UserStatus } from "@/lib/admin-api";
@@ -61,6 +62,7 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ user: AdminUser; action: UserAction } | null>(null);
+  const [quotaUser, setQuotaUser] = useState<AdminUser | null>(null);
   const [view, setView] = useState<View>("active");
   const [deletedCount, setDeletedCount] = useState<number | null>(null);
 
@@ -301,7 +303,11 @@ export default function AdminUsersPage() {
                           <select
                             aria-label={`${u.actions}: ${row.full_name}`}
                             value=""
-                            onChange={(e) => e.target.value && setDialog({ user: row, action: e.target.value as UserAction })}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              if (v === "quota") setQuotaUser(row);
+                              else if (v) setDialog({ user: row, action: v as UserAction });
+                            }}
                             className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
                           >
                             <option value="">{u.chooseAction}</option>
@@ -310,6 +316,7 @@ export default function AdminUsersPage() {
                                 {actionLabel[act]}
                               </option>
                             ))}
+                            {row.status !== "deleted" && <option value="quota">{QUOTA_TEXT[locale].action}</option>}
                           </select>
                         )}
                       </td>
@@ -341,6 +348,17 @@ export default function AdminUsersPage() {
         </div>
       )}
 
+      {quotaUser && (
+        <ResponseQuotaDialog
+          user={quotaUser}
+          onClose={() => setQuotaUser(null)}
+          onDone={(message) => {
+            setQuotaUser(null);
+            setNotice(message);
+            load();
+          }}
+        />
+      )}
       {dialog && (
         <UserActionDialog
           user={dialog.user}
