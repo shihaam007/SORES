@@ -1,6 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
+from .library import LibraryDetailView, LibraryFacetsView, LibraryFileView, LibraryListView
 from .papers import PaperFileView, PaperSearchView, SavedPapersView, SavedPaperView
 from .views import ProjectViewSet, ReviewViewSet
 
@@ -13,5 +14,9 @@ urlpatterns = [
     path("research/papers/from-file", PaperFileView.as_view(), name="paper-from-file"),
     path("research/papers/saved", SavedPapersView.as_view(), name="saved-papers"),
     path("research/papers/saved/<str:ref>", SavedPaperView.as_view(), name="saved-paper"),
+    path("public/library", LibraryListView.as_view(), name="library-list"),
+    path("public/library/facets", LibraryFacetsView.as_view(), name="library-facets"),
+    path("public/library/<uuid:pk>", LibraryDetailView.as_view(), name="library-detail"),
+    path("research/library/<uuid:pk>/file", LibraryFileView.as_view(), name="library-file"),
     path("", include(router.urls)),
 ]

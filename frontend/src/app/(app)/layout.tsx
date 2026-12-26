@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   BookIcon,
   BookmarkIcon,
+  LibraryIcon,
   CheckListIcon,
   ChevronDownIcon,
   FormIcon,
@@ -36,6 +37,7 @@ import { canReview } from "@/lib/research-api";
 import { RN_TEXT } from "@/lib/rn-text";
 import { RS_TEXT } from "@/lib/rs-text";
 import { FORMS_TEXT } from "@/lib/forms-text";
+import { LIBRARY_TEXT } from "@/lib/library-text";
 
 type NavLink = {
   href: string;
@@ -111,6 +113,7 @@ function SidebarContent({
       items: [
         { href: "/saved", label: t.appNav.saved, Icon: BookmarkIcon },
         ...rsNav,
+        { href: "/library", label: LIBRARY_TEXT[locale].nav, Icon: LibraryIcon },
       ],
     },
     {

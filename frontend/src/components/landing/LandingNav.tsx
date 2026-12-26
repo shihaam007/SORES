@@ -11,12 +11,13 @@ import { Solutions } from "./Solutions";
 import { ResearchMenu } from "./ResearchMenu";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
+import { LIBRARY_TEXT } from "@/lib/library-text";
 import { useLocale } from "@/lib/locale";
 
 export function LandingNav() {
   const { user, loading } = useAuth();
   const appHome = !user ? "/login" : user.onboarding_completed === false ? "/onboarding" : user.role === "super_admin" ? "/admin" : "/dashboard";
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const header = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -49,6 +50,7 @@ export function LandingNav() {
   const links = [
     { href: section("how-it-works"), label: t.landingNav.howItWorks },
     { href: section("features"), label: t.landingNav.features },
+    { href: "/library", label: LIBRARY_TEXT[locale].nav },
     { href: "/pricing", label: t.landingNav.pricing },
     { href: section("faq"), label: t.landingNav.faq },
     { href: section("contact"), label: t.landingNav.contact },

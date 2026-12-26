@@ -57,6 +57,7 @@ export function afterSignIn(user?: { role: Role; onboarding_completed?: boolean 
   if (back) {
     sessionStorage.removeItem(RETURN_TO);
     if (/^\/f\/[A-Za-z0-9_-]+(\?[^/]*)?$/.test(back)) return back;
+    if (/^\/library\/[0-9a-f-]{36}$/.test(back)) return back; // a library study opened before signing in
   }
   if (sessionStorage.getItem(PENDING_QUESTION)) return "/chat";
   return role === "super_admin" ? "/admin" : "/dashboard";
