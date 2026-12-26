@@ -5,6 +5,7 @@ import { TrashIcon } from "@/components/icons";
 import { listResponses, type FormDetail, type FormResponseRow, type Question } from "@/lib/forms-api";
 import { useLocale } from "@/lib/locale";
 import { publishPls } from "./DataExtract";
+import { PlsDiagram } from "./PlsDiagram";
 import {
   MAX_ITERATIONS,
   STOP_CRITERION,
@@ -273,6 +274,9 @@ function Workspace({ form, rows, capped, indicators, x }: { form: FormDetail; ro
           x={x}
         />
       )}
+
+      {/* Wide path diagram of the current run (drawing only; numbers come from run / boot). */}
+      {step > 1 && run && <PlsDiagram result={run.result} boot={boot} labelOf={labelOf} />}
 
       {step === 2 && run && <Measurement run={run.result} boot={boot} labelOf={labelOf} warnings={warnings} warningText={warningText} x={x} onNext={() => setStep(3)} />}
 

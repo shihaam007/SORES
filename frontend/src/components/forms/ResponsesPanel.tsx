@@ -21,11 +21,18 @@ import type { Locale } from "@/lib/i18n";
 import { AnalyzePanel } from "./AnalyzePanel";
 import { DataExtract } from "./DataExtract";
 import { OfflineStatus } from "./OfflineStatus";
+import { PlsSem } from "./PlsSem";
 import { gpsPoint, mapLink } from "./QuestionField";
 import { CopyChartButton, PIE_COLORS, PieChart, type ChartSpec } from "./charts";
 import { IconButton, Tabs, fieldBase } from "./parts";
 
-type View = "summary" | "question" | "individual" | "analyze" | "table";
+type View = "summary" | "question" | "individual" | "analyze" | "pls" | "table";
+
+const LAYOUT_TEXT: Record<Locale, { plsTab: string; statGraph: string; statHint: string; statEmpty: string; more: (n: number) => string }> = {
+  en: { plsTab: "SmartPLS Diagram", statGraph: "Statistic Graph", statHint: "Quick view of every choice question.", statEmpty: "No choice questions to chart yet.", more: (n) => `+${n} more` },
+  so: { plsTab: "Jaantuska SmartPLS", statGraph: "Garaafka Tirakoobka", statHint: "Muuqaal degdeg ah oo su'aal kasta oo doorasho ah.", statEmpty: "Weli ma jiraan su'aalo doorasho ah oo la sawiro.", more: (n) => `+${n} kale` },
+  ar: { plsTab: "مخطط SmartPLS", statGraph: "الرسم الإحصائي", statHint: "نظرة سريعة على كل أسئلة الاختيار.", statEmpty: "لا توجد أسئلة اختيار لرسمها بعد.", more: (n) => `+${n} أخرى` },
+};
 
 const fmtDate = (iso: string, locale: Locale, withTime = true) =>
   new Intl.DateTimeFormat(locale === "so" ? "en-GB" : locale, {
@@ -88,7 +95,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
   if (!results || !rows) return <p className="py-10 text-center text-muted">{t.common.loading}</p>;
 
   return (
-    <div className={`mx-auto space-y-5 ${view === "table" ? "max-w-full" : view === "analyze" ? "max-w-[1100px]" : "max-w-[900px]"}`}>
+    <div className={`mx-auto space-y-5 ${view === "table" ? "max-w-full" : view === "analyze" ? "max-w-[1100px]" : view === "pls" ? "max-w-[1400px]" : "max-w-[900px]"}`}>
       <div className="rounded-xl border border-line bg-white p-5 shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -122,6 +129,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
                 { key: "question", label: t.results.question },
                 { key: "individual", label: t.results.individual },
                 { key: "analyze", label: t.results.analyze },
+                { key: "pls", label: LAYOUT_TEXT[locale].plsTab },
                 { key: "table", label: t.results.table },
               ]}
             />
@@ -137,6 +145,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
           {view === "summary" && <Summary results={results} t={t} locale={locale} />}
           {view === "question" && <QuestionView rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} />}
           {view === "analyze" && <AnalyzePanel results={results} questions={questions} t={t} form={form} />}
+          {view === "pls" && <PlsSem form={form} questions={questions} />}
           {view === "individual" && (
             <Individual rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} onDelete={canDelete ? remove : undefined} />
           )}
@@ -153,9 +162,94 @@ function Summary({ results, t, locale }: { results: FormResults; t: FormsText; l
   return (
     <div className="space-y-4">
       <Timeline data={results.timeline} t={t} locale={locale} />
+      <StatGraph results={results} t={t} locale={locale} />
       {results.questions.map((q) => (
         <SummaryCard key={q.question_id} q={q} t={t} />
       ))}
+    </div>
+  );
+}
+
+/** Compact "Statistic Graph": a small donut or bar list per choice question, from the summary counts. */
+function StatGraph({ results, t, locale }: { results: FormResults; t: FormsText; locale: Locale }) {
+  const x = LAYOUT_TEXT[locale];
+  const qs = results.questions.filter((q) => q.choices && q.choices.length && q.choices.some((c) => c.count > 0));
+  return (
+    <section aria-labelledby="stat-graph-title" className="rounded-xl border border-line bg-white p-5 shadow-soft sm:p-6">
+      <h3 id="stat-graph-title" className="font-display text-lg">
+        {x.statGraph}
+      </h3>
+      <p className="text-sm text-muted">{x.statHint}</p>
+      {qs.length ? (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {qs.map((q) => (
+            <MiniChart key={q.question_id} q={q} t={t} more={x.more} />
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 rounded-lg border border-dashed border-line p-6 text-center text-sm text-muted">{x.statEmpty}</p>
+      )}
+    </section>
+  );
+}
+
+function MiniChart({ q, t, more }: { q: QuestionSummary; t: FormsText; more: (n: number) => string }) {
+  const choices = q.choices ?? [];
+  const sum = choices.reduce((n, c) => n + c.count, 0);
+  const base = Math.max(1, q.answered);
+  const donut = isPie(q) && sum > 0;
+  const top = donut ? choices : [...choices].sort((a, b) => b.count - a.count).slice(0, 5);
+  const max = Math.max(1, ...top.map((c) => c.count));
+  const C = 2 * Math.PI * 15.9155; // circumference of r = 15.9155 is 100
+  // Where each slice starts, in percent of the ring.
+  const starts = choices.map((_, i) => choices.slice(0, i).reduce((n, c) => n + (sum ? (c.count / sum) * 100 : 0), 0));
+  return (
+    <div className="min-w-0 rounded-lg border border-line p-3">
+      <p className="truncate text-sm font-medium" dir="auto" title={q.label}>
+        {q.label || t.common.untitledQuestion}
+      </p>
+      <p className="mb-2 text-xs text-muted">{t.results.answered(q.answered)}</p>
+      {donut ? (
+        <div className="flex items-center gap-3">
+          <svg viewBox="0 0 42 42" className="size-20 shrink-0 -rotate-90" role="img" aria-label={choices.map((c) => `${c.label}: ${c.count}`).join(", ")}>
+            <circle cx="21" cy="21" r="15.9155" fill="none" stroke="#eef2f7" strokeWidth="6" />
+            {choices.map((c, i) => {
+              const len = (c.count / sum) * 100;
+              return (
+                len > 0 && (
+                  <circle key={c.id} cx="21" cy="21" r="15.9155" fill="none" stroke={PIE_COLORS[i % PIE_COLORS.length]} strokeWidth="6" strokeDasharray={`${(len / 100) * C} ${C}`} strokeDashoffset={(-starts[i] / 100) * C}>
+                    <title>{`${c.label}: ${c.count} (${Math.round((c.count / base) * 100)}%)`}</title>
+                  </circle>
+                )
+              );
+            })}
+          </svg>
+          <ul className="min-w-0 space-y-0.5 text-xs">
+            {choices.map((c, i) => (
+              <li key={c.id} className="flex items-center gap-1.5">
+                <span className="size-2 shrink-0 rounded-full" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} aria-hidden />
+                <span className="truncate" dir="auto">
+                  {c.label}
+                </span>
+                <span className="ms-auto tabular-nums text-muted">{Math.round((c.count / base) * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <ul className="space-y-1.5 text-xs">
+          {top.map((c) => (
+            <li key={c.id} className="grid grid-cols-[minmax(0,5rem)_minmax(0,1fr)_auto] items-center gap-2" title={`${c.label}: ${c.count}`}>
+              <span className="truncate" dir="auto">
+                {c.label}
+              </span>
+              <span className="h-2.5 rounded-e bg-accent" style={{ width: `${Math.max(c.count ? 3 : 0, (c.count / max) * 100)}%` }} aria-hidden />
+              <span className="tabular-nums text-muted">{c.count}</span>
+            </li>
+          ))}
+          {choices.length > top.length && <li className="text-muted">{more(choices.length - top.length)}</li>}
+        </ul>
+      )}
     </div>
   );
 }
