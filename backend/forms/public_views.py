@@ -20,6 +20,7 @@ import re
 import secrets
 
 from django.db import transaction
+from django.db.models import F
 from django.http import FileResponse, Http404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -221,6 +222,21 @@ class PublicFormView(PublicBase):
                 "signed_in_email": user.email if user else None,
             }
         )
+
+
+class PublicViewCountView(PublicBase):
+    """POST: the public link was opened (the page sends this once per browser session, never for previews).
+    Counted only while the form is open to answers; owners and collaborators opening their own form are not counted."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "form_view"
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    def post(self, request, slug):
+        form = self.get_form(slug)
+        if form_role(request.user, form) is None and self.gate(request, form, full_settings(form.settings_json)) is None:
+            Form.objects.filter(pk=form.pk).update(views_count=F("views_count") + 1)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PublicSubmitView(PublicBase):

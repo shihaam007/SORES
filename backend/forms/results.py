@@ -212,7 +212,7 @@ def summary(form):
     _, held = counts(form)
     quota, month_used = monthly_quota(form.owner)
     # quota = the owner's monthly limit across all their forms; month_used = valid responses this month.
-    return {"total": total, "held": held, "quota": quota, "month_used": month_used, "timeline": timeline, "questions": out}
+    return {"total": total, "held": held, "quota": quota, "month_used": month_used, "views": form.views_count, "timeline": timeline, "questions": out}
 
 
 # ---------------------------------------------------------------------------- CSV export

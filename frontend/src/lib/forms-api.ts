@@ -217,6 +217,8 @@ export interface FormResults {
   quota: number | null;
   /** Valid responses the owner received this month, across all their forms. */
   month_used: number;
+  /** Times the public link was opened (once per browser session; previews not counted). */
+  views?: number;
   timeline: { date: string; count: number }[];
   questions: QuestionSummary[];
 }
@@ -393,6 +395,18 @@ export function getPublicForm(slug: string, opts: { preview?: boolean; edit?: st
   if (opts.preview) q.set("preview", "1");
   if (opts.edit) q.set("edit", opts.edit);
   return publicApi<PublicForm>(`/public/forms/${encodeURIComponent(slug)}${q.size ? `?${q}` : ""}`);
+}
+
+/** Count one opening of the public link per browser session. Never throws: the form loads either way. */
+export function recordFormView(slug: string) {
+  try {
+    const key = `sores.forms.viewed.${slug}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    publicApi(`/public/forms/${encodeURIComponent(slug)}/view`, { method: "POST" }).catch(() => {});
+  } catch {
+    // storage blocked (private mode): skip counting
+  }
 }
 
 export interface SubmitResult {

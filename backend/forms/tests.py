@@ -658,3 +658,28 @@ class ConsentGateTests(FormsBase):
         self.assertEqual([r["screening"] for r in rows], [None, None])
         csv = self.client.get(f"{API}forms/{form['id']}/export.csv").content.decode("utf-8-sig")
         self.assertNotIn("Background in topic", csv)
+
+
+class LinkViewTests(FormsBase):
+    """Opened link vs. responded, shown in the Responses tab."""
+
+    def test_public_opens_are_counted_but_not_owner_previews(self):
+        q1 = uid()
+        form = self.build([{"id": uid(), "questions": [text_q(q1)]}])
+        url = f"{API}public/forms/{form['share_slug']}/view"
+        self.client.credentials()
+        self.assertEqual(self.client.post(url).status_code, 204)
+        self.assertEqual(self.client.post(url).status_code, 204)
+        self.as_(self.owner)
+        self.client.post(url)  # the owner opening the link: not counted
+        self.submit(form, {q1: "Asha"})
+        self.as_(self.owner)
+        data = self.get(f"forms/{form['id']}/summary").data
+        self.assertEqual((data["views"], data["total"]), (2, 1))
+
+    def test_draft_form_is_not_counted(self):
+        form = Form.objects.create(owner=self.owner, title="Draft")
+        self.client.credentials()
+        self.assertEqual(self.client.post(f"{API}public/forms/{form.share_slug}/view").status_code, 404)
+        form.refresh_from_db()
+        self.assertEqual(form.views_count, 0)

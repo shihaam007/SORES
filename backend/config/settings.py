@@ -149,7 +149,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.security.SoresJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour", "paper_file": "30/hour",
-                               "admin_otp": "30/hour", "google_login": "60/hour"},
+                               "admin_otp": "30/hour", "google_login": "60/hour", "form_view": "120/hour"},
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }

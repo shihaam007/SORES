@@ -106,6 +106,12 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="font-display text-[28px] leading-none">{t.results.count(results.total)}</p>
+            {(() => {
+              // Shown always (0 before anyone opens the link, or when an older API sends no `views`).
+              const views = results.views ?? 0;
+              const rate = views > 0 ? Math.min(100, Math.round((results.total / views) * 100)) : 0;
+              return <p className="mt-2 text-sm text-muted tabular-nums">{t.results.funnel(views, results.total, Math.max(0, views - results.total), rate)}</p>;
+            })()}
             {results.quota !== null && <p className="mt-2 text-sm text-muted">{t.results.quota(results.month_used, results.quota)}</p>}
           </div>
           <div className="flex flex-wrap gap-2">

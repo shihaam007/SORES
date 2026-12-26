@@ -29,6 +29,7 @@ urlpatterns = [
     path("admin/forms/<uuid:pk>/export.csv", admin.AdminFormExportView.as_view(), name="admin-form-export"),
     # Public (no account needed)
     path("public/forms/<str:slug>", public.PublicFormView.as_view(), name="public-form"),
+    path("public/forms/<str:slug>/view", public.PublicViewCountView.as_view(), name="public-form-view"),
     path("public/forms/<str:slug>/responses", public.PublicSubmitView.as_view(), name="public-form-submit"),
     path("public/forms/<str:slug>/responses/<str:token>", public.PublicEditView.as_view(), name="public-form-edit"),
     re_path(r"^public/forms/(?P<slug>[A-Za-z0-9_-]+)/(?P<kind>banner|logo)$", public.PublicThemeImageView.as_view(), name="public-form-image"),

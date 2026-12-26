@@ -362,6 +362,7 @@ const en = {
     individual: "Individual",
     table: "Table",
     count: (n: number) => (n === 1 ? "1 response" : `${n} responses`),
+    funnel: (views: number, done: number, missed: number, rate: number) => `Opened link: ${views} · Responded: ${done} · Did not respond: ${missed} · ${rate}% completed`,
     quota: (n: number, max: number) => `${n} of ${max} responses used this month on the owner's plan (across all their surveys)`,
     held: (n: number) =>
       `${n} more ${n === 1 ? "response is" : "responses are"} held because this month's response limit was reached. They are kept safely and appear here when the limit is raised or a new month starts.`,
@@ -840,6 +841,7 @@ const so: FormsText = {
     individual: "Mid-mid",
     table: "Shax",
     count: (n) => (n === 1 ? "1 jawaab" : `${n} jawaabood`),
+    funnel: (views, done, missed, rate) => `Furay link-ga: ${views} · Ka jawaabay: ${done} · Ka jawaabin: ${missed} · ${rate}% dhammeeyay`,
     quota: (n, max) => `${n} ka mid ah ${max} jawaabood ayaa la isticmaalay bishan qorshaha milkiilaha (dhammaan sahannadiisa)`,
     held: (n) =>
       `${n} jawaabood oo kale ayaa la hayaa sababtoo ah xadka jawaabaha bishan ayaa la gaaray. Si ammaan ah ayaa loo kaydiyay, waxayna halkan ka soo muuqan doonaan marka xadka kor loo qaado ama bil cusub bilaabato.`,
@@ -1316,6 +1318,7 @@ const ar: FormsText = {
     individual: "فردي",
     table: "جدول",
     count: (n) => (n === 1 ? "رد واحد" : `${n} ردود`),
+    funnel: (views, done, missed, rate) => `فتحوا الرابط: ${views} · ردّوا: ${done} · لم يردّوا: ${missed} · ${rate}% أكملوا`,
     quota: (n, max) => `${n} من ${max} ردود مستخدمة هذا الشهر في خطة المالك (عبر جميع استبياناته)`,
     held: (n) => `${n} ردود إضافية محجوزة لأنه تم بلوغ حد الردود لهذا الشهر. إنها محفوظة بأمان وستظهر هنا عند رفع الحد أو بداية شهر جديد.`,
     none: "لا توجد ردود بعد. شارك النموذج لتبدأ بجمع الإجابات.",

@@ -53,6 +53,8 @@ class Form(TimeStampedModel):
     banner = models.FileField(upload_to=theme_upload_to, max_length=255, blank=True, default="")
     logo = models.FileField(upload_to=theme_upload_to, max_length=255, blank=True, default="")
     published_at = models.DateTimeField(null=True, blank=True)
+    # Times the public link was opened (once per browser session; previews not counted).
+    views_count = models.PositiveIntegerField(default=0, db_default=0)
 
     class Meta:
         db_table = "forms"

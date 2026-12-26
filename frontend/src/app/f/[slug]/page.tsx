@@ -13,6 +13,7 @@ import { RETURN_TO } from "@/lib/chat";
 import {
   getEditableResponse,
   getPublicForm,
+  recordFormView,
   storedEditToken,
   type AnswerValue,
   type PublicForm,
@@ -52,6 +53,7 @@ export default function PublicFormPage() {
           const r = await getEditableResponse(slug, editToken);
           edit = { token: editToken, email: r.email, answers: r.answers };
         }
+        if (form.state === "open" && !form.preview && !editToken) recordFormView(slug);
         if (!cancelled) setLoad({ kind: "ready", form, edit });
       } catch (err) {
         if (cancelled) return;
