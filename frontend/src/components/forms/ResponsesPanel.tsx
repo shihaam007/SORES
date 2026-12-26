@@ -26,7 +26,7 @@ import { gpsPoint, mapLink } from "./QuestionField";
 import { CopyChartButton, PIE_COLORS, PieChart, type ChartSpec } from "./charts";
 import { IconButton, Tabs, fieldBase } from "./parts";
 
-type View = "summary" | "question" | "individual" | "analyze" | "pls" | "table";
+type View = "summary" | "question" | "individual" | "analyze" | "stats" | "pls" | "table";
 
 const LAYOUT_TEXT: Record<Locale, { plsTab: string; statGraph: string; statHint: string; statEmpty: string; more: (n: number) => string }> = {
   en: { plsTab: "SmartPLS Diagram", statGraph: "Statistic Graph", statHint: "Quick view of every choice question.", statEmpty: "No choice questions to chart yet.", more: (n) => `+${n} more` },
@@ -129,6 +129,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
                 { key: "question", label: t.results.question },
                 { key: "individual", label: t.results.individual },
                 { key: "analyze", label: t.results.analyze },
+                { key: "stats", label: LAYOUT_TEXT[locale].statGraph },
                 { key: "pls", label: LAYOUT_TEXT[locale].plsTab },
                 { key: "table", label: t.results.table },
               ]}
@@ -145,6 +146,7 @@ export function ResponsesPanel({ form, t, locale }: { form: FormDetail; t: Forms
           {view === "summary" && <Summary results={results} t={t} locale={locale} />}
           {view === "question" && <QuestionView rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} />}
           {view === "analyze" && <AnalyzePanel results={results} questions={questions} t={t} form={form} />}
+          {view === "stats" && <StatGraph results={results} t={t} locale={locale} />}
           {view === "pls" && <PlsSem form={form} questions={questions} />}
           {view === "individual" && (
             <Individual rows={rows} count={count} questions={questions} form={form} t={t} locale={locale} hasMore={hasMore} more={more} onDelete={canDelete ? remove : undefined} />
@@ -162,7 +164,6 @@ function Summary({ results, t, locale }: { results: FormResults; t: FormsText; l
   return (
     <div className="space-y-4">
       <Timeline data={results.timeline} t={t} locale={locale} />
-      <StatGraph results={results} t={t} locale={locale} />
       {results.questions.map((q) => (
         <SummaryCard key={q.question_id} q={q} t={t} />
       ))}
