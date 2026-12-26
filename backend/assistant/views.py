@@ -1,6 +1,9 @@
-"""AI research-assistant chat, backed by the Claude API.
+"""AI research-assistant chat.
 
-Credentials are resolved by the Anthropic SDK (ANTHROPIC_API_KEY in backend/.env,
+The LangGraph agent on Gemini (assistant/agent.py, with OpenAlex paper search) answers first. When it is
+unavailable (no GEMINI_API_KEY, Gemini down) the Claude API answers as before.
+
+Claude credentials are resolved by the Anthropic SDK (ANTHROPIC_API_KEY in backend/.env,
 or a profile created with `ant auth login`). Without them the endpoint answers
 503 so the frontend can show a friendly "not configured" message.
 """
@@ -16,6 +19,7 @@ from rest_framework.views import APIView
 
 from billing import entitlements
 
+from . import agent
 from .serializers import ChatRequestSerializer
 
 logger = logging.getLogger(__name__)
@@ -65,6 +69,12 @@ class ChatView(APIView):
             {"role": m["role"], "content": m["content"]}
             for m in serializer.validated_data["messages"]
         ]
+
+        try:
+            text, truncated = agent.answer(messages, request.user)
+            return Response({"role": "assistant", "content": text, "truncated": truncated})
+        except agent.AgentUnavailable as exc:
+            logger.info("chat agent unavailable, using Claude: %s", exc)
 
         try:
             response = get_client().beta.messages.create(

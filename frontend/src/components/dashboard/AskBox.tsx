@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ArrowUpIcon, BookIcon, CheckListIcon, FileIcon, QuoteIcon, SparkIcon } from "@/components/icons";
+import { ArrowUpIcon, BookIcon, CheckListIcon, FileIcon, QuoteIcon, SearchIcon, SparkIcon } from "@/components/icons";
 import { RobotMark } from "@/components/Logo";
 import { PENDING_QUESTION } from "@/lib/chat";
+import { LIT_TEXT, startErrorCode, startLiterature } from "@/lib/literature";
 import { useLocale } from "@/lib/locale";
 
 type Mode = "ask" | "form";
@@ -13,8 +14,11 @@ const STARTER_ICONS = [SparkIcon, QuoteIcon, BookIcon, FileIcon];
 
 /** The dashboard's question box: ask the assistant, or have it draft a data collection form. */
 export function AskBox() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const h = t.home;
+  const lit = LIT_TEXT[locale];
+  const [litBusy, setLitBusy] = useState(false);
+  const [litError, setLitError] = useState<string | null>(null);
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("ask");
   const [text, setText] = useState("");
@@ -31,6 +35,21 @@ export function AskBox() {
     if (!value) return;
     sessionStorage.setItem(PENDING_QUESTION, mode === "form" ? t.formSection.prompt(value) : value);
     router.push("/chat");
+  }
+
+  /** The 9-step literature search: keywords, databases, 10-20 papers, analysis and references. */
+  async function literature() {
+    const value = text.trim();
+    if (!value || litBusy) return;
+    setLitBusy(true);
+    setLitError(null);
+    try {
+      const run = await startLiterature(value);
+      router.push(`/research/literature/${run.id}`);
+    } catch (err) {
+      setLitError(lit.errors[startErrorCode(err)]);
+      setLitBusy(false);
+    }
   }
 
   function start(prompt: string) {
@@ -89,6 +108,18 @@ export function AskBox() {
           />
           <div className="mt-2 flex items-center justify-between gap-3">
             <p className="px-1 text-xs text-muted">{mode === "form" ? h.formHint : h.askHint}</p>
+            {mode === "ask" && (
+              <button
+                type="button"
+                onClick={literature}
+                disabled={!text.trim() || litBusy}
+                title={lit.buttonHint}
+                className="ms-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent px-3 py-2 text-[13px] font-semibold text-accent transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover disabled:cursor-not-allowed disabled:opacity-60 sm:px-4 sm:text-sm"
+              >
+                <SearchIcon className="size-4" />
+                {litBusy ? lit.starting : lit.button}
+              </button>
+            )}
             <button
               type="submit"
               disabled={!text.trim()}
@@ -101,6 +132,11 @@ export function AskBox() {
           </div>
         </div>
       </form>
+      {litError && (
+        <p role="alert" className="mt-3 text-center text-sm text-red-700">
+          {litError}
+        </p>
+      )}
 
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         {h.starters.map((s, i) => {

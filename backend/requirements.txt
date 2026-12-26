@@ -8,5 +8,10 @@ dj-database-url==3.2.0
 psycopg[binary]==3.3.10
 python-dotenv==1.2.4
 anthropic==2.23.0
+# AI agents (research/literature_graph.py, assistant/agent.py). Pinned together: newer langchain-core
+# needs a native DLL that Windows Application Control blocks on the team's PCs (specs/001 research.md).
+langgraph==1.0.10
+langchain-core==1.0.7
+langgraph-checkpoint==3.0.1
 pypdf==7.4.2
 xlrd==2.0.2

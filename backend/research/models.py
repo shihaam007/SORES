@@ -116,3 +116,34 @@ class SavedPaper(TimeStampedModel):
 
     def __str__(self):
         return self.data.get("title") or self.openalex_id
+
+
+class LiteratureReview(TimeStampedModel):
+    """One AI literature search (research/literature.py): keywords, the papers it found and chose,
+    the analysis and the references. Shown under My research. Written step by step while it runs."""
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="literature_reviews")
+    title = models.CharField(max_length=400)
+    locale = models.CharField(max_length=5, default="en")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.RUNNING, db_index=True)
+    stage = models.PositiveSmallIntegerField(default=1)  # 1..9, the step it is on
+    keywords = models.JSONField(default=dict, blank=True)  # keywords, synonyms, boolean_query, search_queries
+    sources = models.JSONField(default=dict, blank=True)  # papers found per database, or why one was skipped
+    collected = models.PositiveIntegerField(default=0)  # before duplicates are removed
+    unique = models.PositiveIntegerField(default=0)  # after
+    papers = models.JSONField(default=list, blank=True)  # the chosen 10-20, with what the analysis took from each
+    analysis = models.JSONField(default=dict, blank=True)  # overview, findings, methods, gaps, directions
+    provider = models.CharField(max_length=20, blank=True, default="")  # which AI wrote it (openai / gemini)
+    error = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta:
+        db_table = "literature_reviews"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title

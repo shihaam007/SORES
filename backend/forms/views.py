@@ -1,8 +1,10 @@
 """Form builder, settings, sharing and results API for signed-in users (see access.py for roles)."""
 
 import json
+import logging
 import uuid
 
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404, HttpResponse
@@ -21,6 +23,7 @@ from accounts.pagination import AdminPagination
 from billing import entitlements
 
 from .access import accessible_forms, get_form_for, max_forms, monthly_quota, release_held, response_quota
+from . import header_image
 from .files import CONTENT_TYPES, check_theme_image, extension
 from .models import Form, FormCollaborator, FormQuestion, FormResponse, FormResponseAnswer, FormSection, new_share_slug
 from .importer import parse_upload
@@ -28,6 +31,7 @@ from .results import export_csv, export_spss, export_xlsx, form_out, response_ou
 from .schema import clean_document, clean_settings, full_settings
 
 T = FormQuestion.Type
+log = logging.getLogger(__name__)
 
 
 def _new_choice(n):
@@ -287,6 +291,50 @@ class FormThemeImageView(APIView):
             delete_files([field.name])
             setattr(form, kind, "")
             form.save(update_fields=[kind, "updated_at"])
+        return Response(form_out(form, role))
+
+
+class BannerGenerateSerializer(serializers.Serializer):
+    hint = serializers.CharField(required=False, allow_blank=True, max_length=300, default="")
+
+
+class FormBannerGenerateView(APIView):
+    """POST (editor) `{hint?}`: an AI header image from the form's title and description, saved as the banner.
+
+    Only on request (the "Generate header image" button), never automatically.
+    """
+
+    @extend_schema(request=BannerGenerateSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk):
+        form, role = get_form_for(request.user, pk, "editor")
+        ent = entitlements.for_user(request.user)
+        if not ent.has("ai_assistant"):
+            return Response({"code": "plan_feature", "detail": f"AI header images are not included in your "
+                             f"{ent.plan_name} plan. Upgrade to Pro to use them."}, status=status.HTTP_403_FORBIDDEN)
+        data = BannerGenerateSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        if not header_image.spend(request.user):
+            header_image.give_back(request.user)
+            return Response({"code": "image_limit", "detail": "You have made today's header images. Please try again tomorrow."},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS)
+        try:
+            image, ext = header_image.generate(form, data.validated_data["hint"])
+        except header_image.ImageUnavailable as exc:
+            header_image.give_back(request.user)
+            log.warning("header image for form %s failed: %s", form.pk, exc)
+            return Response({"code": "image_unavailable", "detail": "The header image could not be made right now. "
+                             "Please try again later or upload an image."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        old = form.banner.name
+        form.banner.save(f"ai-header.{ext}", ContentFile(image), save=False)
+        fields = ["banner", "updated_at"]
+        settings = full_settings(form.settings_json)
+        if settings["theme"].get("cover"):  # like an upload, it replaces a ready-made cover
+            form.settings_json = {**(form.settings_json or {}), "theme": {**settings["theme"], "cover": ""}}
+            fields.append("settings_json")
+        form.save(update_fields=fields)
+        if old:
+            delete_files([old])
+        log_action(request.user, "form.banner_generated", form, request=request)
         return Response(form_out(form, role))
 
 

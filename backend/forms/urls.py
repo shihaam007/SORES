@@ -9,6 +9,7 @@ urlpatterns = [
     path("forms/<uuid:pk>", views.FormDetailView.as_view(), name="form-detail"),
     path("forms/<uuid:pk>/content", views.FormContentView.as_view(), name="form-content"),
     path("forms/<uuid:pk>/link", views.FormLinkView.as_view(), name="form-link"),
+    path("forms/<uuid:pk>/theme/banner/generate", views.FormBannerGenerateView.as_view(), name="form-banner-generate"),
     re_path(r"^forms/(?P<pk>[0-9a-f-]{36})/theme/(?P<kind>banner|logo)$", views.FormThemeImageView.as_view(), name="form-theme-image"),
     path("forms/<uuid:pk>/collaborators", views.CollaboratorListView.as_view(), name="form-collaborators"),
     path("forms/<uuid:pk>/collaborators/<uuid:cid>", views.CollaboratorDetailView.as_view(), name="form-collaborator"),

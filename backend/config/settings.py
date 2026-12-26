@@ -202,6 +202,20 @@ WHATSAPP_API_TOKEN = os.getenv("WHATSAPP_API_TOKEN", "")
 # The default stops the whole site at $2 a day, so at most $1 a day leaves the balance.
 OPENALEX_DAILY_LIMIT_USD = float(os.getenv("OPENALEX_DAILY_LIMIT_USD", "2"))
 PAPER_SEARCHES_PER_USER_DAY = int(os.getenv("PAPER_SEARCHES_PER_USER_DAY", "60"))
+
+# AI literature search (research/literature.py). OpenAI is tried first, then Gemini; Gemini with
+# Google Search also looks for papers (Google Scholar and similar). Keys stay on the server.
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY") or os.getenv("OPEN_API_key", "")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-5.4-mini")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_BACKUP_MODEL = os.getenv("GEMINI_BACKUP_MODEL", "gemini-flash-lite-latest")
+LITERATURE_RUNS_PER_USER_DAY = int(os.getenv("LITERATURE_RUNS_PER_USER_DAY", "10"))
+LITERATURE_RUN_INLINE = False  # tests run the pipeline inside the request instead of a thread
+# Survey header image ("Generate header image" in the form's Cover image dialog): OpenAI first, then Gemini.
+OPENAI_IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2")
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
+HEADER_IMAGES_PER_USER_DAY = int(os.getenv("HEADER_IMAGES_PER_USER_DAY", "10"))
 ACADEMIC_VERIFICATION_REQUIRED = os.getenv("ACADEMIC_VERIFICATION_REQUIRED", "").lower() in ("1", "true", "yes")
 # Super Admin sign-in needs a 6-digit code sent to the admin's email with Resend (accounts/otp.py).
 # RESEND_API_KEY lives only in backend/.env; RESEND_FROM must be on a domain verified in Resend.

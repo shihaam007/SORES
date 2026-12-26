@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Dialog, Field, Notice, Pager, TextArea, errorText } from "@/components/admin/AdminKit";
 import { DownloadIcon, FileIcon, PlusIcon } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
+import { LiteratureList } from "@/components/research/LiteratureList";
 import { ResearchForm } from "@/components/research/ResearchForm";
 import { REQ_TONE } from "@/components/research/ReviewBoard";
 import { Button, Card, ErrorNote } from "@/components/ui";
@@ -98,6 +99,8 @@ export default function MyResearchPage() {
           </Button>
         }
       />
+
+      <LiteratureList />
 
       <div className="mt-8 flex flex-wrap items-end gap-3">
         <div role="tablist" className="flex gap-2">

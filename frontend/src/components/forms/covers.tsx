@@ -1,9 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ImageIcon } from "@/components/icons";
+import { ImageIcon, SparkIcon } from "@/components/icons";
+import { ApiError } from "@/lib/api";
 import { Button, ErrorNote } from "@/components/ui";
-import { assetUrl, patchForm, removeThemeImage, uploadThemeImage, type CoverName, type FormDetail, type Theme } from "@/lib/forms-api";
+import { assetUrl, generateBanner, patchForm, removeThemeImage, uploadThemeImage, type CoverName, type FormDetail, type Theme } from "@/lib/forms-api";
 import type { FormsText } from "@/lib/forms-text";
 import { Dialog } from "./parts";
 
@@ -154,7 +155,27 @@ export function FormCover({ theme, className = "" }: { theme: Pick<Theme, "banne
 export function CoverPicker({ open, onClose, form, onForm, t }: { open: boolean; onClose: () => void; form: FormDetail; onForm: (f: FormDetail) => void; t: FormsText }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [style, setStyle] = useState("");
+  const [making, setMaking] = useState(false);
+  const styleId = useId();
   const current = form.theme.banner_url ? "upload" : form.theme.cover;
+
+  // Only when the button is clicked: never made automatically.
+  async function generate() {
+    setMaking(true);
+    setBusy(true);
+    setError(null);
+    try {
+      onForm(await generateBanner(form.id, style.trim()));
+      onClose();
+    } catch (e) {
+      const code = e instanceof ApiError ? (e.data as { code?: string } | null)?.code : undefined;
+      setError(code === "image_limit" ? t.cover.aiLimit : code === "plan_feature" ? t.cover.aiPlan : code === "image_unavailable" ? t.cover.aiUnavailable : e instanceof Error ? e.message : t.common.error);
+    } finally {
+      setMaking(false);
+      setBusy(false);
+    }
+  }
 
   async function run(task: () => Promise<FormDetail>) {
     setBusy(true);
@@ -199,6 +220,30 @@ export function CoverPicker({ open, onClose, form, onForm, t }: { open: boolean;
             <span className="block px-2 py-1.5 text-xs font-medium">{t.cover.names[c]}</span>
           </button>
         ))}
+      </div>
+      <div className="mt-5 rounded-lg border border-line bg-soft/40 p-3">
+        <p className="flex items-center gap-1.5 text-sm font-medium">
+          <SparkIcon className="size-4 text-accent" />
+          {t.cover.ai}
+        </p>
+        <p className="mt-1 text-xs text-muted">{t.cover.aiIntro}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <label htmlFor={styleId} className="sr-only">
+            {t.cover.aiStyle}
+          </label>
+          <input
+            id={styleId}
+            value={style}
+            maxLength={300}
+            disabled={busy}
+            onChange={(e) => setStyle(e.target.value)}
+            placeholder={t.cover.aiStyle}
+            className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
+          />
+          <Button size="sm" onClick={generate} disabled={busy}>
+            {making ? t.cover.generating : t.cover.generate}
+          </Button>
+        </div>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3.5 py-2 text-sm font-medium hover:bg-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover">

@@ -260,6 +260,9 @@ export function uploadThemeImage(id: string, kind: "banner" | "logo", file: File
   body.append("file", file);
   return api<FormDetail>(`/forms/${id}/theme/${kind}`, { method: "POST", body });
 }
+/** An AI header image from the form's title and description, saved as the banner (only on request). */
+export const generateBanner = (id: string, hint = "") =>
+  api<FormDetail>(`/forms/${id}/theme/banner/generate`, json({ hint }, "POST"));
 export const removeThemeImage = (id: string, kind: "banner" | "logo") =>
   api<FormDetail>(`/forms/${id}/theme/${kind}`, { method: "DELETE" });
 
