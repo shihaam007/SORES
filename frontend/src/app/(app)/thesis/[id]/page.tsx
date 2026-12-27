@@ -121,6 +121,7 @@ export default function ThesisWorkspacePage() {
               {tx.work.lastFailed} {failed.error}
             </p>
           )}
+          <Resume thesis={thesis} tx={tx} locale={locale} />
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{tx.work.chapters}</h2>
           <ul className="space-y-3">
             {thesis.chapters.map((c) => {
@@ -164,6 +165,55 @@ export default function ThesisWorkspacePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** "Continue where you left off": the one next thing to do, and chapters to approve again. */
+function Resume({ thesis, tx, locale }: { thesis: ThesisDetail; tx: WorkText; locale: string }) {
+  const t = tx.resume;
+  const base = `/thesis/${thesis.id}`;
+  const outdated = thesis.chapters.filter((c) => c.status === "outdated");
+  const review = thesis.chapters.find((c) => c.current_version && c.status === "draft");
+  const write = thesis.chapters.find((c) => !c.current_version && thesis.next_actions.includes(`write_chapter_${c.number}`));
+  let next: { href: string; label: string } | null = null;
+  if (review) next = { href: `${base}/chapters/${review.number}`, label: t.review(review.number) };
+  else if (thesis.stage === "research") next = { href: `${base}/papers`, label: t.papers };
+  else if (thesis.stage === "data" && !thesis.data.confirmed) next = { href: `${base}/data`, label: t.data };
+  else if (write) next = { href: `${base}/chapters/${write.number}`, label: t.write(write.number) };
+  else if (thesis.next_actions.includes("book") && !thesis.documents.some((d) => d.kind === "book")) next = { href: "#thesis-book", label: t.book };
+  if (!thesis.job && !next && outdated.length === 0) return null;
+  const date = new Date(thesis.updated_at).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+
+  return (
+    <Card className="space-y-3 border-accent/30 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-primary">{t.title}</h2>
+        <p className="text-xs text-muted">{t.last(date)}</p>
+      </div>
+      {thesis.job ? (
+        <p className="text-sm text-muted">{t.working}</p>
+      ) : (
+        next && (
+          <Link href={next.href} className={buttonClass("primary", "sm")}>
+            {next.label} →
+          </Link>
+        )
+      )}
+      {outdated.length > 0 && (
+        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+          <p>{t.outdated}</p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {outdated.map((c) => (
+              <li key={c.number}>
+                <Link href={`${base}/chapters/${c.number}`} className="font-medium underline underline-offset-2">
+                  {c.number}. {c.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -242,7 +292,7 @@ function BookCard({
   const date = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
 
   return (
-    <Card className="space-y-3 p-4">
+    <Card id="thesis-book" className="space-y-3 p-4">
       <div>
         <h2 className="text-sm font-semibold text-primary">{t.title}</h2>
         <p className="mt-1 text-sm text-muted">{t.intro}</p>

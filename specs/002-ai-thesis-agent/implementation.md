@@ -258,3 +258,36 @@
 
 - Migration `thesis 0006_thesis_abstract` runs on deploy (Neon: `manage.py migrate`).
 - No new settings or keys.
+
+## Run 7: US7 versions and resuming a thesis (T075–T078)
+
+### What was built
+
+- **Endpoints**:
+  - `GET …/chapters/{n}/versions`: newest first, with `is_current`, `is_approved` and word counts, but no text.
+  - `GET …/chapters/{n}/versions/{v}`: one whole version, for comparing.
+  - `POST …/chapters/{n}/versions/{v}/restore`: copies the version into a new draft (origin `restore`, instruction "Restored from version v"). The approved version and every old version stay unchanged. Restoring is refused while a job runs, and restoring the current draft returns 409 `already_current`. The restore is logged as a decision.
+- **Outdated flags**: approving a restored version is a re-approval, so later approved chapters are marked outdated (same rule as any re-approval).
+- **Frontend**:
+  - `VersionList` on the chapter page: tags for the current draft and the approved version, origin, date, words and the instruction. **Compare** shows the chosen version beside the current draft, section by section: changed sections side by side, unchanged ones labelled. **Restore** asks for confirmation first.
+  - Workspace "Continue where you left off" card: the one next step (review a draft, choose papers, add data, write the next chapter or create the book), a note while the agent is working, the last change date, and a warning listing outdated chapters with links. The decisions log (add/delete), papers count and guideline were already in the right panel (US2/US3).
+  - Texts are in en/so/ar.
+
+### Deviations
+
+- The comparison is section by section, not word by word: a changed section shows both texts side by side.
+
+### Checks
+
+- Backend: 543 tests OK on SQLite, `makemigrations --check` clean. The 6 new tests are in `test_versions.py`:
+  - list and flags, opening one version, restore
+  - outdated after re-approval, refused while a job runs and for other users
+  - resuming from a new session
+- Frontend: `tsc` and `eslint` clean, `npm run build` OK.
+- Browser (local SQLite servers): 13/13 checks, no console errors.
+  - Resume card, then the version list, compare and restore (approved version unchanged), then approve: chapter 2 is flagged outdated on the workspace.
+  - Somali at 390 px with no page overflow (version buttons wrap below the details on small screens).
+
+### Server steps when merged
+
+- No migrations, settings or keys.
