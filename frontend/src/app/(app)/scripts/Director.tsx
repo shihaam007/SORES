@@ -6,33 +6,33 @@ import styles from "./studio.module.css";
 const copy = {
   so: [
     "Ku qor fikrad cusub oo script ah",
-    "U dir",
+    "Soo saar",
     "Ku dar dhammaadka",
     "Xir",
     "Waxaa la dirayaa oo keliya fikradda aad halkan ku qorto. Ha gelin xog gaar ah.",
-    "Mar kale isku day ama dooro adeegga kale.",
+    "Qoraalku ma soo bixin. Mar kale isku day.",
     "Qoraalku wuu ka dheer yahay inta bannaan.",
     "Luqadda",
     "Wuu qorayaa…",
   ],
   en: [
     "Describe a new script idea",
-    "Send to",
+    "Generate",
     "Append to script",
     "Close",
     "Only the idea entered here is sent. Leave out private information.",
-    "Try again or select the other provider.",
+    "Generation failed. Please try again.",
     "Not enough space in this script.",
     "Language",
     "Writing…",
   ],
   ar: [
     "اكتب فكرة جديدة",
-    "إرسال إلى",
+    "إنشاء",
     "إضافة في النهاية",
     "إغلاق",
     "ترسل فقط الفكرة التي تكتبها هنا. تجنب المعلومات الخاصة.",
-    "حاول مجدداً أو اختر المزود الآخر.",
+    "تعذر إنشاء النص. حاول مجدداً.",
     "لا توجد مساحة كافية.",
     "اللغة",
     "جارٍ الكتابة…",
@@ -44,7 +44,7 @@ const actions = {
     "Sii wad script-ka",
     "Hagaaji goobtan",
     "Tilmaamo dheeraad ah (ikhtiyaari)",
-    "Qoraalkan iyo tilmaamahaaga ayaa loo dirayaa",
+    "SORES ayaa si toos ah u dooranaya adeegga AI ee loo dirayo qoraalkan iyo tilmaamahaaga.",
     "Beddel goobtan",
     "Keliya dhammaadka script-ka ayaa la isticmaalayaa.",
     "Goobtu aad bay u dheer tahay (12,000 xaraf).",
@@ -54,7 +54,7 @@ const actions = {
     "Continue script",
     "Improve scene",
     "Optional instructions",
-    "This excerpt and your instructions will be sent to",
+    "SORES automatically selects an AI provider to process this excerpt and your instructions.",
     "Replace scene",
     "Only the end of this long script is included.",
     "Scene exceeds 12,000 characters.",
@@ -64,7 +64,7 @@ const actions = {
     "متابعة النص",
     "تحسين المشهد",
     "تعليمات اختيارية",
-    "سيتم إرسال المقطع والتعليمات إلى",
+    "يختار SORES مزود الذكاء الاصطناعي تلقائياً لمعالجة هذا المقطع وتعليماتك.",
     "استبدال المشهد",
     "تم تضمين نهاية النص فقط.",
     "المشهد يتجاوز 12000 حرف.",
@@ -83,7 +83,6 @@ export default function Director({
   apply: (text: string, rewrite: boolean) => boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [provider, choose] = useState("gemini");
   const [language, lang] = useState(locale);
   const [prompt, type] = useState("");
   const [busy, wait] = useState(false);
@@ -98,7 +97,6 @@ export default function Director({
       : task === "continue"
         ? ending.slice(-12000)
         : "";
-  const name = provider === "gemini" ? "Gemini" : "Groq";
   const hint = task === "create" ? t[0] : a[3];
   async function generate() {
     wait(true);
@@ -107,7 +105,7 @@ export default function Director({
     try {
       const reply = await api<{ body: string }>("/scripts/director", {
         method: "POST",
-        body: JSON.stringify({ provider, language, prompt, task, context }),
+        body: JSON.stringify({ language, prompt, task, context }),
       });
       preview(reply.body);
     } catch {
@@ -153,14 +151,6 @@ export default function Director({
         >
           <div className={styles.options}>
             <select
-              aria-label="AI"
-              value={provider}
-              onChange={(e) => choose(e.target.value)}
-            >
-              <option value="gemini">Gemini</option>
-              <option value="groq">Groq</option>
-            </select>
-            <select
               aria-label={t[7]}
               value={language}
               onChange={(e) => lang(e.target.value as Locale)}
@@ -195,9 +185,7 @@ export default function Director({
           </div>
           {context && (
             <>
-              <small>
-                {a[4]} <strong>{name}</strong>.
-              </small>
+              <small>{a[4]}</small>
               {task === "continue" && ending.length > 12000 && <p>{a[6]}</p>}
               {context.length > 12000 && <p role="alert">{a[7]}</p>}
               <pre dir="auto" className={styles.source}>
@@ -226,9 +214,7 @@ export default function Director({
               }
               onClick={generate}
             >
-              {busy
-                ? t[8]
-                : t[1] + " " + (provider === "gemini" ? "Gemini" : "Groq")}
+              {busy ? t[8] : t[1]}
             </button>
             {result && (
               <button

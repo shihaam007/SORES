@@ -35,3 +35,20 @@ class DirectorTests(RBACBase):
             params.update(task="create", prompt="A library")
             self.post("scripts/director", params)
             self.assertNotIn("Old", post.call_args.args[1]["messages"][1]["content"])
+
+    def test_automatic_routing(self):
+        from unittest.mock import patch
+        self.as_(self.uni["a"]["student"])
+        with self.settings(STUDIO_GROQ_KEY="g", STUDIO_GEMINI_KEY="m"), patch("research.director.generate") as call:
+            call.return_value = "! Done"
+            for task, size, expected in [
+                ("create", 0, "gemini"), ("continue", 40, "gemini"),
+                ("rewrite", 4000, "groq"), ("rewrite", 4001, "gemini"),
+            ]:
+                data = {"language": "so", "task": task, "prompt": "Test", "context": "a" * size}
+                self.assertEqual(self.post("scripts/director", data).status_code, 200)
+                self.assertEqual(call.call_args.args[0]["provider"], expected)
+            call.reset_mock()
+            call.side_effect = [TimeoutError(), "! Done"]
+            self.assertEqual(self.post("scripts/director", data).status_code, 200)
+            self.assertEqual([c.args[0]["provider"] for c in call.call_args_list], ["gemini", "groq"])

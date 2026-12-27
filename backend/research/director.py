@@ -29,7 +29,7 @@ TASKS = {
 
 
 class Brief(serializers.Serializer):
-    provider = serializers.ChoiceField(choices=["gemini", "groq"])
+    provider = serializers.ChoiceField(choices=["gemini", "groq"], required=False)
     language = serializers.ChoiceField(choices=list(LANGUAGES))
     task = serializers.ChoiceField(choices=list(TASKS), default="create")
     prompt = serializers.CharField(max_length=1500, allow_blank=True, default="")
@@ -101,11 +101,26 @@ class DirectorView(APIView):
         brief = Brief(data=request.data)
         brief.is_valid(raise_exception=True)
         data = brief.validated_data
-        if not getattr(settings, "STUDIO_" + data["provider"].upper() + "_KEY"):
-            return Response({"detail": "provider_unavailable"}, status=503)
-        try:
-            return Response({"body": generate(data)})
-        except HTTPError as exc:
-            return Response({"detail": "provider_error"}, status=429 if exc.code == 429 else 502)
-        except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
-            return Response({"detail": "generation_failed"}, status=502)
+        # Preserve the explicit destination on older, already-open clients.
+        if "provider" in data:
+            order = (data["provider"],)
+        elif data["task"] == "rewrite" and len(data["context"]) <= 4000:
+            order = ("groq", "gemini")
+        else:
+            order = ("gemini", "groq")
+
+        status = 503
+        for provider in order:
+            if not getattr(settings, "STUDIO_" + provider.upper() + "_KEY"):
+                continue
+            try:
+                return Response({"body": generate({**data, "provider": provider})})
+            except HTTPError as exc:
+                if exc.code not in (401, 404, 408, 429) and exc.code < 500:
+                    return Response({"detail": "provider_error"}, status=502)
+                status = 429 if exc.code == 429 else 502
+            except OSError:
+                status = 502
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+                return Response({"detail": "generation_failed"}, status=502)
+        return Response({"detail": "provider_unavailable"}, status=status)
