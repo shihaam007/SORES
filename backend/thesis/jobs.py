@@ -300,3 +300,36 @@ def run_document(job, report):
     item.save()
     GenerationJob.objects.filter(pk=job.pk).update(target={**job.target, "document_id": str(item.pk)})
     return {"provider": "none", "input_tokens": 0, "output_tokens": 0}
+
+
+# ------------------------------------------------------------------ analysis (US5)
+@register(GenerationJob.Kind.ANALYSIS)
+def run_analysis(job, report):
+    """Compute Chapter Four's tables, charts and tests from a dataset (no AI), then confirm the dataset."""
+    from rest_framework.exceptions import ValidationError
+
+    from . import stages
+    from .analysis import plan
+    from .models import AnalysisResult, Chapter, Dataset, Decision, Stage
+
+    thesis = job.thesis
+    dataset = Dataset.objects.get(pk=job.target.get("dataset"), thesis=thesis)
+    report("computing", 25)
+    try:
+        result = plan.build(dataset, thesis)
+    except ValidationError as exc:
+        raise JobFailed("The data file could not be read again. Upload it once more.") from exc
+    report("saving_results", 85)
+    AnalysisResult.objects.update_or_create(dataset=dataset, defaults=result)
+    dataset.confirmed_at = timezone.now()
+    dataset.save(update_fields=["confirmed_at", "updated_at"])
+    ran = sum(1 for t in result["tests"] if not t.get("skipped_reason"))
+    skipped = len(result["tests"]) - ran
+    Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE, source=Decision.Source.AGENT,
+                            text=f"Data analysed: {dataset.rows} responses, {len(result['tables'])} tables, "
+                                 f"{ran} tests run" + (f", {skipped} could not be run" if skipped else "") + ".")
+    # new numbers: an approved Chapter 4 or 5 no longer matches them
+    Chapter.objects.filter(thesis=thesis, number__gte=4, status=Chapter.Status.APPROVED).update(
+        status=Chapter.Status.OUTDATED)
+    stages.advance(thesis, Stage.CH4)
+    return {"provider": "none", "input_tokens": 0, "output_tokens": 0}

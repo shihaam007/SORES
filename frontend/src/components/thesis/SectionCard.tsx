@@ -17,6 +17,7 @@ export function SectionCard({
   onSave,
   onRegenerate,
   cite,
+  extra,
 }: {
   section: ChapterSection;
   tx: WorkText;
@@ -25,6 +26,8 @@ export function SectionCard({
   onSave: (body: string) => Promise<boolean>;
   onRegenerate: (instruction: string) => Promise<boolean>;
   cite?: (n: number) => React.ReactNode;
+  /** Shown under the text (Chapter Four: the computed tables and charts of this section). */
+  extra?: React.ReactNode;
 }) {
   const [mode, setMode] = useState<"read" | "edit" | "regenerate">("read");
   const [body, setBody] = useState(section.body_markdown);
@@ -83,6 +86,7 @@ export function SectionCard({
           <FormattedText text={section.body_markdown} cite={cite} />
         </div>
       )}
+      {extra && <div className="mt-5">{extra}</div>}
 
       {mode === "regenerate" && (
         <div className="mt-4 space-y-3 rounded-lg border border-line bg-soft p-4">

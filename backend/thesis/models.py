@@ -12,7 +12,8 @@ SourcePaper    a verified paper from OpenAlex / Semantic Scholar / Crossref that
 
 ThesisDocument a built Word file (proposal = Chapters 1-3, book = everything) with the versions it used
 
-Data and analysis results are added by the later phase (US5).
+Dataset        the real data for Chapter Four (upload or linked form), with the confirmed column mapping
+AnalysisResult tables, figures and tests computed from a confirmed dataset (Chapter Four is written from these)
 """
 
 from django.conf import settings
@@ -296,3 +297,43 @@ class ThesisDocument(TimeStampedModel):
     class Meta:
         db_table = "thesis_documents"
         ordering = ["-created_at"]
+
+
+class Dataset(TimeStampedModel):
+    """The real data for Chapter Four: an uploaded CSV/XLSX or a snapshot of the linked form's responses.
+
+    The file is stored privately (never served from /media). `schema` is the column mapping the student
+    confirms: [{name, type, role, label, question_id}] with role variable / independent / dependent /
+    identifier / ignore. Identifier columns are never analysed and never sent to an AI service.
+    """
+
+    class Origin(models.TextChoices):
+        FORM = "form", "Linked form responses"
+        UPLOAD = "upload", "Uploaded file"
+
+    thesis = models.ForeignKey(Thesis, on_delete=models.CASCADE, related_name="datasets")
+    origin = models.CharField(max_length=10, choices=Origin.choices)
+    file = models.FileField(upload_to="thesis/data/%Y/%m/", max_length=255, blank=True, default="")
+    name = models.CharField(max_length=200, blank=True, default="")  # the uploaded file's name, for display
+    rows = models.PositiveIntegerField(default=0)
+    columns = models.PositiveIntegerField(default=0)
+    schema = models.JSONField(default=list, blank=True)
+    problems = models.JSONField(default=list, blank=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "thesis_datasets"
+        ordering = ["-created_at"]
+
+
+class AnalysisResult(TimeStampedModel):
+    """Numbers computed by thesis/analysis from a confirmed dataset; Chapter Four is written from these only."""
+
+    dataset = models.OneToOneField(Dataset, on_delete=models.CASCADE, related_name="analysis")
+    tables = models.JSONField(default=list, blank=True)  # [{id, title, columns, rows, note}]
+    figures = models.JSONField(default=list, blank=True)  # [{id, title, kind, series: [{label, value}]}]
+    tests = models.JSONField(default=list, blank=True)  # [{name, variables, statistic, df, p, n, result, skipped_reason}]
+    computed_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "thesis_analysis_results"

@@ -174,3 +174,39 @@
 
 - Migration `thesis 0004_thesis_document` runs on deploy (Neon: `manage.py migrate`).
 - No new settings or keys.
+
+## Run 5: US5 real data and Chapter Four (T064–T074)
+
+- **Models**: `Dataset` and `AnalysisResult` (migration `0005_datasets`). Data files are stored privately under `thesis/data/` with random names and are never served from /media.
+- **Data** (`thesis/analysis/data.py`):
+  - Upload CSV (comma, semicolon, tab, pipe; UTF-8/UTF-16/cp1252) or XLSX (first sheet, `forms.importer` helpers), or use the linked form's valid responses (`forms.results.export_table`, saved as a CSV snapshot).
+  - Limits: 10 MB, 20,000 rows, 200 columns. The first row must hold the column names.
+  - Each column gets a detected type (number / category / text / empty) and a suggested role. Names, phones, emails and IDs are detected (by column name and by values) as `identifier`: never analysed, masked in the preview, never sent to an AI service. Free-text columns (e.g. "Comments") are left out.
+  - Problems are listed: empty or mostly blank columns, duplicate names, non-numbers in number columns, personal information, few rows.
+- **Statistics** (`thesis/analysis/stats.py`, pure Python): frequencies, descriptives, chi-square (+ Cramér's V), Welch t-test, one-way ANOVA (+ eta²), Pearson, simple regression, Cronbach's alpha. p-values come from the incomplete gamma/beta functions. Every test checks its conditions (expected counts, group sizes, variance) and is otherwise skipped with a reason.
+- **Plan** (`thesis/analysis/plan.py`): the response rate (from the sample-size decision), frequency tables with charts, descriptives, Likert item means and reliability, then independent × dependent tests chosen by type (chi-square + cross-tabulation, t-test/ANOVA + group means, Pearson + regression), and a table of tests that could not be run. All numbers are formatted once, here.
+- **Charts** (`thesis/analysis/charts.py`): SVG (bars in one colour with count and percent labels; pies for ≤4 answers in the reference categorical palette with a 2px gap and a legend) and a pure-Python PNG for the Word file (numbered categories plus values, since there is no font).
+- **Job** `analysis` (no AI): computes, saves the result, confirms the dataset and moves the thesis to Chapter 4. New results mark an approved Chapter 4/5 as outdated.
+- **Chapter 4 writer**: gets the computed tables as text (labels "Table 4.n", "Figure 4.n"), never the raw rows. Each section returns the ids of the tables and figures it presents; any table not placed goes to the findings (the response table to the response-rate section). `integrity.guard_numbers` replaces every number that is not in the computed tables with `[Add: number from the tables]`. Table/figure/chapter references, years and the whole numbers 0–10 are kept. The count of removed numbers is logged as a decision.
+- **Endpoints**: `GET/POST …/datasets`, `GET/DELETE …/datasets/{did}` (a confirmed dataset cannot be deleted), `PUT …/datasets/{did}/mapping` → 202 analysis job, `GET …/analysis`, `GET …/figures/{fid}.svg|png` (owner only, SVG with a restrictive CSP).
+- **Frontend**: `/thesis/[id]/data` (source choice, upload, problems, DataMapper for roles and labels, masked preview, results with tables and charts, "Write Chapter 4"). A data card in the workspace. The chapter editor shows each Chapter 4 section's computed tables and charts under the text. Texts are in en/so/ar.
+
+### Deviations
+
+- Tests are chosen from the column roles the student confirms (independent/dependent), not parsed from the free text of Chapter 3. The roles screen explains what to choose.
+- Table titles, column headers and data-problem messages are written by the server in English for every thesis language. They should follow the thesis language (so/ar) before the book export (US6).
+- Charts in the Word file (PNG embedding) and Chapter 4 tables in `book.assemble` come with the thesis book (US6), the first document that contains Chapter 4.
+
+### Checks
+
+- Backend: 526 tests OK on SQLite (22 new: `test_stats.py` against textbook values and closed forms, `test_data.py` for reading, limits, identifiers, form responses, the plan against an independent calculation, the number guard, the API and Chapter 4), `makemigrations --check` clean.
+- Frontend: `tsc` and `eslint` clean, `npm run build` OK.
+- Browser (local SQLite servers, fake AI): 20/20 checks, no console errors.
+  - Data: upload fixture (20 × 10), personal information flagged and masked, roles set, analysis run, response rate 80.0%, frequency, t-test/ANOVA and reliability tables, charts load, no personal data in the results.
+  - Chapter 4: written with the invented "87.5%" removed and marked, computed tables shown in the editor.
+  - Somali at 390 px with no page overflow.
+
+### Server steps when merged
+
+- Migration `thesis 0005_datasets` runs on deploy (Neon: `manage.py migrate`).
+- No new settings or keys.

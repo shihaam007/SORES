@@ -8,6 +8,7 @@ import { thesisWorkApi, type ChapterData } from "@/lib/thesis-api";
 import type { WorkText } from "@/lib/thesis-text";
 import { fieldClass } from "./fields";
 import { JobProgress } from "./JobProgress";
+import { AnalysisTables } from "./AnalysisTables";
 import { SectionCard } from "./SectionCard";
 import { workError } from "./work";
 
@@ -135,6 +136,16 @@ export function ChapterEditor({
           onSave={(body) => run(() => thesisWorkApi.saveChapter(thesisId, chapter.number, current.number, [{ key: s.key, body_markdown: body }]), onChange)}
           onRegenerate={(instr) => startJob(() => thesisWorkApi.regenerateSection(thesisId, chapter.number, s.key, instr))}
           cite={cite}
+          extra={
+            chapter.analysis && ((s.tables?.length ?? 0) > 0 || (s.figures?.length ?? 0) > 0) ? (
+              <AnalysisTables
+                thesisId={thesisId}
+                tables={(s.tables ?? []).map((tid) => chapter.analysis!.tables[tid]).filter(Boolean)}
+                figures={(s.figures ?? []).map((fid) => chapter.analysis!.figures[fid]).filter(Boolean)}
+                tx={tx}
+              />
+            ) : undefined
+          }
         />
       ))}
 
