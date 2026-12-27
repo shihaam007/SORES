@@ -1,4 +1,4 @@
-import { api, downloadFile } from "./api";
+import { api, downloadFile, fetchBlob } from "./api";
 import type { CheckoutMethod, CheckoutMethodState, CheckoutPayment, PayResult } from "./billing-api";
 
 /** AI Thesis Agent (backend thesis/, specs/002-ai-thesis-agent). The server checks access on every call. */
@@ -148,6 +148,7 @@ export interface ThesisDetail extends Required<Omit<ThesisInput, "format" | "det
   last_job: ThesisJob | null;
   form: { id: string; title: string; status: "draft" | "published" | "closed"; responses: number } | null;
   documents: ThesisDocument[];
+  data: { datasets: number; confirmed: boolean; latest: ThesisDataset | null };
   next_actions: string[];
   read_only: boolean;
 }
@@ -188,6 +189,9 @@ export interface ChapterSection {
   title: string;
   body_markdown: string;
   citations: number[];
+  /** Chapter Four: ids of computed tables and charts shown after the text. */
+  tables?: string[];
+  figures?: string[];
 }
 
 export interface ChapterVersionData {
@@ -211,6 +215,61 @@ export interface ChapterData extends ChapterBrief {
   cited: Record<string, { title: string; year: number | null; authors: string[]; url: string; doi: string }>;
   references: { number: number; text: string }[];
   citation_style: "apa7" | "harvard" | "ieee";
+  analysis: { tables: Record<string, AnalysisTable>; figures: Record<string, AnalysisFigure> } | null;
+}
+
+export type ColumnRole = "variable" | "independent" | "dependent" | "identifier" | "ignore";
+
+export interface DatasetColumn {
+  index: number;
+  name: string;
+  type: "number" | "category" | "text" | "empty";
+  role: ColumnRole;
+  label: string;
+  blanks: number;
+  distinct: number;
+  likert?: boolean;
+}
+
+export interface ThesisDataset {
+  id: string;
+  origin: "form" | "upload";
+  name: string;
+  rows: number;
+  columns: number;
+  schema: DatasetColumn[];
+  problems: { code: string; column: string; message: string }[];
+  confirmed_at: string | null;
+  analysed: boolean;
+  created_at: string;
+  preview?: string[][];
+}
+
+export interface AnalysisTable {
+  id: string;
+  label: string;
+  title: string;
+  columns: string[];
+  rows: string[][];
+  note: string;
+  kind: string;
+}
+
+export interface AnalysisFigure {
+  id: string;
+  label: string;
+  title: string;
+  kind: "bar" | "pie";
+  table: string;
+  series: { label: string; value: number; percent: number }[];
+}
+
+export interface ThesisAnalysis {
+  dataset: string;
+  computed_at: string;
+  tables: AnalysisTable[];
+  figures: AnalysisFigure[];
+  tests: { name: string; skipped_reason: string; result: string }[];
 }
 
 export interface ThesisPaper {
@@ -296,4 +355,17 @@ export const thesisWorkApi = {
   buildDocument: (id: string, kind: ThesisDocument["kind"]) => api<{ job: ThesisJob }>(`${T(id)}/documents`, json({ kind })),
   downloadDocument: (id: string, doc: ThesisDocument, filename: string) => downloadFile(`${T(id)}/documents/${doc.id}`, filename),
   print: (id: string, kind: ThesisDocument["kind"]) => api<PrintDocument>(`${T(id)}/print?kind=${kind}`),
+  datasets: (id: string) => api<ThesisDataset[]>(`${T(id)}/datasets`),
+  dataset: (id: string, did: string) => api<ThesisDataset>(`${T(id)}/datasets/${did}`),
+  uploadData(id: string, file: File) {
+    const fd = new FormData();
+    fd.append("file", file);
+    return api<ThesisDataset>(`${T(id)}/datasets`, { method: "POST", body: fd });
+  },
+  dataFromForm: (id: string) => api<ThesisDataset>(`${T(id)}/datasets`, json({ from_form: true })),
+  removeDataset: (id: string, did: string) => api<null>(`${T(id)}/datasets/${did}`, { method: "DELETE" }),
+  confirmMapping: (id: string, did: string, columns: { index: number; role: ColumnRole; label: string }[]) =>
+    api<{ job: ThesisJob }>(`${T(id)}/datasets/${did}/mapping`, send("PUT", { columns })),
+  analysis: (id: string) => api<{ analysis: ThesisAnalysis | null }>(`${T(id)}/analysis`),
+  figure: (id: string, fid: string) => fetchBlob(`${T(id)}/figures/${fid}.svg`),
 };

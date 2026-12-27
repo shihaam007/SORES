@@ -154,6 +154,7 @@ export default function ThesisWorkspacePage() {
           </ul>
           <NextStep thesis={thesis} tx={tx} />
           <Proposal thesis={thesis} tx={tx} locale={locale} editable={editable} busy={busy || !!thesis.job} act={act} />
+          <DataCard thesis={thesis} tx={tx} />
         </div>
 
         <div className="space-y-4">
@@ -188,6 +189,24 @@ function NextStep({ thesis, tx }: { thesis: ThesisDetail; tx: WorkText }) {
           </Link>
         </div>
       )}
+    </Card>
+  );
+}
+
+/** After Chapter 3: bring in the real data for Chapter 4 (the data page does the work). */
+function DataCard({ thesis, tx }: { thesis: ThesisDetail; tx: WorkText }) {
+  if (!thesis.chapters.find((c) => c.number === 3)?.approved_version) return null;
+  const latest = thesis.data.latest;
+  const ready = thesis.data.confirmed && latest;
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="min-w-0">
+        <h2 className="text-sm font-semibold text-primary">{tx.data.card}</h2>
+        <p className="mt-1 text-sm text-muted">{ready ? tx.data.cardReady(latest.rows) : tx.data.cardEmpty}</p>
+      </div>
+      <Link href={`/thesis/${thesis.id}/data`} className={buttonClass(ready ? "outline" : "primary", "sm")}>
+        {thesis.data.datasets ? tx.data.cardOpen : tx.data.cardLink}
+      </Link>
     </Card>
   );
 }

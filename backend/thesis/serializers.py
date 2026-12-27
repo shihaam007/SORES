@@ -130,6 +130,7 @@ def chapter_out(thesis, chapter):
     last = thesis.jobs.filter(kind__in=["chapter", "section"], target__chapter=chapter.number).first()
     return {
         **chapter_brief(chapter),
+        "analysis": chapter_analysis(thesis) if chapter.number == 4 else None,
         "title": outline.chapter_title(chapter.number, lang),
         "outline": [{"key": s["key"], "title": outline.title(s, lang)} for s in outline.sections(chapter.number)],
         "current": version_out(chapter.current_version),
@@ -166,9 +167,55 @@ def thesis_out(thesis, *, read_only=False):
         "last_job": jobs.out(thesis.jobs.first()),
         "form": form_out(thesis),
         "documents": [document_out(d) for d in thesis.documents.all()[:10]],
+        "data": data_summary(thesis),
         "next_actions": [] if read_only or not stages.can_change(thesis) else stages.next_actions(thesis),
         "read_only": read_only,
     }
+
+
+def dataset_out(d):
+    return {"id": str(d.pk), "origin": d.origin, "name": d.name, "rows": d.rows, "columns": d.columns,
+            "schema": d.schema, "problems": d.problems,
+            "confirmed_at": d.confirmed_at.isoformat() if d.confirmed_at else None,
+            "analysed": hasattr(d, "analysis"), "created_at": d.created_at.isoformat()}
+
+
+def data_summary(thesis):
+    latest = thesis.datasets.first()
+    return {"datasets": thesis.datasets.count(), "confirmed": stages.has_confirmed_dataset(thesis),
+            "latest": dataset_out(latest) if latest else None}
+
+
+def analysis_out(result):
+    from .agents.writer import figure_label, table_label
+
+    return {
+        "dataset": str(result.dataset_id), "computed_at": result.computed_at.isoformat(),
+        "tables": [{**t, "label": table_label(result, t["id"])} for t in result.tables],
+        "figures": [{**f, "label": figure_label(result, f["id"])} for f in result.figures],
+        "tests": result.tests,
+    }
+
+
+def chapter_analysis(thesis):
+    """Chapter Four's sections list table and figure ids; the editor shows them from here."""
+    from .agents.writer import latest_analysis
+
+    result = latest_analysis(thesis)
+    if result is None:
+        return None
+    out = analysis_out(result)
+    return {"tables": {t["id"]: t for t in out["tables"]}, "figures": {f["id"]: f for f in out["figures"]}}
+
+
+class MappingColumnSerializer(serializers.Serializer):
+    index = serializers.IntegerField(min_value=0, max_value=199)
+    role = serializers.ChoiceField(choices=["variable", "independent", "dependent", "identifier", "ignore"])
+    label = serializers.CharField(max_length=200, allow_blank=True, required=False, default="")
+
+
+class MappingSerializer(serializers.Serializer):
+    columns = MappingColumnSerializer(many=True, allow_empty=False, max_length=200)
 
 
 def form_out(thesis):

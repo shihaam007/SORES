@@ -1,11 +1,13 @@
 """
-Citation integrity (spec FR-018, FR-020).
+Citation and number integrity (spec FR-018, FR-020, FR-023).
 
 * Chapters cite papers only as [n], where n is the stable number of an included SourcePaper of the
   thesis. `clean_citations` removes every other number before a version is saved.
 * Reference lists are written here from the stored registry metadata, never by an AI:
   APA 7 (research.literature.apa), Harvard (Cite Them Right) and IEEE.
 * `in_text` gives the author-date form used when documents are built (APA / Harvard); IEEE keeps [n].
+* `guard_numbers` keeps Chapter Four honest: a number in the narrative that is not in the computed
+  tables is replaced with an [Add: ...] marker.
 """
 
 import re
@@ -126,3 +128,81 @@ def references_for(thesis, sections_lists):
         nums += cited_in_sections(sections)
     papers = thesis.papers.filter(included=True, number__in=set(nums))
     return reference_list(papers, thesis.citation_style)
+
+
+# ------------------------------------------------------------------ number guard (Chapter Four, FR-023)
+NUMBER_TOKEN = re.compile(r"(?<![\w.])<?\s?\d[\d,]*(?:\.\d+)?\s?%?|(?<![\w\d.])\.\d+")
+REFERENCE_WORDS = re.compile(
+    r"(table|tables|figure|figures|fig\.|chapter|section|objective|objectives|hypothesis|question|questions|"
+    r"appendix|step|item|items|level|scale of|cutubka|cutub|shaxda|jaantuska|ujeeddada|qaybta|su'aasha|"
+    r"الجدول|جدول|الشكل|شكل|الفصل|الهدف|السؤال)\s*$", re.I)
+REMOVED = "[Add: number from the tables]"
+
+
+def _as_float(token):
+    text = token.replace(",", "").replace("%", "").replace("<", "").strip()
+    try:
+        return round(float(text), 6)
+    except ValueError:
+        return None
+
+
+def allowed_numbers(tables, extra=()):
+    """Every number that appears in the computed tables (cells, titles, notes), as rounded floats."""
+    found = set()
+    for t in tables:
+        texts = [t.get("title", ""), t.get("note", "")] + [str(c) for c in t.get("columns", [])]
+        texts += [str(cell) for row in t.get("rows", []) for cell in row]
+        for text in texts:
+            for m in NUMBER_TOKEN.finditer(text):
+                value = _as_float(m.group(0))
+                if value is not None:
+                    found.add(value)
+    for v in extra:
+        found.add(round(float(v), 6))
+    return found
+
+
+def _outside_brackets(text):
+    """(start, end) spans of text that are not inside [...] (citations, [Add: ...] markers)."""
+    spans, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch == "[":
+            if depth == 0:
+                spans.append((start, i))
+            depth += 1
+        elif ch == "]" and depth:
+            depth -= 1
+            if depth == 0:
+                start = i + 1
+    if depth == 0:
+        spans.append((start, len(text)))
+    return spans
+
+
+def guard_numbers(text, allowed):
+    """Replace every number in `text` that is not in `allowed` (computed results) with a marker.
+
+    Kept: numbers from the results; table/figure/chapter/objective references ("Table 4.2");
+    years 1900-2099; whole numbers 0-10 without a percent sign (counts of objectives, scale points).
+    Returns (text, [removed tokens]).
+    """
+    removed, out, last = [], [], 0
+    for s, e in _outside_brackets(text or ""):
+        segment = text[s:e]
+        for m in NUMBER_TOKEN.finditer(segment):
+            token = m.group(0).strip()
+            value = _as_float(token)
+            before = segment[max(0, m.start() - 25):m.start()]
+            keep = (
+                value is None
+                or value in allowed
+                or REFERENCE_WORDS.search(before)
+                or ("%" not in token and "." not in token and value.is_integer() and (0 <= value <= 10 or 1900 <= value <= 2099))
+            )
+            if not keep:
+                removed.append(token)
+                out.append(text[last:s + m.start()] + REMOVED)
+                last = s + m.end()
+    out.append(text[last:])
+    return "".join(out), removed

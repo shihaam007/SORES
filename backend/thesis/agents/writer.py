@@ -15,7 +15,7 @@ return the usage, which the job runner records.
 
 from django.db import transaction
 
-from thesis.models import Chapter, ChapterVersion, Decision
+from thesis.models import AnalysisResult, Chapter, ChapterVersion, Decision
 
 from . import integrity, llm, methodology, outline
 
@@ -32,6 +32,39 @@ class WriterUnavailable(Exception):
     def __init__(self, usage):
         super().__init__("writer unavailable")
         self.usage = usage
+
+
+# ------------------------------------------------------------------ computed results (Chapter Four)
+def latest_analysis(thesis):
+    """The AnalysisResult of the newest confirmed dataset, or None."""
+    return (AnalysisResult.objects.filter(dataset__thesis=thesis, dataset__confirmed_at__isnull=False)
+            .select_related("dataset").order_by("-dataset__confirmed_at").first())
+
+
+def table_label(result, table_id):
+    ids = [t["id"] for t in result.tables]
+    return f"Table 4.{ids.index(table_id) + 1}" if table_id in ids else ""
+
+
+def figure_label(result, figure_id):
+    ids = [f["id"] for f in result.figures]
+    return f"Figure 4.{ids.index(figure_id) + 1}" if figure_id in ids else ""
+
+
+def results_text(result):
+    """The computed tables as plain text for the writer: labels and numbers only, never raw answers."""
+    lines = []
+    for t in result.tables:
+        lines.append(f"{t['id']} = {table_label(result, t['id'])}: {t['title']}")
+        lines.append(" | ".join(str(c) for c in t["columns"]))
+        lines += [" | ".join(str(c) for c in row) for row in t["rows"][:60]]
+        if t.get("note"):
+            lines.append(f"Note: {t['note']}")
+        lines.append("")
+    for f in result.figures:
+        table = table_label(result, f.get("table")) if f.get("table") else ""
+        lines.append(f"{f['id']} = {figure_label(result, f['id'])}: chart of {f['title']} (same numbers as {table})")
+    return "\n".join(lines)
 
 
 # ------------------------------------------------------------------ context
@@ -87,6 +120,10 @@ def context(thesis, number, written=None):
             text = p.abstract or p.fulltext_excerpt or "No abstract available: cite only for what the title states."
             listed.append(f"[{n}] {p.title} — {authors} ({p.year or 'n.d.'}). {text[:700]}")
         parts.append(llm.quote("verified_papers", "\n".join(listed), 16000))
+    if number == 4:
+        result = latest_analysis(thesis)
+        if result is not None:
+            parts.append(llm.quote("computed_results", results_text(result), 24000))
     if written:
         parts.append(llm.quote("this_chapter_so_far",
                                "\n\n".join(f"## {s['title']}\n{s['body_markdown'][:900]}" for s in written), 8000))
@@ -120,10 +157,22 @@ def _system(thesis, number, spec, cite_ok):
                      "section; never make up population figures: use those in the student details or an [Add: ...] "
                      "marker. Name the instruments, how validity and reliability will be checked, how each "
                      "objective will be analysed, and the ethical safeguards.")
+    if number == 4:
+        rules.append("This is the data analysis chapter. The ONLY numbers you may write are those in the "
+                     "computed_results block (counts, percentages, means, test statistics, p-values), copied "
+                     "exactly. Never estimate, round differently, add up or invent a number. Refer to tables and "
+                     "figures by their labels (e.g. Table 4.2, Figure 4.1) and interpret what they show; say plainly "
+                     "when a test was not significant or could not be run. Do not describe individual respondents.")
+        rules.append('Return JSON only: {"body_markdown": "...", "tables": ["t1"], "figures": ["f1"]} where tables '
+                     "and figures list the ids (from computed_results) presented in this section, in order. Do not "
+                     "copy the tables into the text: they are inserted automatically.")
     rules.append("Follow the university requirements and guideline when they apply to this section, and respect "
                  "every decision listed.")
-    rules.append('Return JSON only: {"body_markdown": "..."}. Use paragraphs and, where natural, numbered or '
-                 "bulleted lists. Do not repeat the section heading.")
+    if number != 4:
+        rules.append('Return JSON only: {"body_markdown": "..."}. Use paragraphs and, where natural, numbered or '
+                     "bulleted lists. Do not repeat the section heading.")
+    else:
+        rules.append("Use paragraphs. Do not repeat the section heading.")
     return "\n".join(rules)
 
 
@@ -156,15 +205,28 @@ def _write_section(thesis, number, spec, ctx, total, *, instruction="", previous
     if not isinstance(body, str) or not body.strip():
         raise WriterUnavailable(total)
     body = clean_citations(body, allowed)[:30000]
+    tables, figures, removed = [], [], []
+    if number == 4:
+        result = latest_analysis(thesis)
+        if result is None:
+            raise WriterUnavailable(total)
+        body, removed = integrity.guard_numbers(body, integrity.allowed_numbers(result.tables))
+        known_t = {t["id"] for t in result.tables}
+        known_f = {f["id"] for f in result.figures}
+        tables = [t for t in dict.fromkeys(data.get("tables") or []) if t in known_t] if isinstance(data.get("tables"), list) else []
+        figures = [f for f in dict.fromkeys(data.get("figures") or []) if f in known_f] if isinstance(data.get("figures"), list) else []
     cited = set(integrity.cited_numbers(body))
-    return {
+    section = {
         "key": spec["key"],
         "title": outline.title(spec, thesis.language),
         "body_markdown": body,
         "citations": sorted(cited & allowed),
-        "tables": [],
-        "figures": [],
-    }, total
+        "tables": tables,
+        "figures": figures,
+    }
+    if removed:
+        section["numbers_removed"] = len(removed)
+    return section, total
 
 
 def summarize(thesis, number, sections, total=None):
@@ -196,6 +258,30 @@ def _save(chapter, sections, *, origin, instruction, job, summary):
     return version
 
 
+def place_results(sections, result):
+    """Every computed table and figure appears once in Chapter Four: a table the writer did not place goes
+    to the findings section (the response table to the response-rate section)."""
+    if result is None:
+        return sections
+    by_key = {s["key"]: s for s in sections}
+    used_t = {t for s in sections for t in s.get("tables", [])}
+    used_f = {f for s in sections for f in s.get("figures", [])}
+    first_seen = set()  # a table listed in two sections stays only where it first appears
+    for s in sections:
+        s["tables"] = [t for t in s.get("tables", []) if not (t in first_seen or first_seen.add(t))]
+    fallback = by_key.get("findings") or sections[-1]
+    for t in result.tables:
+        if t["id"] in used_t:
+            continue
+        target = by_key.get("response") if t.get("kind") == "response" and "response" in by_key else fallback
+        target.setdefault("tables", []).append(t["id"])
+    for f in result.figures:
+        if f["id"] not in used_f:
+            holder = next((s for s in sections if f.get("table") in s.get("tables", [])), fallback)
+            holder.setdefault("figures", []).append(f["id"])
+    return sections
+
+
 def write_chapter(thesis, number, *, job=None, instruction="", report=None):
     """Write every section of chapter `number`, then its summary, and save a new version."""
     chapter = Chapter.objects.get(thesis=thesis, number=number)
@@ -211,11 +297,18 @@ def write_chapter(thesis, number, *, job=None, instruction="", report=None):
             ctx += "\n\n" + llm.quote("student_request_for_the_whole_chapter", instruction, 2000)
         section, total = _write_section(thesis, number, spec, ctx, total)
         written.append(section)
+    if number == 4:
+        place_results(written, latest_analysis(thesis))
     if report:
         report("summary", 92)
     summary, total = summarize(thesis, number, written, total)
     version = _save(chapter, written, origin=ChapterVersion.Origin.AI, instruction=instruction, job=job,
                     summary=summary)
+    removed = sum(s.get("numbers_removed", 0) for s in written)
+    if removed:
+        Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE, source=Decision.Source.AGENT,
+                                text=f"Chapter {number}: {removed} number(s) not found in the computed results were "
+                                     "removed from the draft and marked [Add: ...].")
     if instruction:
         Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.INSTRUCTION,
                                 text=f"Chapter {number}: {instruction}"[:1000])

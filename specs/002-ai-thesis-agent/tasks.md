@@ -182,20 +182,20 @@ Web app: `backend/thesis/…` (new Django app), `backend/billing/…` (small cha
 
 ### Tests for User Story 5
 
-- [ ] T064 [P] [US5] Statistics tests against known textbook values (descriptives, chi-square, t-test, ANOVA, Pearson, regression, Cronbach's alpha, skipped tests with reasons) in `backend/thesis/tests/test_stats.py` with fixtures in `backend/thesis/tests/fixtures/`
-- [ ] T065 [P] [US5] Data tests (CSV/XLSX reading, limits 10 MB / 20,000 rows / 200 columns, identifier detection, form responses as source) in `backend/thesis/tests/test_data.py`
-- [ ] T066 [P] [US5] Number-guard tests (narrative numbers not in results are fixed or removed; no Ch4 without confirmed dataset) in `backend/thesis/tests/test_integrity.py`
+- [X] T064 [P] [US5] Statistics tests against known textbook values (descriptives, chi-square, t-test, ANOVA, Pearson, regression, Cronbach's alpha, skipped tests with reasons) in `backend/thesis/tests/test_stats.py` with fixtures in `backend/thesis/tests/fixtures/`
+- [X] T065 [P] [US5] Data tests (CSV/XLSX reading, limits 10 MB / 20,000 rows / 200 columns, identifier detection, form responses as source) in `backend/thesis/tests/test_data.py`
+- [X] T066 [P] [US5] Number-guard tests (narrative numbers not in results are fixed or removed; no Ch4 without confirmed dataset) in `backend/thesis/tests/test_integrity.py`
 
 ### Implementation for User Story 5
 
-- [ ] T067 [US5] Create models `Dataset` and `AnalysisResult` per data-model.md `Dataset.thesis`, `Dataset.origin`, `Dataset.file`, `Dataset.rows`, `Dataset.columns`, `Dataset.schema`, `Dataset.problems`, `Dataset.confirmed_at`; `AnalysisResult.dataset`, `AnalysisResult.tables`, `AnalysisResult.figures`, `AnalysisResult.tests`, `AnalysisResult.computed_at` in `backend/thesis/models.py` plus migration
-- [ ] T068 [US5] Data loading: upload (reuse `forms.importer` readers and `forms.files` checks, private storage), linked form responses (reuse `forms.results`), type/identifier detection, problems list, masked preview, in `backend/thesis/analysis/data.py`
-- [ ] T069 [US5] Statistics engine (pure Python, distributions via incomplete gamma/beta) in `backend/thesis/analysis/stats.py`
-- [ ] T070 [US5] Analysis plan executor: choose tests from Chapter Three decisions and variable roles, build tables/figures/tests JSON, in `backend/thesis/analysis/plan.py` and job kind `analysis` in `backend/thesis/jobs.py`
-- [ ] T071 [US5] Charts: SVG and pure-Python PNG (bar, column, pie) in `backend/thesis/analysis/charts.py`
-- [ ] T072 [US5] Chapter Four writer (receives only computed results and labels) plus number guard in `backend/thesis/agents/writer.py` and `backend/thesis/agents/integrity.py`
-- [ ] T073 [US5] Endpoints `…/datasets` (upload or from form), `…/datasets/{did}`, `…/mapping`, `…/analysis`, `…/figures/{fid}.(svg|png)` in `backend/thesis/views.py` and `backend/thesis/urls.py`
-- [ ] T074 [US5] Data page (source choice, upload, problems, column role/label mapping, analysis preview tables and charts) in `frontend/src/app/(app)/thesis/[id]/data/page.tsx`, `frontend/src/components/thesis/DataMapper.tsx`, `frontend/src/components/thesis/AnalysisTables.tsx`
+- [X] T067 [US5] Create models `Dataset` and `AnalysisResult` per data-model.md `Dataset.thesis`, `Dataset.origin`, `Dataset.file`, `Dataset.rows`, `Dataset.columns`, `Dataset.schema`, `Dataset.problems`, `Dataset.confirmed_at`; `AnalysisResult.dataset`, `AnalysisResult.tables`, `AnalysisResult.figures`, `AnalysisResult.tests`, `AnalysisResult.computed_at` in `backend/thesis/models.py` plus migration
+- [X] T068 [US5] Data loading: upload (reuse `forms.importer` readers and `forms.files` checks, private storage), linked form responses (reuse `forms.results`), type/identifier detection, problems list, masked preview, in `backend/thesis/analysis/data.py`
+- [X] T069 [US5] Statistics engine (pure Python, distributions via incomplete gamma/beta) in `backend/thesis/analysis/stats.py`
+- [X] T070 [US5] Analysis plan executor: choose tests from Chapter Three decisions and variable roles, build tables/figures/tests JSON, in `backend/thesis/analysis/plan.py` and job kind `analysis` in `backend/thesis/jobs.py`
+- [X] T071 [US5] Charts: SVG and pure-Python PNG (bar, column, pie) in `backend/thesis/analysis/charts.py`
+- [X] T072 [US5] Chapter Four writer (receives only computed results and labels) plus number guard in `backend/thesis/agents/writer.py` and `backend/thesis/agents/integrity.py`
+- [X] T073 [US5] Endpoints `…/datasets` (upload or from form), `…/datasets/{did}`, `…/mapping`, `…/analysis`, `…/figures/{fid}.(svg|png)` in `backend/thesis/views.py` and `backend/thesis/urls.py`
+- [X] T074 [US5] Data page (source choice, upload, problems, column role/label mapping, analysis preview tables and charts) in `frontend/src/app/(app)/thesis/[id]/data/page.tsx`, `frontend/src/components/thesis/DataMapper.tsx`, `frontend/src/components/thesis/AnalysisTables.tsx`
 
 **Checkpoint**: Chapter Four is generated from real data only.
 

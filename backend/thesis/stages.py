@@ -59,7 +59,7 @@ def included_papers(thesis):
 
 def has_confirmed_dataset(thesis):
     datasets = getattr(thesis, "datasets", None)
-    return datasets is not None and datasets.filter(confirmed_at__isnull=False).exists()
+    return datasets is not None and datasets.filter(confirmed_at__isnull=False, analysis__isnull=False).exists()
 
 
 # ------------------------------------------------------------------ gates

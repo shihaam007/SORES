@@ -30,6 +30,13 @@ GET/POST   thesis/theses/<id>/documents                  built Word files / {kin
 GET        thesis/theses/<id>/documents/<doc_id>         the .docx (owner only, as an attachment)
 GET        thesis/theses/<id>/print?kind=proposal|book   the assembled document for the print view (Save as PDF)
 PATCH      thesis/theses/<id> {proposal_status}          "approved" moves the thesis on to the data step
+
+Data and analysis (US5):
+GET/POST   thesis/theses/<id>/datasets                   my datasets / upload CSV-XLSX or {from_form: true}
+GET/DELETE thesis/theses/<id>/datasets/<did>             schema, problems, masked preview / remove (not once used)
+PUT        thesis/theses/<id>/datasets/<did>/mapping     {columns: [{index, role, label}]} -> 202 analysis job
+GET        thesis/theses/<id>/analysis                   computed tables, figures and tests
+GET        thesis/theses/<id>/figures/<fid>.<svg|png>    a chart of the latest analysis
 """
 
 import io
@@ -39,12 +46,12 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Max
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, serializers, status
 from rest_framework.exceptions import APIException
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -54,12 +61,15 @@ from forms import files as form_files
 
 from . import access, checkout, jobs, stages
 from .agents import integrity, outline, research, sources, writer
+from .analysis import charts
+from .analysis import data as data_io
 from .documents import book
-from .models import Chapter, ChapterVersion, Decision, GenerationJob, SourcePaper, Stage, Thesis, ThesisDocument
+from .models import (Chapter, ChapterVersion, Dataset, Decision, GenerationJob, SourcePaper, Stage, Thesis,
+                     ThesisDocument)
 from .serializers import (ApproveSerializer, ChapterEditSerializer, DecisionSerializer, DocumentSerializer,
-                          InstructionSerializer, PaperAddSerializer, PaperUpdateSerializer, ResearchSerializer,
-                          ThesisSerializer, chapter_out, document_out, paper_out, papers_summary, thesis_out,
-                          thesis_row)
+                          InstructionSerializer, MappingSerializer, PaperAddSerializer, PaperUpdateSerializer,
+                          ResearchSerializer, ThesisSerializer, analysis_out, chapter_out, dataset_out, document_out,
+                          paper_out, papers_summary, thesis_out, thesis_row)
 
 
 class AccessView(APIView):
@@ -235,6 +245,9 @@ class ThesisDetailView(ThesisView):
             thesis.guideline_file.delete(save=False)
         for d in thesis.documents.all():
             d.file.delete(save=False)
+        for d in thesis.datasets.all():
+            if d.file:
+                d.file.delete(save=False)
         thesis.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -612,3 +625,125 @@ class PrintView(ThesisView):
             for sec in ch["sections"]:
                 sec.pop("markdown", None)
         return Response(doc)
+
+
+# ------------------------------------------------------------------ data and analysis (US5)
+MAX_DATASETS = 10
+
+
+class DatasetListView(ThesisView):
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk):
+        return Response([dataset_out(d) for d in self.thesis(request, pk).datasets.all()])
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        stages.check_can_add_data(thesis)
+        if thesis.datasets.count() >= MAX_DATASETS:
+            raise serializers.ValidationError({"file": f"A thesis keeps at most {MAX_DATASETS} data files. Remove an "
+                                                       "unused one first."})
+        f = request.FILES.get("file")
+        if f is not None:
+            header, rows, raw, ext = data_io.read_upload(f)
+            origin, name, stored, stored_ext = Dataset.Origin.UPLOAD, form_files.display_name(f.name)[:200], raw, ext
+        elif str(request.data.get("from_form", "")).lower() in ("true", "1"):
+            if thesis.form is None:
+                raise Conflict("no_form", "This thesis has no linked questionnaire. Draft one first or upload a file.")
+            header, rows = data_io.from_form(thesis.form)
+            if not rows:
+                raise Conflict("no_responses", "Your questionnaire has no responses yet.")
+            origin, name, stored, stored_ext = Dataset.Origin.FORM, thesis.form.title[:200], data_io.to_csv(header, rows), ".csv"
+        else:
+            raise serializers.ValidationError({"file": "Choose a CSV or Excel file, or use your form's responses."})
+        schema, problems = data_io.detect(header, rows)
+        dataset = Dataset(thesis=thesis, origin=origin, name=name, rows=len(rows), columns=len(header), schema=schema,
+                          problems=problems)
+        dataset.file.save(f"{uuid.uuid4().hex}{stored_ext}", ContentFile(stored), save=False)
+        dataset.save()
+        return Response({**dataset_out(dataset), "preview": data_io.masked_preview(schema, rows)},
+                        status=status.HTTP_201_CREATED)
+
+
+class DatasetDetailView(ThesisView):
+    def dataset(self, request, pk, did):
+        thesis = self.thesis(request, pk)
+        d = Dataset.objects.filter(thesis=thesis, pk=did).first()
+        if d is None:
+            raise Http404
+        return thesis, d
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk, did):
+        _, d = self.dataset(request, pk, did)
+        try:
+            _, rows = data_io.load(d)
+        except serializers.ValidationError:
+            rows = []
+        return Response({**dataset_out(d), "preview": data_io.masked_preview(d.schema, rows)})
+
+    def delete(self, request, pk, did):
+        thesis, d = self.dataset(request, pk, did)
+        _writable(thesis)
+        if d.confirmed_at is not None:
+            raise Conflict("dataset_in_use", "This data was analysed and Chapter 4 may use it, so it is kept.")
+        if d.file:
+            d.file.delete(save=False)
+        d.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MappingView(DatasetDetailView):
+    http_method_names = ["put", "options"]
+
+    @extend_schema(request=MappingSerializer, responses=OpenApiTypes.OBJECT)
+    def put(self, request, pk, did):
+        thesis, d = self.dataset(request, pk, did)
+        _writable(thesis)
+        stages.check_can_add_data(thesis)
+        data = MappingSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        by_index = {c["index"]: c for c in d.schema}
+        schema = [dict(c) for c in d.schema]
+        for col in data.validated_data["columns"]:
+            if col["index"] not in by_index:
+                raise serializers.ValidationError({"columns": f"Column {col['index'] + 1} does not exist."})
+            entry = schema[[c["index"] for c in schema].index(col["index"])]
+            entry["role"] = col["role"]
+            entry["label"] = (col.get("label") or "").strip() or entry["name"]
+        usable = [c for c in schema if c["role"] in ("variable", "independent", "dependent")
+                  and c["type"] in ("number", "category")]
+        if not usable:
+            raise serializers.ValidationError({"columns": "Choose at least one column with answers to analyse."})
+        if d.rows == 0:
+            raise serializers.ValidationError({"columns": "The data has no responses to analyse."})
+        d.schema = schema
+        d.save(update_fields=["schema", "updated_at"])
+        job = jobs.start(thesis, GenerationJob.Kind.ANALYSIS, {"dataset": str(d.pk)})
+        return Response({"job": jobs.out(job)}, status=status.HTTP_202_ACCEPTED)
+
+
+class AnalysisView(ThesisView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk):
+        result = writer.latest_analysis(self.thesis(request, pk))
+        return Response({"analysis": analysis_out(result) if result else None})
+
+
+class FigureView(ThesisView):
+    def get(self, request, pk, fid, fmt):
+        result = writer.latest_analysis(self.thesis(request, pk))
+        fig = next((f for f in (result.figures if result else []) if f["id"] == fid), None)
+        if fig is None or fmt not in ("svg", "png"):
+            raise Http404
+        if fmt == "svg":
+            response = HttpResponse(charts.svg(fig), content_type="image/svg+xml")
+            response["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'"
+        else:
+            response = HttpResponse(charts.png(fig), content_type="image/png")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, max-age=60"
+        return response
