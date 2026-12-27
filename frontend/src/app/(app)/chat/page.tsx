@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CHAT_REFS_TEXT } from "@/components/chat/chat-text";
 import { FormattedText } from "@/components/chat/FormattedText";
@@ -36,6 +37,7 @@ const lastAnswer = (list: ChatMessage[]) => {
 
 export default function ChatPage() {
   const { user } = useAuth();
+  const router = useRouter();
   const { t, locale } = useLocale();
   const c = t.chat;
   const x = CHAT_REFS_TEXT[locale];
@@ -142,16 +144,21 @@ export default function ChatPage() {
             variant="outline"
             size="sm"
             onClick={() => {
+              // A clean start: no old question, answer, references or typed text; then back to the dashboard's
+              // Research assistant box, where a new chat begins.
               request.current?.abort();
               request.current = null;
+              sessionStorage.removeItem(PENDING_QUESTION);
               clearHistory(userId);
               setMessages([]);
               setSelected(null);
               setActiveRef(null);
+              setRefsOpen(false);
+              setInput("");
               setLoading(false);
               setError(null);
               setTruncated(false);
-              inputRef.current?.focus();
+              router.push("/dashboard");
             }}
           >
             <PlusIcon className="size-4" />

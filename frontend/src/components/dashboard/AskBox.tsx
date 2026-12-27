@@ -34,6 +34,7 @@ export function AskBox() {
     const value = text.trim();
     if (!value) return;
     sessionStorage.setItem(PENDING_QUESTION, mode === "form" ? t.formSection.prompt(value) : value);
+    setText(""); // the page may be kept while away: coming back (e.g. "New chat") shows an empty box
     router.push("/chat");
   }
 
@@ -45,6 +46,8 @@ export function AskBox() {
     setLitError(null);
     try {
       const run = await startLiterature(value);
+      setText("");
+      setLitBusy(false);
       router.push(`/research/literature/${run.id}`);
     } catch (err) {
       setLitError(lit.errors[startErrorCode(err)]);
