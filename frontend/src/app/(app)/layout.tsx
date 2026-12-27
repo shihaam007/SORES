@@ -132,6 +132,7 @@ function SidebarContent({
         { href: "/dashboard", label: t.appNav.new, Icon: PlusIcon },
         { href: "/search", label: t.appNav.search, Icon: SearchIcon },
         { href: "/forms", label: FORMS_TEXT[locale].nav, Icon: FormIcon },
+        { href: "/scripts", label: { so: "Qorista Script-ka", en: "Script Studio", ar: "استوديو السيناريو" }[locale], Icon: CheckListIcon },
         { href: "/thesis", label: tx.nav, Icon: GraduationIcon, badge: thesisBadge },
       ],
     },
@@ -316,9 +317,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [preferred, setCollapsed] = useState(readCollapsed);
+  const inStudio = pathname === "/scripts";
+  const [studioExpanded, expandStudio] = useState(false);
+  if (!inStudio && studioExpanded) expandStudio(false);
+  const collapsed = inStudio ? !studioExpanded : preferred;
 
   function toggleSidebar() {
+    if (inStudio) {
+      expandStudio(!studioExpanded);
+      return;
+    }
     const next = !collapsed;
     setCollapsed(next);
     try {

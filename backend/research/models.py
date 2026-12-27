@@ -147,3 +147,13 @@ class LiteratureReview(TimeStampedModel):
 
     def __str__(self):
         return self.title
+
+
+class Script(TimeStampedModel):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    title = models.CharField(max_length=200)
+    author = models.CharField(max_length=150, blank=True)
+    body = models.TextField(max_length=200000, blank=True)
+
+    class Meta:
+        ordering = ["-updated_at"]

@@ -154,6 +154,16 @@ jobs:
           EOF
           chmod 600 ~/.ssh/config
 
+      - name: Configure Groq for Django
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          if [ -n "$GROQ_API_KEY" ]; then
+            printf -v command 'python3 -c %q %q' "$(cat deploy/set-groq.py)" "$DEPLOY_PATH"
+            printf '%s' "$GROQ_API_KEY" | ssh sores-server "$command"
+          fi
+
       - name: Deploy over SSH
         env:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -167,6 +177,13 @@ jobs:
           remote_env="$(printf 'DEPLOY_PATH=%q TARGET_SHA=%q REPO_URL=%q DEPLOY_MODE=%q RUN_MIGRATIONS=%q HEALTHCHECK_URL=%q' \
             "$DEPLOY_PATH" "$TARGET_SHA" "$REPO_URL" "$DEPLOY_MODE" "$RUN_MIGRATIONS" "$HEALTHCHECK_URL")"
           ssh sores-server "env $remote_env bash -s" < deploy/remote-deploy.sh
+
+      - name: Verify Studio provider configuration
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          printf -v path '%q' "$DEPLOY_PATH"
+          ssh sores-server "cd $path && docker compose exec -T backend python manage.py shell -c 'from django.conf import settings; print(dict(groq=bool(settings.STUDIO_GROQ_KEY), gemini=bool(settings.STUDIO_GEMINI_KEY))); assert settings.STUDIO_GROQ_KEY and settings.STUDIO_GEMINI_KEY'"
 
       - name: Remove SSH key
         if: always()

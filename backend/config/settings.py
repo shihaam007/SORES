@@ -267,3 +267,9 @@ if "test" in sys.argv:
     NEW_ACCOUNT_PLAN = ""
     # Thesis Agent steps run inside the request, so tests see their result at once.
     THESIS_JOBS_INLINE = True
+
+# Creator Studio keeps provider credentials on the server.
+STUDIO_GEMINI_KEY = GEMINI_API_KEY or os.getenv("gemini_api_key", "")
+STUDIO_GEMINI_MODEL = os.getenv("STUDIO_GEMINI_MODEL", "gemini-3.1-flash-lite")
+STUDIO_GROQ_KEY = os.getenv("GROQ_API_KEY") or os.getenv("groq_api_key", "")
+STUDIO_GROQ_MODEL = os.getenv("STUDIO_GROQ_MODEL", "openai/gpt-oss-120b")
