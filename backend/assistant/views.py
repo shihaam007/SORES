@@ -71,8 +71,9 @@ class ChatView(APIView):
         ]
 
         try:
-            text, truncated = agent.answer(messages, request.user)
-            return Response({"role": "assistant", "content": text, "truncated": truncated})
+            out = agent.answer(messages, request.user)
+            return Response({"role": "assistant", "content": out["text"], "truncated": out["truncated"],
+                             "papers": out["papers"], "results": out["results"]})
         except agent.AgentUnavailable as exc:
             logger.info("chat agent unavailable, using Claude: %s", exc)
 
@@ -109,4 +110,5 @@ class ChatView(APIView):
             return _error("refused", "The AI assistant can't help with that request.", status.HTTP_422_UNPROCESSABLE_ENTITY)
 
         text = "".join(b.text for b in response.content if b.type == "text").strip()
-        return Response({"role": "assistant", "content": text, "truncated": response.stop_reason == "max_tokens"})
+        return Response({"role": "assistant", "content": text, "truncated": response.stop_reason == "max_tokens",
+                         "papers": [], "results": 0})

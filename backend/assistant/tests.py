@@ -65,12 +65,25 @@ class ChatApiTests(APITestCase):
         self.assertEqual(res.data["code"], "not_configured")
 
 
+
 def _gemini_answer(*parts, finish="STOP"):
     return {"candidates": [{"content": {"role": "model", "parts": list(parts)}, "finishReason": finish}]}
 
 
-PAPER = {"title": "Drought and pastoralism in Somalia", "authors": ["A. Ali"], "year": 2022, "venue": "J. Arid Env.",
-         "doi": "10.1/drought", "url": "https://doi.org/10.1/drought", "citations": 12, "abstract": "We study droughts."}
+def _json_answer(obj):
+    import json
+    return _gemini_answer({"text": json.dumps(obj)})
+
+
+def paper(i, **extra):
+    return {"id": f"W{i}", "title": f"Paper {i} on drought and schooling", "authors": ["A. Ali"], "year": 2020 + i % 5,
+            "venue": "J. Arid Env.", "doi": f"10.1/p{i}", "url": f"https://doi.org/10.1/p{i}", "pdf_url": "",
+            "open_access": False, "citations": 10 * i,
+            "abstract": f"Droughts reduced school attendance by {i}0 percent in pastoral areas. Girls were hit hardest.",
+            **extra}
+
+
+SEARCH = {"functionCall": {"name": "search_papers", "args": {"query": "drought school attendance Somalia"}}, "thoughtSignature": "sig"}
 
 
 @override_settings(GEMINI_API_KEY="test-key")
@@ -80,46 +93,83 @@ class ChatAgentTests(APITestCase):
         give_plan(self.user, "pro")
         self.client.force_authenticate(self.user)
 
-    def ask(self, text="How do droughts affect pastoralists?"):
-        return self.client.post("/api/v1/chat", {"messages": [{"role": "user", "content": text}]}, format="json")
+    def ask(self, *texts):
+        msgs = [{"role": "user", "content": t} for t in (texts or ["How does drought affect school attendance?"])]
+        return self.client.post("/api/v1/chat", {"messages": msgs}, format="json")
 
     def test_direct_answer_makes_no_tool_call(self):
         with mock.patch.object(agent, "gemini_generate", return_value=_gemini_answer({"text": "Hello!"})) as gen, \
                 mock.patch.object(agent.papers, "search") as search:
             res = self.ask("hi")
         self.assertEqual(res.status_code, 200, res.data)
-        self.assertEqual(res.data, {"role": "assistant", "content": "Hello!", "truncated": False})
+        self.assertEqual(res.data, {"role": "assistant", "content": "Hello!", "truncated": False, "papers": [], "results": 0})
         search.assert_not_called()
+        self.assertEqual(gen.call_count, 1)  # nothing cited: no takeaway call
         body = gen.call_args.args[0]
         self.assertEqual(body["contents"], [{"role": "user", "parts": [{"text": "hi"}]}])
         self.assertIn("tools", body)
 
-    def test_tool_call_searches_papers_then_answers(self):
-        call = {"functionCall": {"name": "search_papers", "args": {"query": "drought pastoralism Somalia", "from_year": 2015}},
-                "thoughtSignature": "sig"}
-        answers = [_gemini_answer(call), _gemini_answer({"text": "Droughts cut herd sizes (Ali, 2022)."})]
+    def test_cited_papers_are_renumbered_enriched_and_quotes_verified(self):
+        found = {"count": 812, "results": [paper(i) for i in range(1, 9)]}
+        text = "## Drought and school\nDroughts cut attendance [3], girls most [5][3]. A made-up source [42]."
+        enriched = {"papers": [
+            {"n": 1, "takeaway": "Drought lowered attendance.", "quotes": ["Droughts reduced school attendance by 30 percent", "an invented quote that is not there"]},
+            {"n": 2, "takeaway": "Girls were most affected.", "quotes": []},
+        ]}
+        answers = [_gemini_answer(SEARCH), _gemini_answer({"text": text}), _json_answer(enriched)]
         with mock.patch.object(agent, "gemini_generate", side_effect=answers) as gen, \
-                mock.patch.object(agent.papers, "search", return_value={"results": [PAPER] * 8}) as search:
+                mock.patch.object(agent.papers, "search", return_value=found) as search:
             res = self.ask()
         self.assertEqual(res.status_code, 200, res.data)
-        self.assertEqual(res.data["content"], "Droughts cut herd sizes (Ali, 2022).")
-        search.assert_called_once_with("drought pastoralism Somalia", from_year=2015, user=self.user)
-        second = gen.call_args_list[1].args[0]["contents"]
-        self.assertEqual(second[1], {"role": "model", "parts": [call]})  # model turn echoed unchanged
-        result = second[2]["parts"][0]["functionResponse"]
-        self.assertEqual(result["name"], "search_papers")
-        self.assertEqual(len(result["response"]["papers"]), 5)
-        self.assertEqual(result["response"]["papers"][0]["doi"], "10.1/drought")
+        search.assert_called_once_with("drought school attendance Somalia", from_year=None, user=self.user)
+        self.assertEqual(res.data["content"], "## Drought and school\nDroughts cut attendance [1], girls most [2][1]. A made-up source.")
+        self.assertEqual(res.data["results"], 812)
+        first, second = res.data["papers"]
+        self.assertEqual((first["n"], first["id"], second["n"], second["id"]), (1, "W3", 2, "W5"))
+        self.assertEqual(first["quotes"], ["Droughts reduced school attendance by 30 percent"])  # invented one dropped
+        self.assertEqual(first["takeaway"], "Drought lowered attendance.")
+        # The model saw 6 numbered papers and its turn went back unchanged.
+        second_call = gen.call_args_list[1].args[0]["contents"]
+        self.assertEqual(second_call[1], {"role": "model", "parts": [SEARCH]})
+        listed = second_call[2]["parts"][0]["functionResponse"]["response"]["papers"]
+        self.assertEqual([p["n"] for p in listed], [1, 2, 3, 4, 5, 6])
+
+    def test_takeaway_falls_back_to_the_abstract(self):
+        answers = [_gemini_answer(SEARCH), _gemini_answer({"text": "Attendance fell [1]."}), AIUnavailable("gemini: 503")]
+        with mock.patch.object(agent, "gemini_generate", side_effect=answers), \
+                mock.patch.object(agent.papers, "search", return_value={"results": [paper(1, title="A systematic review of drought")]}):
+            res = self.ask()
+        p = res.data["papers"][0]
+        self.assertEqual(p["takeaway"], "Droughts reduced school attendance by 10 percent in pastoral areas.")
+        self.assertEqual((p["quotes"], p["study_type"]), ([], "Systematic review"))
+
+    def test_every_unanswered_question_is_sent(self):
+        with mock.patch.object(agent, "gemini_generate", return_value=_gemini_answer({"text": "Both answered."})) as gen:
+            res = self.ask("How does drought affect school attendance?", "AI tools for content creation", "AI tools for content creation")
+        self.assertEqual(res.status_code, 200, res.data)
+        sent = gen.call_args.args[0]["contents"]
+        self.assertEqual(len(sent), 1)  # one user turn: Gemini needs turns to alternate
+        text = sent[0]["parts"][0]["text"]
+        self.assertIn("1. How does drought affect school attendance?", text)
+        self.assertIn("2. AI tools for content creation", text)
+        self.assertNotIn("3.", text)  # the same question twice is asked once
 
     def test_searches_are_capped(self):
         call = _gemini_answer({"functionCall": {"name": "search_papers", "args": {"query": "x"}}})
         answers = [call, call, call, _gemini_answer({"text": "Done."})]
         with mock.patch.object(agent, "gemini_generate", side_effect=answers) as gen, \
-                mock.patch.object(agent.papers, "search", return_value={"results": [PAPER]}) as search:
+                mock.patch.object(agent.papers, "search", return_value={"results": [paper(1)]}) as search:
             res = self.ask()
         self.assertEqual((res.status_code, res.data["content"]), (200, "Done."))
         self.assertEqual(search.call_count, 3)
         self.assertNotIn("tools", gen.call_args_list[-1].args[0])  # after 3 searches: no tools, must answer
+
+    def test_time_budget_stops_searching(self):
+        with mock.patch.object(agent, "gemini_generate", return_value=_gemini_answer({"text": "Quick answer."})) as gen, \
+                mock.patch.object(agent, "SEARCH_BUDGET_S", -1):
+            res = self.ask()
+        self.assertEqual(res.data["content"], "Quick answer.")
+        self.assertNotIn("tools", gen.call_args.args[0])
 
     def test_search_limit_goes_back_to_the_model(self):
         call = _gemini_answer({"functionCall": {"name": "search_papers", "args": {"query": "x"}}})
@@ -143,7 +193,7 @@ class ChatAgentTests(APITestCase):
             with mock.patch.object(agent, "gemini_generate", side_effect=failure), \
                     mock.patch.object(views, "get_client", return_value=fake):
                 res = self.ask()
-            self.assertEqual((res.status_code, res.data["content"]), (200, "From Claude"))
+            self.assertEqual((res.status_code, res.data["content"], res.data["papers"]), (200, "From Claude", []))
 
     def test_plan_and_validation_unchanged(self):
         with mock.patch.object(agent, "gemini_generate") as gen:
@@ -153,3 +203,22 @@ class ChatAgentTests(APITestCase):
             res = self.client.post("/api/v1/chat", {"messages": [{"role": "assistant", "content": "hi"}]}, format="json")
             self.assertEqual(res.status_code, 400)
         gen.assert_not_called()
+
+
+class AgentCleanupTests(APITestCase):
+    def test_template_headings_are_cleaned(self):
+        text, _ = agent.finish("## <a Drought and School>\n\nText.\n\n### <Economic Pressures>\n\n### ### Twice", [])
+        self.assertEqual(text, "## Drought and School\n\nText.\n\n### Economic Pressures\n\n### Twice")
+
+    def test_remarks_about_the_abstract_are_not_takeaways(self):
+        p = {**paper(1), "n": 1}
+        with mock.patch.object(agent, "gemini_generate", return_value=_json_answer(
+                {"papers": [{"n": 1, "takeaway": "The provided abstract does not contain information about it.", "quotes": []}]})):
+            out = agent.enrich("q", [p], "English")
+        self.assertEqual(out[0]["takeaway"], "Droughts reduced school attendance by 10 percent in pastoral areas.")
+
+    def test_grouped_citations_are_split_and_renumbered(self):
+        found = [{**paper(i), "n": i} for i in range(1, 7)]
+        text, cited = agent.finish("A [2, 5]. B [3-4]. C [5].", found)
+        self.assertEqual(text, "A [1][2]. B [3][4]. C [2].")
+        self.assertEqual([p["id"] for p in cited], ["W2", "W5", "W3", "W4"])
