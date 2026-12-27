@@ -100,22 +100,22 @@ Web app: `backend/thesis/…` (new Django app), `backend/billing/…` (small cha
 
 ### Tests for User Story 2
 
-- [ ] T030 [P] [US2] API tests for theses CRUD, chapter generate/edit/regenerate/approve, stale `base_version` 409, `THESIS_MAX_ACTIVE` limit, in `backend/thesis/tests/test_chapters_api.py`
-- [ ] T031 [P] [US2] Writer tests (section JSON parsing, fallback to Gemini, decisions in context, summary saved) in `backend/thesis/tests/test_writer.py`
+- [X] T030 [P] [US2] API tests for theses CRUD, chapter generate/edit/regenerate/approve, stale `base_version` 409, `THESIS_MAX_ACTIVE` limit, in `backend/thesis/tests/test_chapters_api.py`
+- [X] T031 [P] [US2] Writer tests (section JSON parsing, fallback to Gemini, decisions in context, summary saved) in `backend/thesis/tests/test_writer.py`
 
 ### Implementation for User Story 2
 
-- [ ] T032 [US2] Thesis serializers (intake validation) per data-model.md `Thesis.title`, `Thesis.level`, `Thesis.language`, `Thesis.requirements`, `Thesis.citation_style`, `Thesis.format`, `Thesis.details`, and full-state serializer with "next allowed actions" in `backend/thesis/serializers.py`
-- [ ] T033 [US2] Chapter section definitions for Chapters 1–5 (keys, titles, guidance per level) in `backend/thesis/agents/outline.py`
-- [ ] T034 [US2] Writer agent: per-section prompts, context builder (settings, approved summaries, decisions), chapter and single-section generation, version creation with `ChapterVersion.origin` / `ChapterVersion.instruction`, summary generation, in `backend/thesis/agents/writer.py`
-- [ ] T035 [US2] Job kinds `chapter` and `section` wired to the writer in `backend/thesis/jobs.py`
-- [ ] T036 [US2] Endpoints `thesis/theses` (list/create starts Ch1 job), `thesis/theses/{id}` (get/patch/delete), `…/guideline` upload (PDF/DOCX ≤ 10 MB via `forms.files` checks, text read with `research/documents.py`), `…/decisions`, `…/chapters/{n}` get/put, `…/generate`, `…/sections/{key}/regenerate`, `…/approve`, `thesis/jobs/{job_id}` in `backend/thesis/views.py` and `backend/thesis/urls.py`
-- [ ] T037 [US2] Approve logic: freeze `Chapter.approved_version`, advance stage, mark later chapters `outdated` on re-approval, in `backend/thesis/stages.py`
-- [ ] T038 [P] [US2] Intake page in `frontend/src/app/(app)/thesis/new/page.tsx`
-- [ ] T039 [P] [US2] Theses list (when unlocked) in `frontend/src/app/(app)/thesis/page.tsx`
-- [ ] T040 [US2] Workspace page with stage stepper and job progress in `frontend/src/app/(app)/thesis/[id]/page.tsx`, `frontend/src/components/thesis/Stepper.tsx`, `frontend/src/components/thesis/JobProgress.tsx`
-- [ ] T041 [US2] Chapter editor (sections, edit, regenerate with instruction, approve, "AI draft — review" notice) in `frontend/src/app/(app)/thesis/[id]/chapters/[n]/page.tsx`, `frontend/src/components/thesis/ChapterEditor.tsx`, `frontend/src/components/thesis/SectionCard.tsx`
-- [ ] T042 [US2] Thesis API calls and texts for intake/workspace/editor in `frontend/src/lib/thesis-api.ts` and `frontend/src/lib/thesis-text.ts`
+- [X] T032 [US2] Thesis serializers (intake validation) per data-model.md `Thesis.title`, `Thesis.level`, `Thesis.language`, `Thesis.requirements`, `Thesis.citation_style`, `Thesis.format`, `Thesis.details`, and full-state serializer with "next allowed actions" in `backend/thesis/serializers.py`
+- [X] T033 [US2] Chapter section definitions for Chapters 1–5 (keys, titles, guidance per level) in `backend/thesis/agents/outline.py`
+- [X] T034 [US2] Writer agent: per-section prompts, context builder (settings, approved summaries, decisions), chapter and single-section generation, version creation with `ChapterVersion.origin` / `ChapterVersion.instruction`, summary generation, in `backend/thesis/agents/writer.py`
+- [X] T035 [US2] Job kinds `chapter` and `section` wired to the writer in `backend/thesis/jobs.py`
+- [X] T036 [US2] Endpoints `thesis/theses` (list/create starts Ch1 job), `thesis/theses/{id}` (get/patch/delete), `…/guideline` upload (PDF/DOCX ≤ 10 MB via `forms.files` checks, text read with `research/documents.py`), `…/decisions`, `…/chapters/{n}` get/put, `…/generate`, `…/sections/{key}/regenerate`, `…/approve`, `thesis/jobs/{job_id}` in `backend/thesis/views.py` and `backend/thesis/urls.py`
+- [X] T037 [US2] Approve logic: freeze `Chapter.approved_version`, advance stage, mark later chapters `outdated` on re-approval, in `backend/thesis/stages.py`
+- [X] T038 [P] [US2] Intake page in `frontend/src/app/(app)/thesis/new/page.tsx`
+- [X] T039 [P] [US2] Theses list (when unlocked) in `frontend/src/app/(app)/thesis/page.tsx`
+- [X] T040 [US2] Workspace page with stage stepper and job progress in `frontend/src/app/(app)/thesis/[id]/page.tsx`, `frontend/src/components/thesis/Stepper.tsx`, `frontend/src/components/thesis/JobProgress.tsx`
+- [X] T041 [US2] Chapter editor (sections, edit, regenerate with instruction, approve, "AI draft — review" notice) in `frontend/src/app/(app)/thesis/[id]/chapters/[n]/page.tsx`, `frontend/src/components/thesis/ChapterEditor.tsx`, `frontend/src/components/thesis/SectionCard.tsx`
+- [X] T042 [US2] Thesis API calls and texts for intake/workspace/editor in `frontend/src/lib/thesis-api.ts` and `frontend/src/lib/thesis-text.ts`
 
 **Checkpoint**: P1 + P2 = sellable MVP (Chapter One).
 

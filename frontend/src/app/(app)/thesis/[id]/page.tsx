@@ -1,0 +1,295 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { TrashIcon, UploadIcon } from "@/components/icons";
+import { JobProgress } from "@/components/thesis/JobProgress";
+import { Stepper } from "@/components/thesis/Stepper";
+import { fieldClass } from "@/components/thesis/fields";
+import { workError } from "@/components/thesis/work";
+import { Button, buttonClass, Card, ErrorNote } from "@/components/ui";
+import { useLocale } from "@/lib/locale";
+import { thesisWorkApi, type ThesisDecision, type ThesisDetail } from "@/lib/thesis-api";
+import { WORK_TEXT, type WorkText } from "@/lib/thesis-text";
+
+/** /thesis/[id]: stage stepper, chapters with their status, the running step, guideline and decisions. */
+export default function ThesisWorkspacePage() {
+  const { id } = useParams<{ id: string }>();
+  const { locale } = useLocale();
+  const tx = WORK_TEXT[locale];
+  const router = useRouter();
+  const [thesis, setThesis] = useState<ThesisDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    return thesisWorkApi
+      .get(id)
+      .then(setThesis)
+      .catch(() => setError(tx.errors.load));
+  }, [id, tx.errors.load]);
+
+  useEffect(() => {
+    let alive = true;
+    thesisWorkApi
+      .get(id)
+      .then((t) => alive && setThesis(t))
+      .catch(() => alive && setError(tx.errors.load));
+    return () => {
+      alive = false;
+    };
+  }, [id, tx.errors.load]);
+
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await fn();
+      await load();
+    } catch (e) {
+      setActionError(workError(e, tx));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error) return <ErrorNote message={error} />;
+  if (!thesis) return <div className="h-96 animate-pulse rounded-2xl bg-white/60" aria-busy="true" />;
+
+  const editable = !thesis.read_only && thesis.status === "active";
+  const failed = !thesis.job && thesis.last_job?.status === "failed" ? thesis.last_job : null;
+
+  return (
+    <div className="space-y-6">
+      <Link href="/thesis" className="text-sm font-medium text-muted hover:text-primary">
+        ← {tx.work.back}
+      </Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-accent">
+            {tx.work.stage}: {tx.stages[thesis.stage]}
+          </p>
+          <h1 className="mt-1 font-display text-[26px] leading-tight">{thesis.title}</h1>
+          <p className="mt-1.5 text-sm text-muted">
+            {[tx.levels[thesis.level], tx.languages[thesis.language], thesis.university, tx.styles[thesis.citation_style]].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        {!thesis.read_only && (
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={busy || !!thesis.job} onClick={() => act(() => thesisWorkApi.update(id, { status: thesis.status === "active" ? "archived" : "active" }))}>
+              {thesis.status === "active" ? tx.work.archive : tx.work.unarchive}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy || !!thesis.job}
+              aria-label={tx.work.delete}
+              onClick={() => {
+                if (!window.confirm(tx.work.confirmDelete)) return;
+                setBusy(true);
+                thesisWorkApi
+                  .remove(id)
+                  .then(() => router.push("/thesis"))
+                  .catch((e) => {
+                    setActionError(workError(e, tx));
+                    setBusy(false);
+                  });
+              }}
+            >
+              <TrashIcon className="size-4" />
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {thesis.status !== "active" && !thesis.read_only && (
+        <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">{tx.work.archivedNote}</p>
+      )}
+      <ErrorNote message={actionError} />
+
+      <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)_300px]">
+        <Card className="h-fit p-3">
+          <Stepper stage={thesis.stage} tx={tx} />
+        </Card>
+
+        <div className="space-y-4">
+          {thesis.job && <JobProgress job={thesis.job} tx={tx} onDone={() => load()} />}
+          {failed && (
+            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+              {tx.work.lastFailed} {failed.error}
+            </p>
+          )}
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{tx.work.chapters}</h2>
+          <ul className="space-y-3">
+            {thesis.chapters.map((c) => {
+              const canWrite = editable && !thesis.job && thesis.next_actions.includes(`write_chapter_${c.number}`) && !c.current_version;
+              const tone =
+                c.status === "approved" ? "bg-emerald-50 text-emerald-800" : c.status === "outdated" ? "bg-amber-50 text-amber-900" : c.status === "draft" ? "bg-highlight text-accent" : "bg-line-soft text-muted";
+              return (
+                <li key={c.number}>
+                  <Card className="flex flex-wrap items-center gap-3 p-4">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-soft font-semibold text-primary">{c.number}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-primary">{c.title}</p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted">
+                        <span className={`rounded-full px-2 py-0.5 font-medium ${tone}`}>{tx.work.status[c.status]}</span>
+                        {c.current_version && <span>{tx.work.version(c.current_version)}</span>}
+                      </p>
+                    </div>
+                    {c.current_version ? (
+                      <Link href={`/thesis/${id}/chapters/${c.number}`} className={buttonClass("outline", "sm")}>
+                        {tx.work.open}
+                      </Link>
+                    ) : canWrite ? (
+                      <Button size="sm" disabled={busy} onClick={() => act(() => thesisWorkApi.generate(id, c.number))}>
+                        {tx.work.write(c.number)}
+                      </Button>
+                    ) : null}
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+          <NextStep thesis={thesis} tx={tx} />
+        </div>
+
+        <div className="space-y-4">
+          <Guideline thesis={thesis} tx={tx} editable={editable} onChange={setThesis} />
+          <Decisions id={id} tx={tx} editable={editable} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NextStep({ thesis, tx }: { thesis: ThesisDetail; tx: WorkText }) {
+  let text = "";
+  const ch1 = thesis.chapters.find((c) => c.number === 1);
+  if (thesis.stage === "ch1" && ch1?.current_version && !ch1.approved_version) text = tx.work.needs.approve_chapter_1;
+  else if (thesis.stage === "research") text = tx.work.researchSoon;
+  if (!text) return null;
+  return (
+    <Card className="p-4">
+      <p className="text-sm font-semibold text-primary">{tx.work.next}</p>
+      <p className="mt-1 text-sm text-muted">{text}</p>
+    </Card>
+  );
+}
+
+function Guideline({ thesis, tx, editable, onChange }: { thesis: ThesisDetail; tx: WorkText; editable: boolean; onChange: (t: ThesisDetail) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function run(p: Promise<ThesisDetail>) {
+    setBusy(true);
+    setError(null);
+    p.then(onChange)
+      .catch((e) => setError(workError(e, tx)))
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <Card className="p-4">
+      <h2 className="text-sm font-semibold text-primary">{tx.work.guideline}</h2>
+      <p className="mt-1 text-xs text-muted">{thesis.has_guideline ? tx.work.guidelineLoaded(thesis.guideline_chars) : tx.work.guidelineHint}</p>
+      {editable && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            ref={input}
+            type="file"
+            accept=".pdf,.docx"
+            className="sr-only"
+            aria-label={tx.work.guidelineUpload}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) run(thesisWorkApi.uploadGuideline(thesis.id, f));
+            }}
+          />
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>
+            <UploadIcon className="size-4" />
+            {thesis.has_guideline ? tx.work.guidelineReplace : tx.work.guidelineUpload}
+          </Button>
+          {thesis.has_guideline && (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(thesisWorkApi.removeGuideline(thesis.id))}>
+              {tx.work.guidelineRemove}
+            </Button>
+          )}
+        </div>
+      )}
+      {error && <p className="mt-2 text-xs text-red-700" role="alert">{error}</p>}
+    </Card>
+  );
+}
+
+function Decisions({ id, tx, editable }: { id: string; tx: WorkText; editable: boolean }) {
+  const [items, setItems] = useState<ThesisDecision[] | null>(null);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    thesisWorkApi
+      .decisions(id)
+      .then((d) => alive && setItems(d))
+      .catch(() => alive && setItems([]));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!text.trim()) return;
+    setError(null);
+    thesisWorkApi
+      .addDecision(id, text.trim())
+      .then((d) => {
+        setItems((all) => [...(all ?? []), d]);
+        setText("");
+      })
+      .catch((err) => setError(workError(err, tx)));
+  }
+
+  return (
+    <Card className="p-4">
+      <h2 className="text-sm font-semibold text-primary">{tx.work.decisions}</h2>
+      <p className="mt-1 text-xs text-muted">{tx.work.decisionsHint}</p>
+      <ul className="mt-3 space-y-2">
+        {items?.length === 0 && <li className="text-sm text-muted">{tx.work.decisionsEmpty}</li>}
+        {items?.map((d) => (
+          <li key={d.id} className="flex items-start gap-2 rounded-lg bg-soft px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1 break-words">{d.text}</span>
+            {editable && (
+              <button
+                type="button"
+                className="shrink-0 text-muted hover:text-red-700"
+                aria-label={tx.work.remove}
+                onClick={() =>
+                  thesisWorkApi
+                    .removeDecision(id, d.id)
+                    .then(() => setItems((all) => (all ?? []).filter((x) => x.id !== d.id)))
+                    .catch((err) => setError(workError(err, tx)))
+                }
+              >
+                <TrashIcon className="size-4" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {editable && (
+        <form onSubmit={add} className="mt-3 flex gap-2">
+          <input value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder={tx.work.decisionPlaceholder} aria-label={tx.work.decisionPlaceholder} className={`${fieldClass} py-2 text-sm`} />
+          <Button type="submit" size="sm" variant="secondary" disabled={!text.trim()}>
+            {tx.work.decisionAdd}
+          </Button>
+        </form>
+      )}
+      {error && <p className="mt-2 text-xs text-red-700" role="alert">{error}</p>}
+    </Card>
+  );
+}

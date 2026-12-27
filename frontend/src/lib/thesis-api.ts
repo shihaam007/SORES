@@ -76,3 +76,143 @@ export const thesisAdminApi = {
 
 /** Event the sidebar listens to, so the lock disappears right after a purchase or grant. */
 export const THESIS_ACCESS_EVENT = "sores:thesis-access";
+
+// ------------------------------------------------------------------ workspace (US2)
+export type ThesisStage =
+  | "intake" | "ch1" | "research" | "ch2" | "ch3" | "proposal" | "data" | "ch4" | "ch5" | "book" | "complete";
+export type ThesisLevel = "diploma" | "bachelor" | "master" | "phd";
+export type ThesisLanguage = "en" | "so" | "ar";
+export type ChapterStatus = "locked" | "generating" | "draft" | "approved" | "outdated";
+
+export interface ThesisJob {
+  id: string;
+  kind: string;
+  target: { chapter?: number; section?: string; instruction?: string };
+  status: "queued" | "running" | "done" | "failed";
+  step: string;
+  progress: number;
+  provider: string;
+  error: string;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface ThesisInput {
+  title: string;
+  field?: string;
+  level: ThesisLevel;
+  language: ThesisLanguage;
+  university?: string;
+  requirements?: string;
+  citation_style?: "apa7" | "harvard" | "ieee";
+  format?: Record<string, string | number | boolean>;
+  details?: Record<string, string>;
+}
+
+export interface ThesisRow {
+  id: string;
+  title: string;
+  stage: ThesisStage;
+  status: "active" | "completed" | "archived";
+  level: ThesisLevel;
+  language: ThesisLanguage;
+  updated_at: string;
+  approved_chapters: number;
+}
+
+export interface ChapterBrief {
+  number: number;
+  status: ChapterStatus;
+  current_version: number | null;
+  approved_version: number | null;
+  approved_at: string | null;
+  versions: number;
+  title: string;
+}
+
+export interface ThesisDetail extends Required<Omit<ThesisInput, "format" | "details">> {
+  id: string;
+  format: Record<string, string | number | boolean>;
+  details: Record<string, string>;
+  status: ThesisRow["status"];
+  proposal_status: string;
+  stage: ThesisStage;
+  created_at: string;
+  updated_at: string;
+  has_guideline: boolean;
+  guideline_chars: number;
+  tokens_used: number;
+  chapters: ChapterBrief[];
+  job: ThesisJob | null;
+  last_job: ThesisJob | null;
+  next_actions: string[];
+  read_only: boolean;
+}
+
+export interface ChapterSection {
+  key: string;
+  title: string;
+  body_markdown: string;
+  citations: number[];
+}
+
+export interface ChapterVersionData {
+  id: string;
+  number: number;
+  origin: "ai" | "edit" | "restore" | "regenerate_section";
+  instruction: string;
+  created_at: string;
+  sections?: ChapterSection[];
+  summary?: string;
+}
+
+export interface ChapterData extends ChapterBrief {
+  outline: { key: string; title: string }[];
+  current: ChapterVersionData | null;
+  approved: ChapterVersionData | null;
+  job: ThesisJob | null;
+  last_job: ThesisJob | null;
+  can_write: { ok: boolean; needs: string | null };
+  read_only: boolean;
+}
+
+export interface ThesisDecision {
+  id: string;
+  stage: ThesisStage;
+  kind: "choice" | "instruction" | "note";
+  text: string;
+  source: "student" | "agent";
+  created_at: string;
+}
+
+const send = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
+const T = (id: string) => `/thesis/theses/${id}`;
+
+export const thesisWorkApi = {
+  list: () => api<ThesisRow[]>("/thesis/theses"),
+  create: (body: ThesisInput) => api<ThesisDetail>("/thesis/theses", json(body)),
+  get: (id: string) => api<ThesisDetail>(T(id)),
+  update: (id: string, body: Partial<ThesisInput> & { status?: ThesisRow["status"] }) =>
+    api<ThesisDetail>(T(id), send("PATCH", body)),
+  remove: (id: string) => api<null>(T(id), { method: "DELETE" }),
+  uploadGuideline(id: string, file: File) {
+    const fd = new FormData();
+    fd.append("file", file);
+    return api<ThesisDetail>(`${T(id)}/guideline`, { method: "POST", body: fd });
+  },
+  removeGuideline: (id: string) => api<ThesisDetail>(`${T(id)}/guideline`, { method: "DELETE" }),
+  decisions: (id: string) => api<ThesisDecision[]>(`${T(id)}/decisions`),
+  addDecision: (id: string, text: string, kind: ThesisDecision["kind"] = "note") =>
+    api<ThesisDecision>(`${T(id)}/decisions`, json({ text, kind })),
+  removeDecision: (id: string, did: string) => api<null>(`${T(id)}/decisions/${did}`, { method: "DELETE" }),
+  chapter: (id: string, n: number) => api<ChapterData>(`${T(id)}/chapters/${n}`),
+  saveChapter: (id: string, n: number, baseVersion: number, sections: { key: string; body_markdown: string }[]) =>
+    api<ChapterData>(`${T(id)}/chapters/${n}`, send("PUT", { base_version: baseVersion, sections })),
+  generate: (id: string, n: number, instruction = "") =>
+    api<{ job: ThesisJob }>(`${T(id)}/chapters/${n}/generate`, json({ instruction })),
+  regenerateSection: (id: string, n: number, key: string, instruction = "") =>
+    api<{ job: ThesisJob }>(`${T(id)}/chapters/${n}/sections/${key}/regenerate`, json({ instruction })),
+  approve: (id: string, n: number, version: number) =>
+    api<{ thesis: ThesisDetail; chapter: ChapterData }>(`${T(id)}/chapters/${n}/approve`, json({ version })),
+  job: (jobId: string) => api<ThesisJob>(`/thesis/jobs/${jobId}`),
+};
