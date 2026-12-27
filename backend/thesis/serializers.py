@@ -11,7 +11,7 @@ from .models import Chapter, Decision, Thesis
 
 FORMAT_KEYS = {"font": str, "font_size": (int, float), "line_spacing": (int, float), "margins": str,
                "heading_numbering": bool}
-DETAIL_KEYS = ("study_area", "population", "supervisor", "supervisor_notes", "department", "student_name",
+DETAIL_KEYS = ("study_area", "population", "population_size", "supervisor", "supervisor_notes", "department", "student_name",
                "student_id", "year")
 
 
@@ -62,6 +62,12 @@ class ThesisSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({key: "Keep this under 2,000 characters."})
             out[key] = text
         return out
+
+    def validate_proposal_status(self, value):
+        if value != Thesis.ProposalStatus.NOT_SUBMITTED and (self.instance is None
+                                                             or not stages.is_approved(self.instance, 3)):
+            raise serializers.ValidationError("Approve Chapters 1-3 before recording the proposal's status.")
+        return value
 
     def validate_status(self, value):
         if self.instance is None and value != Thesis.Status.ACTIVE:
@@ -158,9 +164,28 @@ def thesis_out(thesis, *, read_only=False):
                      for c in chapters],
         "job": jobs.out(jobs.open_job(thesis)),
         "last_job": jobs.out(thesis.jobs.first()),
+        "form": form_out(thesis),
+        "documents": [document_out(d) for d in thesis.documents.all()[:10]],
         "next_actions": [] if read_only or not stages.can_change(thesis) else stages.next_actions(thesis),
         "read_only": read_only,
     }
+
+
+def form_out(thesis):
+    form = thesis.form
+    if form is None:
+        return None
+    return {"id": str(form.pk), "title": form.title, "status": form.status, "responses": form.responses.count()}
+
+
+def document_out(d):
+    return {"id": str(d.pk), "kind": d.kind, "format": d.format, "versions": d.versions,
+            "size": d.file.size if d.file and d.file.storage.exists(d.file.name) else 0,
+            "created_at": d.created_at.isoformat()}
+
+
+class DocumentSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["proposal", "book"])
 
 
 def thesis_row(thesis):

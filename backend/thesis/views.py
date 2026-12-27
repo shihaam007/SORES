@@ -23,6 +23,13 @@ Research (US3):
 POST       thesis/theses/<id>/research                   {extra_keywords?} -> 202 job (after Chapter 1 approval)
 GET/POST   thesis/theses/<id>/papers                     verified papers / add one by DOI (checked in registries)
 PATCH      thesis/theses/<id>/papers/<pid>               {included}
+
+Methodology, questionnaire and proposal (US4):
+POST       thesis/theses/<id>/questionnaire              -> 202 job: a *draft* SORES form (after Chapter 3)
+GET/POST   thesis/theses/<id>/documents                  built Word files / {kind: proposal|book} -> 202 job
+GET        thesis/theses/<id>/documents/<doc_id>         the .docx (owner only, as an attachment)
+GET        thesis/theses/<id>/print?kind=proposal|book   the assembled document for the print view (Save as PDF)
+PATCH      thesis/theses/<id> {proposal_status}          "approved" moves the thesis on to the data step
 """
 
 import io
@@ -32,7 +39,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Max
-from django.http import Http404
+from django.http import FileResponse, Http404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, serializers, status
@@ -47,10 +54,12 @@ from forms import files as form_files
 
 from . import access, checkout, jobs, stages
 from .agents import integrity, outline, research, sources, writer
-from .models import Chapter, ChapterVersion, Decision, GenerationJob, SourcePaper, Thesis
-from .serializers import (ApproveSerializer, ChapterEditSerializer, DecisionSerializer, InstructionSerializer,
-                          PaperAddSerializer, PaperUpdateSerializer, ResearchSerializer, ThesisSerializer,
-                          chapter_out, paper_out, papers_summary, thesis_out, thesis_row)
+from .documents import book
+from .models import Chapter, ChapterVersion, Decision, GenerationJob, SourcePaper, Stage, Thesis, ThesisDocument
+from .serializers import (ApproveSerializer, ChapterEditSerializer, DecisionSerializer, DocumentSerializer,
+                          InstructionSerializer, PaperAddSerializer, PaperUpdateSerializer, ResearchSerializer,
+                          ThesisSerializer, chapter_out, document_out, paper_out, papers_summary, thesis_out,
+                          thesis_row)
 
 
 class AccessView(APIView):
@@ -215,6 +224,8 @@ class ThesisDetailView(ThesisView):
             _writable(thesis)  # settings change only on an active thesis
         data.save()
         thesis.refresh_from_db()
+        if thesis.proposal_status == Thesis.ProposalStatus.APPROVED:
+            stages.advance(thesis, Stage.DATA)
         return Response(thesis_out(thesis))
 
     def delete(self, request, pk):
@@ -222,6 +233,8 @@ class ThesisDetailView(ThesisView):
         _no_running_job(thesis)
         if thesis.guideline_file:
             thesis.guideline_file.delete(save=False)
+        for d in thesis.documents.all():
+            d.file.delete(save=False)
         thesis.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -530,3 +543,72 @@ class PaperDetailView(ThesisView):
                                          f"{paper.title}"[:1000])
             stages.papers_changed(thesis)
         return Response(paper_out(paper))
+
+
+# ------------------------------------------------------------------ questionnaire and documents (US4)
+class QuestionnaireView(ThesisView):
+    throttle_classes = [GenerateThrottle]
+    throttle_scope = "thesis_generate"
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        stages.check_can_make_questionnaire(thesis)
+        job = jobs.start(thesis, GenerationJob.Kind.QUESTIONNAIRE, {})
+        return Response({"job": jobs.out(job)}, status=status.HTTP_202_ACCEPTED)
+
+
+class DocumentListView(ThesisView):
+    throttle_classes = [GenerateThrottle]
+    throttle_scope = "thesis_generate"
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk):
+        return Response([document_out(d) for d in self.thesis(request, pk).documents.all()])
+
+    @extend_schema(request=DocumentSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = DocumentSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        kind = data.validated_data["kind"]
+        stages.check_can_build(thesis, kind)
+        job = jobs.start(thesis, GenerationJob.Kind.DOCUMENT, {"kind": kind})
+        return Response({"job": jobs.out(job)}, status=status.HTTP_202_ACCEPTED)
+
+
+def _download_name(thesis, kind):
+    words = "".join(c if c.isalnum() else " " for c in thesis.title).split()[:8]
+    return f"{'-'.join(words) or 'thesis'}-{'proposal' if kind == 'proposal' else 'thesis'}.docx"
+
+
+class DocumentDetailView(ThesisView):
+    @extend_schema(responses={(200, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
+                              OpenApiTypes.BINARY})
+    def get(self, request, pk, doc_id):
+        thesis = self.thesis(request, pk)  # owner only: anyone else gets 404
+        item = ThesisDocument.objects.filter(thesis=thesis, pk=doc_id).first()
+        if item is None or not item.file or not item.file.storage.exists(item.file.name):
+            raise Http404
+        response = FileResponse(item.file.open("rb"), as_attachment=True, filename=_download_name(thesis, item.kind),
+                                content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class PrintView(ThesisView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk):
+        thesis = self.thesis(request, pk)
+        kind = request.query_params.get("kind", "proposal")
+        if kind not in ("proposal", "book"):
+            raise serializers.ValidationError({"kind": "Use proposal or book."})
+        stages.check_can_build(thesis, kind)
+        doc = book.assemble(thesis, kind)
+        for ch in doc["chapters"]:
+            for sec in ch["sections"]:
+                sec.pop("markdown", None)
+        return Response(doc)

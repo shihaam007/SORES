@@ -246,3 +246,57 @@ def run_research(job, report):
     thesis.refresh_from_db()
     stages.papers_changed(thesis)
     return usage
+
+
+# ------------------------------------------------------------------ questionnaire and documents (US4)
+FORM_LIMIT = ("Your forms plan has no room for another form. Delete a form or upgrade your forms plan, then try "
+              "again.")
+
+
+@register(GenerationJob.Kind.QUESTIONNAIRE)
+def run_questionnaire(job, report):
+    from forms.services import FormLimit, create_draft_form
+
+    from .agents import questionnaire, writer
+    from .models import Decision
+
+    thesis = job.thesis
+    try:
+        document, usage = questionnaire.generate(thesis, report=report)
+    except writer.WriterUnavailable as exc:
+        failed = JobFailed(WRITER_DOWN)
+        failed.usage = exc.usage
+        raise failed from exc
+    try:
+        form = create_draft_form(thesis.owner, document, source="thesis")
+    except FormLimit as exc:
+        failed = JobFailed(FORM_LIMIT)
+        failed.usage = usage
+        raise failed from exc
+    Thesis.objects.filter(pk=thesis.pk).update(form=form, updated_at=timezone.now())
+    GenerationJob.objects.filter(pk=job.pk).update(target={**job.target, "form_id": str(form.pk)})
+    Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE, source=Decision.Source.AGENT,
+                            text=f"Questionnaire drafted in SORES Forms: \"{form.title}\" (draft, not published)."[:1000])
+    return usage
+
+
+@register(GenerationJob.Kind.DOCUMENT)
+def run_document(job, report):
+    import uuid
+
+    from django.core.files.base import ContentFile
+
+    from .documents import book, docx
+    from .models import ThesisDocument
+
+    thesis = job.thesis
+    kind = job.target.get("kind") or ThesisDocument.Kind.PROPOSAL
+    report("assembling", 20)
+    doc = book.assemble(thesis, kind)
+    report("writing", 60)
+    data = docx.build(doc)
+    item = ThesisDocument(thesis=thesis, kind=kind, format="docx", versions=doc["versions"])
+    item.file.save(f"{uuid.uuid4().hex}.docx", ContentFile(data), save=False)
+    item.save()
+    GenerationJob.objects.filter(pk=job.pk).update(target={**job.target, "document_id": str(item.pk)})
+    return {"provider": "none", "input_tokens": 0, "output_tokens": 0}

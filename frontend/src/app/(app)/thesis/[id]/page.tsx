@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TrashIcon, UploadIcon } from "@/components/icons";
+import { DownloadIcon, FormIcon, TrashIcon, UploadIcon } from "@/components/icons";
 import { JobProgress } from "@/components/thesis/JobProgress";
 import { Stepper } from "@/components/thesis/Stepper";
 import { fieldClass } from "@/components/thesis/fields";
 import { workError } from "@/components/thesis/work";
 import { Button, buttonClass, Card, ErrorNote } from "@/components/ui";
 import { useLocale } from "@/lib/locale";
-import { thesisWorkApi, type ThesisDecision, type ThesisDetail } from "@/lib/thesis-api";
+import { thesisWorkApi, type ProposalStatus, type ThesisDecision, type ThesisDetail } from "@/lib/thesis-api";
 import { WORK_TEXT, type WorkText } from "@/lib/thesis-text";
 
 /** /thesis/[id]: stage stepper, chapters with their status, the running step, guideline and decisions. */
@@ -153,11 +153,12 @@ export default function ThesisWorkspacePage() {
             })}
           </ul>
           <NextStep thesis={thesis} tx={tx} />
+          <Proposal thesis={thesis} tx={tx} locale={locale} editable={editable} busy={busy || !!thesis.job} act={act} />
         </div>
 
         <div className="space-y-4">
           <Guideline thesis={thesis} tx={tx} editable={editable} onChange={setThesis} />
-          <Decisions id={id} tx={tx} editable={editable} />
+          <Decisions key={thesis.last_job?.id ?? "none"} id={id} tx={tx} editable={editable} />
         </div>
       </div>
     </div>
@@ -187,6 +188,121 @@ function NextStep({ thesis, tx }: { thesis: ThesisDetail; tx: WorkText }) {
           </Link>
         </div>
       )}
+    </Card>
+  );
+}
+
+function downloadName(title: string) {
+  const words = title.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(/\s+/).slice(0, 8);
+  return `${words.join("-") || "thesis"}-proposal.docx`;
+}
+
+/** Chapters 1-3 approved: export the proposal (Word / print), draft the questionnaire, record the university's decision. */
+function Proposal({
+  thesis,
+  tx,
+  locale,
+  editable,
+  busy,
+  act,
+}: {
+  thesis: ThesisDetail;
+  tx: WorkText;
+  locale: string;
+  editable: boolean;
+  busy: boolean;
+  act: (fn: () => Promise<unknown>) => Promise<void>;
+}) {
+  const t = tx.proposal;
+  const ready = [1, 2, 3].every((n) => thesis.chapters.find((c) => c.number === n)?.approved_version);
+  const [error, setError] = useState<string | null>(null);
+  if (!ready) {
+    if (!thesis.chapters.find((c) => c.number === 3)?.current_version) return null;
+    return (
+      <Card className="p-4">
+        <h2 className="text-sm font-semibold text-primary">{t.title}</h2>
+        <p className="mt-1 text-sm text-muted">{t.locked}</p>
+      </Card>
+    );
+  }
+  const doc = thesis.documents.find((d) => d.kind === "proposal");
+  const form = thesis.form;
+  const date = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+
+  return (
+    <Card className="space-y-5 p-4">
+      <div>
+        <h2 className="text-sm font-semibold text-primary">{t.title}</h2>
+        <p className="mt-1 text-sm text-muted">{t.intro}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {doc && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setError(null);
+                thesisWorkApi.downloadDocument(thesis.id, doc, downloadName(thesis.title)).catch((e) => setError(workError(e, tx)));
+              }}
+            >
+              <DownloadIcon className="size-4" />
+              {t.download}
+            </Button>
+          )}
+          {editable && (
+            <Button size="sm" variant={doc ? "outline" : "primary"} disabled={busy} onClick={() => act(() => thesisWorkApi.buildDocument(thesis.id, "proposal"))}>
+              {doc ? t.rebuild : t.build}
+            </Button>
+          )}
+          <Link href={`/thesis/${thesis.id}/print?kind=proposal`} target="_blank" className={buttonClass("ghost", "sm")}>
+            {t.print}
+          </Link>
+        </div>
+        {doc && <p className="mt-2 text-xs text-muted">{t.built(date(doc.created_at))}</p>}
+        {error && <p className="mt-2 text-xs text-red-700" role="alert">{error}</p>}
+      </div>
+
+      <div className="border-t border-line-soft pt-4">
+        <h3 className="text-sm font-semibold text-primary">{t.questionnaire}</h3>
+        <p className="mt-1 text-sm text-muted">{t.questionnaireHint}</p>
+        {form && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-soft px-3 py-2.5">
+            <FormIcon className="size-4 shrink-0 text-accent" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-primary">{form.title}</p>
+              <p className="text-xs text-muted">
+                {t.formStatus[form.status] ?? form.status} · {t.responses(form.responses)}
+              </p>
+            </div>
+            <Link href={`/forms/${form.id}`} className={buttonClass("outline", "sm")}>
+              {t.questionnaireOpen}
+            </Link>
+          </div>
+        )}
+        {editable && (
+          <Button size="sm" variant={form ? "ghost" : "secondary"} className="mt-3" disabled={busy} onClick={() => act(() => thesisWorkApi.questionnaire(thesis.id))}>
+            {form ? t.questionnaireAgain : t.questionnaireMake}
+          </Button>
+        )}
+      </div>
+
+      <div className="border-t border-line-soft pt-4">
+        <label htmlFor="proposal-status" className="text-sm font-semibold text-primary">
+          {t.status}
+        </label>
+        <select
+          id="proposal-status"
+          value={thesis.proposal_status}
+          disabled={!editable || busy}
+          onChange={(e) => act(() => thesisWorkApi.update(thesis.id, { proposal_status: e.target.value as ProposalStatus }))}
+          className={`${fieldClass} mt-2 py-2 text-sm`}
+        >
+          {Object.entries(t.statuses).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {thesis.proposal_status === "approved" && <p className="mt-2 text-sm text-emerald-800">{t.approvedNote}</p>}
+      </div>
     </Card>
   );
 }

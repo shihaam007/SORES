@@ -156,19 +156,19 @@ Web app: `backend/thesis/…` (new Django app), `backend/billing/…` (small cha
 
 ### Tests for User Story 4
 
-- [ ] T054 [P] [US4] Questionnaire tests (document passes `forms.schema.clean_document`, form is draft, owned by student, linked to thesis) in `backend/thesis/tests/test_questionnaire.py`
-- [ ] T055 [P] [US4] DOCX writer tests (valid zip parts, styles, headings, TOC field, tables, references, page numbers) in `backend/thesis/tests/test_documents.py`
+- [X] T054 [P] [US4] Questionnaire tests (document passes `forms.schema.clean_document`, form is draft, owned by student, linked to thesis) in `backend/thesis/tests/test_questionnaire.py`
+- [X] T055 [P] [US4] DOCX writer tests (valid zip parts, styles, headings, TOC field, tables, references, page numbers) in `backend/thesis/tests/test_documents.py`
 
 ### Implementation for User Story 4
 
-- [ ] T056 [US4] Chapter Three prompts (design, sampling with sample-size calculation recorded as a Decision, instruments, validity, ethics) in `backend/thesis/agents/writer.py`
-- [ ] T057 [US4] Questionnaire generation: writer returns a builder document; validate and create a draft Form through a helper `create_draft_form(owner, document)` in `backend/forms/services.py` (new, additive) and job kind `questionnaire` in `backend/thesis/jobs.py`; set `Thesis.form` per data-model.md `Thesis.form`
-- [ ] T058 [US4] Create model `ThesisDocument` per data-model.md `ThesisDocument.thesis`, `ThesisDocument.kind`, `ThesisDocument.format`, `ThesisDocument.file`, `ThesisDocument.versions` in `backend/thesis/models.py` plus migration
-- [ ] T059 [US4] Stdlib DOCX writer (styles from `Thesis.format`, title page, TOC field, numbered headings, tables, images, captions, page numbers, hanging-indent references) in `backend/thesis/documents/docx.py`
-- [ ] T060 [US4] Proposal assembly (Ch1–3 approved versions + references) and job kind `document` in `backend/thesis/documents/book.py` and `backend/thesis/jobs.py`
-- [ ] T061 [US4] Endpoints `…/questionnaire`, `…/documents` (create, download as attachment, owner only), `…/print`, and `proposal_status` update in `backend/thesis/views.py` and `backend/thesis/urls.py`
-- [ ] T062 [P] [US4] Proposal and questionnaire actions in the workspace, link to the draft form in `frontend/src/app/(app)/thesis/[id]/page.tsx`
-- [ ] T063 [P] [US4] Print view with print CSS (Save as PDF) in `frontend/src/app/(app)/thesis/[id]/print/page.tsx`
+- [X] T056 [US4] Chapter Three prompts (design, sampling with sample-size calculation recorded as a Decision, instruments, validity, ethics) in `backend/thesis/agents/writer.py`
+- [X] T057 [US4] Questionnaire generation: writer returns a builder document; validate and create a draft Form through a helper `create_draft_form(owner, document)` in `backend/forms/services.py` (new, additive) and job kind `questionnaire` in `backend/thesis/jobs.py`; set `Thesis.form` per data-model.md `Thesis.form`
+- [X] T058 [US4] Create model `ThesisDocument` per data-model.md `ThesisDocument.thesis`, `ThesisDocument.kind`, `ThesisDocument.format`, `ThesisDocument.file`, `ThesisDocument.versions` in `backend/thesis/models.py` plus migration
+- [X] T059 [US4] Stdlib DOCX writer (styles from `Thesis.format`, title page, TOC field, numbered headings, tables, images, captions, page numbers, hanging-indent references) in `backend/thesis/documents/docx.py`
+- [X] T060 [US4] Proposal assembly (Ch1–3 approved versions + references) and job kind `document` in `backend/thesis/documents/book.py` and `backend/thesis/jobs.py`
+- [X] T061 [US4] Endpoints `…/questionnaire`, `…/documents` (create, download as attachment, owner only), `…/print`, and `proposal_status` update in `backend/thesis/views.py` and `backend/thesis/urls.py`
+- [X] T062 [P] [US4] Proposal and questionnaire actions in the workspace, link to the draft form in `frontend/src/app/(app)/thesis/[id]/page.tsx`
+- [X] T063 [P] [US4] Print view with print CSS (Save as PDF) in `frontend/src/app/(app)/thesis/[id]/print/page.tsx`
 
 **Checkpoint**: The student can submit a proposal to their university.
 

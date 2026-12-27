@@ -141,3 +141,36 @@
 
 - Migration `thesis 0003_source_paper` runs on deploy (Neon: `manage.py migrate`).
 - `OPENALEX_API_KEY` is already set. `SEMANTIC_SCHOLAR_API_KEY` is optional. Gemini is used for planning and ranking; without it the search still works, without AI.
+
+## Run 4: US4 methodology, questionnaire and proposal export (T054–T063)
+
+- **Chapter 3**: the sample size is calculated, not written by the AI (`thesis/agents/methodology.py`).
+  - Cochran's formula (95 % confidence, 5 % margin, p = 0.5, n0 = 384.16), with the finite-population correction when the student's details contain a population number (new optional detail `population_size`; a number inside `population` also works).
+  - It is recorded once as an agent Decision before Chapter 3 is written; a sample-size decision already present (e.g. the student's) wins. The writer gets an extra methodology rule to use exactly that figure.
+- **Questionnaire** (`thesis/agents/questionnaire.py`, job kind `questionnaire`):
+  - The writer returns a simple JSON questionnaire from the approved Chapter 3 and the earlier summaries. It is converted to a Forms builder document with fresh ids (unknown types become short text; choice questions with fewer than two choices are dropped), then saved with `forms.services.create_draft_form` (new, additive: validates with `clean_document`, respects the plan's form limit, logs `form.created`).
+  - The form stays a **draft** owned by the student. `Thesis.form` is set and a Decision is logged. Form limit reached → the step fails with a clear message and nothing is created.
+- **Documents**:
+  - `ThesisDocument` model + migration `0004_thesis_document`.
+  - `thesis/documents/book.py` assembles the *approved* versions only (proposal = Ch1–3, book = Ch1–5). Markdown becomes paragraphs, lists and tables; `**bold**`; `[Add: …]` stays highlighted.
+  - Citations: APA/Harvard become author-date in-text citations (adjacent ones merged: "(Hassan, 2020; Smith & Jones, 2019)"), IEEE keeps `[n]`. Numbers that are not included papers are dropped. The reference list holds only the cited papers.
+  - `thesis/documents/docx.py`: stdlib DOCX writer (A4, font/size/spacing/margins from `Thesis.format`, title page, TOC field updated when Word opens, Heading 1/2, numbered sections, tables with captions, page-number footer, hanging-indent references, RTL for Arabic).
+  - Job kind `document` (no AI, provider `none`) saves the file under a random name in private media.
+- **Endpoints**: `POST …/questionnaire`, `GET/POST …/documents`, `GET …/documents/{id}` (owner only, attachment, `no-store`), `GET …/print?kind=`; `PATCH proposal_status` (only after Ch1–3 are approved) — "approved" moves the stage to `data`. `thesis_out` now includes `form` and `documents`.
+- **Frontend**: workspace "Proposal and questionnaire" card (build/download Word, print link, draft questionnaire with a link to the Form Builder, university decision select); `/thesis/[id]/print` with print CSS (A4, thesis font, app chrome hidden, `[Add]` marks highlighted). Texts in en/so/ar.
+
+### Deviations
+
+- Images in the DOCX are not written yet: there are no charts before US5 (Chapter 4). They will be added with the charts.
+- The print view is a separate client page in the app layout; print CSS hides the app chrome.
+
+### Checks
+
+- Backend: 504 tests OK on SQLite (18 new: `test_questionnaire.py`, `test_documents.py`), `makemigrations --check` clean.
+- Frontend: `tsc` and `eslint` clean, `npm run build` OK.
+- Browser (local SQLite servers, fake AI): 23/23 checks — Word file built and downloaded (valid zip, readable filename); questionnaire drafted and opens in the Form Builder as a draft; print view with chapters, APA citations, references, numbered headings and tables, highlighted markers, a 6-page A4 PDF with the app chrome hidden; proposal status "approved" moves the stage to data; Somali at 390 px with no overflow.
+
+### Server steps when merged
+
+- Migration `thesis 0004_thesis_document` runs on deploy (Neon: `manage.py migrate`).
+- No new settings or keys.
