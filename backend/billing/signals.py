@@ -1,4 +1,4 @@
-"""New accounts start on NEW_ACCOUNT_PLAN (settings; "pro" for now, "" = Free).
+"""New accounts start on NEW_ACCOUNT_PLAN (settings; "free" by default, or a paid tier such as "pro").
 
 Admins change any account's plan later in Admin -> Subscriptions. Super Admins are skipped (they have
 everything already). A failure here never blocks sign-up: the account simply stays on Free.

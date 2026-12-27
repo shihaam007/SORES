@@ -216,9 +216,9 @@ LITERATURE_RUN_INLINE = False  # tests run the pipeline inside the request inste
 OPENAI_IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2")
 GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
 HEADER_IMAGES_PER_USER_DAY = int(os.getenv("HEADER_IMAGES_PER_USER_DAY", "10"))
-# The plan every new account starts on (billing/signals.py): "pro" for now; "free" (or empty) = Free.
-# Admins change single accounts later in Admin -> Subscriptions.
-NEW_ACCOUNT_PLAN = os.getenv("NEW_ACCOUNT_PLAN", "pro")
+# The plan every new account starts on (billing/signals.py): "free" (default) or a paid tier such as "pro".
+# Admins change single accounts in Admin -> Subscriptions -> Change plan.
+NEW_ACCOUNT_PLAN = os.getenv("NEW_ACCOUNT_PLAN", "free")
 ACADEMIC_VERIFICATION_REQUIRED = os.getenv("ACADEMIC_VERIFICATION_REQUIRED", "").lower() in ("1", "true", "yes")
 # Super Admin sign-in needs a 6-digit code sent to the admin's email with Resend (accounts/otp.py).
 # RESEND_API_KEY lives only in backend/.env; RESEND_FROM must be on a domain verified in Resend.
