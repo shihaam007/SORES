@@ -6,7 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { workError } from "@/components/thesis/work";
 import { Button, ErrorNote } from "@/components/ui";
 import { useLocale } from "@/lib/locale";
-import { thesisWorkApi, type PrintBlock, type PrintDocument, type PrintRun } from "@/lib/thesis-api";
+import { thesisWorkApi, type PrintBlock, type PrintDocument, type PrintList, type PrintPage, type PrintRun } from "@/lib/thesis-api";
 import { WORK_TEXT } from "@/lib/thesis-text";
 
 /** /thesis/[id]/print?kind=proposal|book: the approved chapters laid out for the browser's "Save as PDF". */
@@ -47,6 +47,8 @@ function PrintView() {
   const margin = typeof f.margins === "string" && /^\d+(\.\d+)?(cm|mm|in)$/.test(f.margins.trim()) ? f.margins.trim() : "2.54cm";
   const numbered = f.heading_numbering !== false;
   const tables = tableNumbers(doc);
+  const lists = doc.lists ? [doc.lists.tables, doc.lists.figures].filter((l) => l.items.length > 0) : [];
+  const blockProps = { thesisId: id, missing: tx.book.figureMissing };
 
   return (
     <div>
@@ -83,6 +85,8 @@ function PrintView() {
           ))}
         </header>
 
+        {[doc.declaration, doc.approval, doc.abstract].map((page) => page && <FrontPage key={page.title} page={page} />)}
+
         <nav className="chapter">
           <h2 className="mb-4 text-center text-[1.15em] font-bold">{tx.proposal.toc}</h2>
           <ul className="space-y-1">
@@ -99,8 +103,17 @@ function PrintView() {
               </li>
             ))}
             {doc.references.items.length > 0 && <li className="font-semibold">{doc.references.title}</li>}
+            {doc.appendices?.map((a) => (
+              <li key={a.label} className="font-semibold">
+                {a.label}: {a.title}
+              </li>
+            ))}
           </ul>
         </nav>
+
+        {lists.map((l) => (
+          <ListPage key={l.title} list={l} />
+        ))}
 
         {doc.chapters.map((ch) => (
           <section key={ch.number} className="chapter">
@@ -110,7 +123,7 @@ function PrintView() {
               <div key={s.number} className="mb-4">
                 <h3 className="mb-2 break-after-avoid font-bold">{numbered ? `${s.number} ${s.title}` : s.title}</h3>
                 {s.blocks.map((b, i) => (
-                  <Block key={i} block={b} table={tables.get(`${s.number}:${i}`) ?? 0} />
+                  <Block key={i} block={b} table={tables.get(`${s.number}:${i}`) ?? 0} {...blockProps} />
                 ))}
               </div>
             ))}
@@ -127,12 +140,23 @@ function PrintView() {
             ))}
           </section>
         )}
+
+        {doc.appendices?.map((a) => (
+          <section key={a.label} className="chapter">
+            <h2 className="mb-6 text-center text-[1.15em] font-bold">
+              {a.label}: {a.title}
+            </h2>
+            {a.blocks.map((b, i) => (
+              <Block key={i} block={b} table={0} {...blockProps} />
+            ))}
+          </section>
+        ))}
       </article>
     </div>
   );
 }
 
-/** "1.2:3" (section number : block index) -> the table's number across the whole document. */
+/** "1.2:3" (section number : block index) -> the table's number, for documents without labels. */
 function tableNumbers(doc: PrintDocument) {
   const out = new Map<string, number>();
   for (const ch of doc.chapters)
@@ -153,16 +177,85 @@ function Runs({ runs }: { runs: PrintRun[] }) {
   );
 }
 
-function Block({ block, table }: { block: PrintBlock; table: number }) {
+function FrontPage({ page }: { page: PrintPage }) {
+  return (
+    <section className="chapter">
+      <h2 className="mb-6 text-center text-[1.15em] font-bold">{page.title}</h2>
+      <p className="mb-10 text-justify">
+        <Runs runs={page.runs} />
+      </p>
+      {page.lines?.map((l, i) => (
+        <p key={i} className="mb-6">
+          {l}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+function ListPage({ list }: { list: PrintList }) {
+  return (
+    <section className="chapter">
+      <h2 className="mb-4 text-center text-[1.15em] font-bold">{list.title}</h2>
+      <ul className="space-y-1">
+        {list.items.map((item) => (
+          <li key={item.label}>
+            <strong>{item.label}:</strong> {item.title}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A Chapter Four chart: the SVG from figures/<id>.svg, loaded with the student's session. */
+function Figure({ block, thesisId, missing }: { block: Extract<PrintBlock, { type: "figure" }>; thesisId: string; missing: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let made: string | null = null;
+    thesisWorkApi
+      .figure(thesisId, block.id)
+      .then((blob) => {
+        if (!alive) return;
+        made = URL.createObjectURL(blob);
+        setUrl(made);
+      })
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [thesisId, block.id]);
+  return (
+    <figure className="my-4 break-inside-avoid text-center">
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a private blob URL, not an optimisable image
+        <img src={url} alt={block.title} className="mx-auto w-full max-w-[150mm]" />
+      ) : failed ? (
+        <mark>{missing}</mark>
+      ) : (
+        <div className="mx-auto h-40 max-w-[150mm] animate-pulse bg-gray-100 print:hidden" aria-hidden="true" />
+      )}
+      <figcaption className="mt-1">
+        <strong>{block.label}:</strong> {block.title}
+      </figcaption>
+    </figure>
+  );
+}
+
+function Block({ block, table, thesisId, missing }: { block: PrintBlock; table: number; thesisId: string; missing: string }) {
   if (block.type === "p")
     return (
       <p className="mb-3 text-justify">
         <Runs runs={block.runs} />
       </p>
     );
+  if (block.type === "figure") return <Figure block={block} thesisId={thesisId} missing={missing} />;
   if (block.type === "li")
     return (
-      <p className="mb-1 ps-8 -indent-5">
+      <p className={`mb-1 -indent-5 ${block.level ? "ps-14" : "ps-8"}`}>
         <span className="inline-block w-5">{block.ordered ? `${block.n}.` : "•"}</span>
         <Runs runs={block.runs} />
       </p>
@@ -170,7 +263,7 @@ function Block({ block, table }: { block: PrintBlock; table: number }) {
   return (
     <figure className="my-4 break-inside-avoid">
       <figcaption className="mb-1 font-bold">
-        Table {table}
+        {block.label ?? `Table ${table}`}
         {block.title ? `: ${block.title}` : ""}
       </figcaption>
       <table className="w-full border-collapse text-[0.92em]">

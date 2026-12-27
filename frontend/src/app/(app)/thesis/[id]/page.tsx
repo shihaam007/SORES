@@ -155,6 +155,7 @@ export default function ThesisWorkspacePage() {
           <NextStep thesis={thesis} tx={tx} />
           <Proposal thesis={thesis} tx={tx} locale={locale} editable={editable} busy={busy || !!thesis.job} act={act} />
           <DataCard thesis={thesis} tx={tx} />
+          <BookCard thesis={thesis} tx={tx} locale={locale} editable={editable} busy={busy || !!thesis.job} act={act} />
         </div>
 
         <div className="space-y-4">
@@ -211,9 +212,86 @@ function DataCard({ thesis, tx }: { thesis: ThesisDetail; tx: WorkText }) {
   );
 }
 
-function downloadName(title: string) {
+function downloadName(title: string, kind: "proposal" | "book" = "proposal") {
   const words = title.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(/\s+/).slice(0, 8);
-  return `${words.join("-") || "thesis"}-proposal.docx`;
+  return `${words.join("-") || "thesis"}-${kind === "book" ? "thesis" : "proposal"}.docx`;
+}
+
+/** After Chapter 4 is approved: what is still missing, then build, download and print the whole thesis. */
+function BookCard({
+  thesis,
+  tx,
+  locale,
+  editable,
+  busy,
+  act,
+}: {
+  thesis: ThesisDetail;
+  tx: WorkText;
+  locale: string;
+  editable: boolean;
+  busy: boolean;
+  act: (fn: () => Promise<unknown>) => Promise<void>;
+}) {
+  const t = tx.book;
+  const [error, setError] = useState<string | null>(null);
+  const ch4 = thesis.chapters.find((c) => c.number === 4);
+  if (!ch4?.approved_version && !thesis.chapters.find((c) => c.number === 5)?.current_version) return null;
+  const missing = thesis.chapters.filter((c) => c.status !== "approved");
+  const doc = thesis.documents.find((d) => d.kind === "book");
+  const date = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+
+  return (
+    <Card className="space-y-3 p-4">
+      <div>
+        <h2 className="text-sm font-semibold text-primary">{t.title}</h2>
+        <p className="mt-1 text-sm text-muted">{t.intro}</p>
+      </div>
+      {missing.length > 0 ? (
+        <div className="rounded-lg bg-soft px-3 py-2.5">
+          <p className="text-sm font-medium text-primary">{t.missing}</p>
+          <ul className="mt-1.5 space-y-1 text-sm text-muted">
+            {missing.map((c) => (
+              <li key={c.number}>
+                <Link href={`/thesis/${thesis.id}/chapters/${c.number}`} className="font-medium text-accent hover:underline">
+                  {c.number}. {c.title}
+                </Link>
+                {c.status === "outdated" ? ` — ${t.outdated}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            {doc && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setError(null);
+                  thesisWorkApi.downloadDocument(thesis.id, doc, downloadName(thesis.title, "book")).catch((e) => setError(workError(e, tx)));
+                }}
+              >
+                <DownloadIcon className="size-4" />
+                {t.download}
+              </Button>
+            )}
+            {editable && (
+              <Button size="sm" variant={doc ? "outline" : "primary"} disabled={busy} onClick={() => act(() => thesisWorkApi.buildDocument(thesis.id, "book"))}>
+                {doc ? t.rebuild : t.build}
+              </Button>
+            )}
+            <Link href={`/thesis/${thesis.id}/print?kind=book`} target="_blank" className={buttonClass("ghost", "sm")}>
+              {t.print}
+            </Link>
+          </div>
+          {doc && <p className="text-xs text-muted">{t.built(date(doc.created_at))}</p>}
+          {thesis.stage === "complete" && <p className="text-sm text-emerald-800">{t.complete}</p>}
+        </>
+      )}
+      {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
+    </Card>
+  );
 }
 
 /** Chapters 1-3 approved: export the proposal (Word / print), draft the questionnaire, record the university's decision. */

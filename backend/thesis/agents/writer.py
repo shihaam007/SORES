@@ -38,17 +38,23 @@ class WriterUnavailable(Exception):
 def latest_analysis(thesis):
     """The AnalysisResult of the newest confirmed dataset, or None."""
     return (AnalysisResult.objects.filter(dataset__thesis=thesis, dataset__confirmed_at__isnull=False)
-            .select_related("dataset").order_by("-dataset__confirmed_at").first())
+            .select_related("dataset__thesis").order_by("-dataset__confirmed_at").first())
+
+
+def _label(result, kind, items, item_id):
+    from thesis.analysis.words import w
+
+    ids = [x["id"] for x in items]
+    return f"{w(result.dataset.thesis.language, kind)} 4.{ids.index(item_id) + 1}" if item_id in ids else ""
 
 
 def table_label(result, table_id):
-    ids = [t["id"] for t in result.tables]
-    return f"Table 4.{ids.index(table_id) + 1}" if table_id in ids else ""
+    """"Table 4.2" / "Shaxda 4.2" / "الجدول 4.2" (by the order of the computed tables)."""
+    return _label(result, "table", result.tables, table_id)
 
 
 def figure_label(result, figure_id):
-    ids = [f["id"] for f in result.figures]
-    return f"Figure 4.{ids.index(figure_id) + 1}" if figure_id in ids else ""
+    return _label(result, "figure", result.figures, figure_id)
 
 
 def results_text(result):
@@ -120,10 +126,16 @@ def context(thesis, number, written=None):
             text = p.abstract or p.fulltext_excerpt or "No abstract available: cite only for what the title states."
             listed.append(f"[{n}] {p.title} — {authors} ({p.year or 'n.d.'}). {text[:700]}")
         parts.append(llm.quote("verified_papers", "\n".join(listed), 16000))
-    if number == 4:
+    if number in (4, 5):
         result = latest_analysis(thesis)
         if result is not None:
             parts.append(llm.quote("computed_results", results_text(result), 24000))
+    if number == 5:
+        ch4 = Chapter.objects.filter(thesis=thesis, number=4, approved_version__isnull=False).select_related(
+            "approved_version").first()
+        if ch4 is not None:
+            text = "\n\n".join(f"## {s['title']}\n{s['body_markdown']}" for s in ch4.approved_version.sections)
+            parts.append(llm.quote("approved_chapter_4", text, 12000))
     if written:
         parts.append(llm.quote("this_chapter_so_far",
                                "\n\n".join(f"## {s['title']}\n{s['body_markdown'][:900]}" for s in written), 8000))
@@ -166,6 +178,12 @@ def _system(thesis, number, spec, cite_ok):
         rules.append('Return JSON only: {"body_markdown": "...", "tables": ["t1"], "figures": ["f1"]} where tables '
                      "and figures list the ids (from computed_results) presented in this section, in order. Do not "
                      "copy the tables into the text: they are inserted automatically.")
+    if number == 5:
+        rules.append("This is the final chapter. Summarise the findings objective by objective exactly as Chapter 4 "
+                     "reported them; draw conclusions only from those findings; make practical recommendations that "
+                     "follow from the conclusions, saying who should act; suggest further research from the study's "
+                     "limits. Add no new data, results or sources. The only numbers you may write are those in "
+                     "computed_results, copied exactly; prefer words to numbers here.")
     rules.append("Follow the university requirements and guideline when they apply to this section, and respect "
                  "every decision listed.")
     if number != 4:
@@ -206,6 +224,10 @@ def _write_section(thesis, number, spec, ctx, total, *, instruction="", previous
         raise WriterUnavailable(total)
     body = clean_citations(body, allowed)[:30000]
     tables, figures, removed = [], [], []
+    if number == 5:
+        result = latest_analysis(thesis)
+        if result is not None:
+            body, removed = integrity.guard_numbers(body, integrity.allowed_numbers(result.tables))
     if number == 4:
         result = latest_analysis(thesis)
         if result is None:
@@ -341,3 +363,43 @@ def rewrite_section(thesis, number, key, *, job=None, instruction="", report=Non
         Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.INSTRUCTION,
                                 text=f"Chapter {number}, {section['title']}: {instruction}"[:1000])
     return version, total
+
+
+# ------------------------------------------------------------------ abstract (US6)
+ABSTRACT_WORDS = 300
+
+
+def abstract(thesis):
+    """(abstract text, usage) from the five approved chapters. The only numbers allowed are the computed
+    results; others become [Add: ...]. At most ABSTRACT_WORDS words. Raises WriterUnavailable."""
+    chapters = (Chapter.objects.filter(thesis=thesis, approved_version__isnull=False)
+                .select_related("approved_version").order_by("number"))
+    parts = [_settings_block(thesis)]
+    for ch in chapters:
+        parts.append(llm.quote(f"approved_chapter_{ch.number}_summary", ch.approved_version.summary, 3000))
+        if ch.number == 5:
+            text = "\n\n".join(f"## {s['title']}\n{s['body_markdown']}" for s in ch.approved_version.sections)
+            parts.append(llm.quote("approved_chapter_5", text, 10000))
+    result = latest_analysis(thesis)
+    if result is not None:
+        parts.append(llm.quote("computed_results", results_text(result), 12000))
+    lang = LANGUAGES.get(thesis.language, "English")
+    system = (f"Write the abstract of this thesis in {lang}: one paragraph of at most {ABSTRACT_WORDS} words giving "
+              "the problem and purpose, the method (design, sample, instrument, analysis), the main findings, the "
+              "conclusion and the main recommendation. Use only what the approved chapters say. The only numbers you "
+              "may write are those in computed_results, copied exactly; never invent results, quotations or sources, "
+              'and use no citations. Return JSON only: {"abstract": "..."}.')
+    try:
+        data, usage = llm.write_json(system, "\n\n".join(parts), max_tokens=1200)
+    except llm.AIUnavailable as exc:
+        raise WriterUnavailable(getattr(exc, "usage", None) or {}) from exc
+    text = data.get("abstract") if isinstance(data, dict) else ""
+    if not isinstance(text, str) or not text.strip():
+        raise WriterUnavailable(usage)
+    text = integrity.clean_citations(" ".join(text.split()), set())
+    allowed = integrity.allowed_numbers(result.tables) if result is not None else set()
+    text, _removed = integrity.guard_numbers(text, allowed)
+    words = text.split()
+    if len(words) > ABSTRACT_WORDS:
+        text = " ".join(words[:ABSTRACT_WORDS]).rstrip(",;:") + "…"
+    return text, usage

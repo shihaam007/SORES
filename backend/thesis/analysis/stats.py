@@ -126,6 +126,12 @@ def _test(name, variables, n, **extra):
             "result": "", "skipped_reason": "", **extra}
 
 
+def _skip(out, code, reason, **args):
+    """Mark a test as not run: the English reason, plus a code and values for other languages (words.py)."""
+    out["skipped_reason"], out["skip"] = reason, {"code": code, **args}
+    return out
+
+
 def _decide(out):
     out["result"] = "significant" if out["p"] is not None and out["p"] < ALPHA else "not significant"
     return out
@@ -141,7 +147,7 @@ def chi_square(x, y, names=("x", "y")):
     out["crosstab"] = {"rows": rows, "columns": cols,
                        "counts": [[sum(1 for a, b in pairs if a == r and b == c) for c in cols] for r in rows]}
     if len(rows) < 2 or len(cols) < 2:
-        out["skipped_reason"] = "Each variable needs at least two different answers."
+        _skip(out, "two_answers", "Each variable needs at least two different answers.")
         return out
     n = len(pairs)
     row_tot = [sum(r) for r in out["crosstab"]["counts"]]
@@ -150,8 +156,8 @@ def chi_square(x, y, names=("x", "y")):
     cells = len(rows) * len(cols)
     small = sum(1 for r in expected for e in r if e < 5)
     if any(e < 1 for r in expected for e in r) or small / cells > 0.2:
-        out["skipped_reason"] = (f"Too few answers for a chi-square test: {small} of {cells} cells have an expected "
-                                 "count below 5.")
+        _skip(out, "small_expected", (f"Too few answers for a chi-square test: {small} of {cells} cells have an expected "
+                                 "count below 5."), small=small, cells=cells)
         return out
     stat = sum((out["crosstab"]["counts"][i][j] - expected[i][j]) ** 2 / expected[i][j]
                for i in range(len(rows)) for j in range(len(cols)))
@@ -177,16 +183,16 @@ def t_test(groups_values, numbers, names=("group", "value")):
     out = _test("Independent samples t-test (Welch)", names, n)
     out["groups"] = [{"group": g, **descriptives(v)} for g, v in by.items()]
     if len(by) != 2:
-        out["skipped_reason"] = f"A t-test compares exactly two groups; the data have {len(by)}."
+        _skip(out, "two_groups", f"A t-test compares exactly two groups; the data have {len(by)}.", k=len(by))
         return out
     (a, b) = by.values()
     if len(a) < 2 or len(b) < 2:
-        out["skipped_reason"] = "Each group needs at least two answers."
+        _skip(out, "group_size", "Each group needs at least two answers.")
         return out
     va, vb = statistics.variance(a), statistics.variance(b)
     se2 = va / len(a) + vb / len(b)
     if se2 == 0:
-        out["skipped_reason"] = "All answers are the same, so there is no variation to test."
+        _skip(out, "no_variation", "All answers are the same, so there is no variation to test.")
         return out
     t = (statistics.fmean(a) - statistics.fmean(b)) / math.sqrt(se2)
     df = se2 ** 2 / ((va / len(a)) ** 2 / (len(a) - 1) + (vb / len(b)) ** 2 / (len(b) - 1))
@@ -202,16 +208,16 @@ def anova(groups_values, numbers, names=("group", "value")):
     out["groups"] = [{"group": g, **descriptives(v)} for g, v in by.items()]
     k = len(by)
     if k < 3:
-        out["skipped_reason"] = f"ANOVA compares three or more groups; the data have {k}."
+        _skip(out, "three_groups", f"ANOVA compares three or more groups; the data have {k}.", k=k)
         return out
     if any(len(v) < 2 for v in by.values()) or n - k < 1:
-        out["skipped_reason"] = "Each group needs at least two answers."
+        _skip(out, "group_size", "Each group needs at least two answers.")
         return out
     grand = statistics.fmean(x for v in by.values() for x in v)
     ssb = sum(len(v) * (statistics.fmean(v) - grand) ** 2 for v in by.values())
     ssw = sum((x - statistics.fmean(v)) ** 2 for v in by.values() for x in v)
     if ssw == 0:
-        out["skipped_reason"] = "There is no variation inside the groups, so the test cannot be computed."
+        _skip(out, "no_within", "There is no variation inside the groups, so the test cannot be computed.")
         return out
     d1, d2 = k - 1, n - k
     f = (ssb / d1) / (ssw / d2)
@@ -229,14 +235,14 @@ def pearson(x, y, names=("x", "y")):
     n = len(pairs)
     out = _test("Pearson correlation", names, n)
     if n < 5:
-        out["skipped_reason"] = "A correlation needs at least five complete pairs of answers."
+        _skip(out, "five_pairs", "A correlation needs at least five complete pairs of answers.")
         return out
     xs, ys = [a for a, _ in pairs], [b for _, b in pairs]
     mx, my = statistics.fmean(xs), statistics.fmean(ys)
     sxy = sum((a - mx) * (b - my) for a, b in pairs)
     sxx, syy = sum((a - mx) ** 2 for a in xs), sum((b - my) ** 2 for b in ys)
     if sxx == 0 or syy == 0:
-        out["skipped_reason"] = "One of the variables has the same value for everyone."
+        _skip(out, "same_value", "One of the variables has the same value for everyone.")
         return out
     r = max(-1.0, min(1.0, sxy / math.sqrt(sxx * syy)))
     df = n - 2
@@ -251,14 +257,14 @@ def regression(x, y, names=("x", "y")):
     n = len(pairs)
     out = _test("Simple linear regression", names, n)
     if n < 5:
-        out["skipped_reason"] = "A regression needs at least five complete pairs of answers."
+        _skip(out, "five_pairs", "A regression needs at least five complete pairs of answers.")
         return out
     xs, ys = [a for a, _ in pairs], [b for _, b in pairs]
     mx, my = statistics.fmean(xs), statistics.fmean(ys)
     sxx = sum((a - mx) ** 2 for a in xs)
     syy = sum((b - my) ** 2 for b in ys)
     if sxx == 0 or syy == 0:
-        out["skipped_reason"] = "One of the variables has the same value for everyone."
+        _skip(out, "same_value", "One of the variables has the same value for everyone.")
         return out
     slope = sum((a - mx) * (b - my) for a, b in pairs) / sxx
     intercept = my - slope * mx
@@ -283,15 +289,15 @@ def cronbach_alpha(items, names=()):
     out = _test("Cronbach's alpha", names, n)
     out["items"] = k
     if k < 2:
-        out["skipped_reason"] = "Reliability needs at least two items in the scale."
+        _skip(out, "two_items", "Reliability needs at least two items in the scale.")
         return out
     if n < 5:
-        out["skipped_reason"] = "Reliability needs at least five respondents who answered every item."
+        _skip(out, "five_respondents", "Reliability needs at least five respondents who answered every item.")
         return out
     item_vars = [statistics.variance([float(r[i]) for r in rows]) for i in range(k)]
     total_var = statistics.variance([sum(float(v) for v in r) for r in rows])
     if total_var == 0:
-        out["skipped_reason"] = "Every respondent has the same total score."
+        _skip(out, "same_total", "Every respondent has the same total score.")
         return out
     alpha = k / (k - 1) * (1 - sum(item_vars) / total_var)
     out.update(statistic=alpha, alpha=alpha, result=reliability_label(alpha))

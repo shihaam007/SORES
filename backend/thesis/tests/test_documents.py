@@ -105,7 +105,7 @@ class AssemblyTests(ThesisBase):
         self.assertIn("1.1 Section 1", document)
         self.assertIn("CHAPTER THREE", document)
         self.assertIn("<w:tbl>", document)
-        self.assertIn("Table 1: ", document)
+        self.assertIn("Table 1.1: ", document)  # numbered within the chapter
         self.assertIn('w:highlight w:val="yellow"', document)
         self.assertIn('w:hanging="720"', document)  # references
         self.assertIn('w:pgMar w:top="1700"', document)  # 3 cm

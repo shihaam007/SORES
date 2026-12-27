@@ -624,6 +624,8 @@ class PrintView(ThesisView):
         for ch in doc["chapters"]:
             for sec in ch["sections"]:
                 sec.pop("markdown", None)
+                for b in sec["blocks"]:
+                    b.pop("chart", None)  # the page loads the chart from figures/<id>.svg
         return Response(doc)
 
 
@@ -659,7 +661,7 @@ class DatasetListView(ThesisView):
             origin, name, stored, stored_ext = Dataset.Origin.FORM, thesis.form.title[:200], data_io.to_csv(header, rows), ".csv"
         else:
             raise serializers.ValidationError({"file": "Choose a CSV or Excel file, or use your form's responses."})
-        schema, problems = data_io.detect(header, rows)
+        schema, problems = data_io.detect(header, rows, thesis.language)
         dataset = Dataset(thesis=thesis, origin=origin, name=name, rows=len(rows), columns=len(header), schema=schema,
                           problems=problems)
         dataset.file.save(f"{uuid.uuid4().hex}{stored_ext}", ContentFile(stored), save=False)
