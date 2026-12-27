@@ -114,6 +114,13 @@ export function saveChat(userId: string, id: string, messages: ChatMessage[]) {
   window.dispatchEvent(new Event(CHATS_CHANGED));
 }
 
+/** Removes a chat; when it is the open one, a new, empty chat takes its place. */
+export function deleteChat(userId: string, id: string) {
+  writeChats(userId, listChats(userId).filter((s) => s.id !== id));
+  if (activeChat(userId) === id) setActiveChat(userId, null);
+  else window.dispatchEvent(new Event(CHATS_CHANGED));
+}
+
 export function newChatId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()

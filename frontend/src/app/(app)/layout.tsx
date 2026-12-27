@@ -240,7 +240,11 @@ function SidebarContent({
                 return (
                   <div key={href}>
                     {link}
-                    <RecentChats userId={user.id} label={t.appNav.recentChats} onNavigate={onNavigate} />
+                    <RecentChats
+                      userId={user.id}
+                      text={{ title: t.appNav.recentChats, options: t.appNav.chatOptions, del: t.appNav.deleteChat }}
+                      onNavigate={onNavigate}
+                    />
                   </div>
                 );
               })}
