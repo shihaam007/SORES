@@ -169,3 +169,57 @@ def out(job):
         "progress": job.progress, "provider": job.provider, "error": job.error,
         "created_at": job.created_at.isoformat(), "finished_at": job.finished_at.isoformat() if job.finished_at else None,
     }
+
+
+# ------------------------------------------------------------------ writer runners (US2)
+WRITER_DOWN = ("The AI writer is not available right now. Nothing was changed; please try again in a few "
+               "minutes.")
+
+
+def _restore_status(chapter):
+    from .models import Chapter
+
+    chapter.refresh_from_db(fields=["current_version", "approved_version", "status"])
+    if chapter.status != Chapter.Status.GENERATING:
+        return
+    if chapter.current_version_id is None:
+        chapter.status = Chapter.Status.LOCKED
+    elif chapter.current_version_id == chapter.approved_version_id:
+        chapter.status = Chapter.Status.APPROVED
+    else:
+        chapter.status = Chapter.Status.DRAFT
+    chapter.save(update_fields=["status", "updated_at"])
+
+
+def _write(job, report, section=None):
+    from .agents import writer
+    from .models import Chapter
+
+    number = int(job.target.get("chapter"))
+    chapter = Chapter.objects.get(thesis=job.thesis, number=number)
+    instruction = job.target.get("instruction") or ""
+    try:
+        if section:
+            _, usage = writer.rewrite_section(job.thesis, number, section, job=job, instruction=instruction,
+                                              report=report)
+        else:
+            _, usage = writer.write_chapter(job.thesis, number, job=job, instruction=instruction, report=report)
+    except writer.WriterUnavailable as exc:
+        _restore_status(chapter)
+        failed = JobFailed(WRITER_DOWN)
+        failed.usage = exc.usage
+        raise failed from exc
+    except Exception:
+        _restore_status(chapter)
+        raise
+    return usage
+
+
+@register(GenerationJob.Kind.CHAPTER)
+def run_chapter(job, report):
+    return _write(job, report)
+
+
+@register(GenerationJob.Kind.SECTION)
+def run_section(job, report):
+    return _write(job, report, section=job.target.get("section"))

@@ -7,18 +7,44 @@ POST thesis/checkout/pay                 {method, phone?, reference?} -> redirec
 GET  thesis/checkout/status/<uuid>       my payment and my access (asks the gateway while open)
 GET  thesis/checkout/payments/<ref>      same, by our reference (the gateway's return page)
 
-Everything that touches a thesis uses access.HasThesisAccess (added with the workspace, US2).
+Workspace (US2), all behind access.HasThesisAccess and owner-only (404 for other people's theses):
+
+GET/POST   thesis/theses                                 my theses / intake (starts the Chapter 1 job)
+GET/PATCH/DELETE thesis/theses/<id>                      full state / settings, archive / delete
+POST       thesis/theses/<id>/guideline                  university guideline (PDF or DOCX, 10 MB)
+GET/POST   thesis/theses/<id>/decisions, DELETE .../<did>
+GET/PUT    thesis/theses/<id>/chapters/<n>               draft + approved / manual edit {sections, base_version}
+POST       thesis/theses/<id>/chapters/<n>/generate      {instruction?} -> 202 job (gate-checked)
+POST       thesis/theses/<id>/chapters/<n>/sections/<key>/regenerate {instruction?} -> 202 job
+POST       thesis/theses/<id>/chapters/<n>/approve       {version}
+GET        thesis/jobs/<job_id>                          progress
 """
 
+import io
+import re
+import uuid
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.http import Http404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework import permissions, serializers
+from rest_framework import permissions, serializers, status
+from rest_framework.exceptions import APIException
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from billing import checkout as billing_checkout
+from forms import files as form_files
 
-from . import access, checkout
+from . import access, checkout, jobs, stages
+from .agents import outline, writer
+from .models import Chapter, ChapterVersion, Decision, GenerationJob, Thesis
+from .serializers import (ApproveSerializer, ChapterEditSerializer, DecisionSerializer, InstructionSerializer,
+                          ThesisSerializer, chapter_out, thesis_out, thesis_row)
 
 
 class AccessView(APIView):
@@ -69,3 +95,346 @@ class CheckoutReferenceView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request, reference):
         return Response(checkout.status_by_reference(request.user, reference))
+
+
+# ------------------------------------------------------------------ workspace (US2)
+class Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
+
+    def __init__(self, code, detail, **extra):
+        super().__init__({"detail": detail, "code": code, **extra})
+
+
+class GenerateThrottle(ScopedRateThrottle):
+    """AI steps only: reading the workspace is never throttled."""
+
+    scope_attr = "throttle_scope"
+
+    def allow_request(self, request, view):
+        if request.method != "POST":
+            return True
+        return super().allow_request(request, view)
+
+
+def _writable(thesis):
+    if not stages.can_change(thesis):
+        raise Conflict("thesis_not_active", "This thesis is archived or completed. Make it active to change it.")
+
+
+def _max_active(user, exclude=None):
+    qs = Thesis.objects.filter(owner=user, status=Thesis.Status.ACTIVE)
+    if exclude is not None:
+        qs = qs.exclude(pk=exclude.pk)
+    if qs.count() >= settings.THESIS_MAX_ACTIVE:
+        raise Conflict("thesis_max_active", f"You can work on {settings.THESIS_MAX_ACTIVE} theses at a time. "
+                                            "Archive one to start another.", limit=settings.THESIS_MAX_ACTIVE)
+
+
+def _chapter(thesis, n):
+    if n not in stages.CHAPTER_STAGE:
+        raise Http404
+    ch = Chapter.objects.select_related("current_version", "approved_version").filter(thesis=thesis, number=n).first()
+    if ch is None:
+        stages.start(thesis)
+        ch = Chapter.objects.select_related("current_version", "approved_version").get(thesis=thesis, number=n)
+    return ch
+
+
+def _no_running_job(thesis):
+    running = jobs.open_job(thesis)
+    if running is not None:
+        raise jobs.JobRunning(running)
+
+
+def _start_chapter_job(thesis, n, instruction=""):
+    stages.check_can_write(thesis, n)
+    chapter = _chapter(thesis, n)
+
+    def mark(job):
+        Chapter.objects.filter(pk=chapter.pk).update(status=Chapter.Status.GENERATING)
+
+    return jobs.start(thesis, GenerationJob.Kind.CHAPTER, {"chapter": n, "instruction": instruction},
+                      before_run=mark)
+
+
+class ThesisView(APIView):
+    permission_classes = [permissions.IsAuthenticated, access.HasThesisAccess]
+
+    def thesis(self, request, pk):
+        return access.get_thesis(request.user, pk)
+
+    def read_only(self, request):
+        return access.is_read_only(request.user)
+
+
+class ThesisListView(ThesisView):
+    throttle_classes = [GenerateThrottle]
+    throttle_scope = "thesis_generate"
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response([thesis_row(t) for t in access.owned(request.user).order_by("-updated_at")])
+
+    @extend_schema(request=ThesisSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        data = ThesisSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        _max_active(request.user)
+        jobs.check_limits(Thesis(owner=request.user))  # 429 before anything is created
+        thesis = data.save(owner=request.user, status=Thesis.Status.ACTIVE)
+        stages.start(thesis)
+        try:
+            _start_chapter_job(thesis, 1)
+        except (jobs.ThesisLimit, jobs.JobRunning):
+            pass  # the thesis exists; the workspace offers "write Chapter 1" again
+        thesis.refresh_from_db()
+        return Response(thesis_out(thesis), status=status.HTTP_201_CREATED)
+
+
+class ThesisDetailView(ThesisView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk):
+        return Response(thesis_out(self.thesis(request, pk), read_only=self.read_only(request)))
+
+    @extend_schema(request=ThesisSerializer, responses=OpenApiTypes.OBJECT)
+    def patch(self, request, pk):
+        thesis = self.thesis(request, pk)
+        data = ThesisSerializer(thesis, data=request.data, partial=True)
+        data.is_valid(raise_exception=True)
+        new_status = data.validated_data.get("status", thesis.status)
+        if new_status == Thesis.Status.ACTIVE and thesis.status != Thesis.Status.ACTIVE:
+            _max_active(request.user, exclude=thesis)
+        elif set(data.validated_data) - {"status"} and new_status != Thesis.Status.ACTIVE:
+            _writable(thesis)  # settings change only on an active thesis
+        data.save()
+        thesis.refresh_from_db()
+        return Response(thesis_out(thesis))
+
+    def delete(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _no_running_job(thesis)
+        if thesis.guideline_file:
+            thesis.guideline_file.delete(save=False)
+        thesis.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+GUIDELINE_EXT = (".pdf", ".docx")
+GUIDELINE_MAX = 10 * 1024 * 1024
+GUIDELINE_PAGES = 40
+GUIDELINE_CHARS = 20000
+
+
+def read_guideline(data, ext):
+    """Plain text of a university guideline (first pages of a PDF, the paragraphs of a DOCX)."""
+    if ext == ".pdf":
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise serializers.ValidationError({"file": "This PDF is password-protected. Remove the password first."})
+        text = "\n".join((reader.pages[i].extract_text() or "") for i in range(min(GUIDELINE_PAGES, len(reader.pages))))
+    else:
+        from forms import importer
+
+        text = "\n".join(line for _, line in importer.docx_lines(data))
+    lines = [" ".join(line.split()) for line in text.replace("\x00", "").splitlines()]
+    return "\n".join(line for line in lines if line)[:GUIDELINE_CHARS]
+
+
+class GuidelineView(ThesisView):
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        f = request.FILES.get("file")
+        if f is None:
+            raise serializers.ValidationError({"file": "Choose a PDF or Word (.docx) file."})
+        ext = form_files.extension(f.name)
+        if ext not in GUIDELINE_EXT:
+            raise serializers.ValidationError({"file": "Upload the guideline as PDF or Word (.docx)."})
+        if f.size == 0 or f.size > GUIDELINE_MAX:
+            raise serializers.ValidationError({"file": "The file must be between 1 byte and 10 MB."})
+        if not form_files.content_matches(f, ext):
+            raise serializers.ValidationError({"file": "The file's contents do not match its type."})
+        f.seek(0)
+        data = f.read()
+        try:
+            text = read_guideline(data, ext)
+        except serializers.ValidationError:
+            raise
+        except Exception:  # damaged files fail in many ways inside the parsers
+            raise serializers.ValidationError({"file": "This file could not be read. Save it again and retry."})
+        if len(text) < 40:
+            raise serializers.ValidationError({"file": "No readable text was found in this file. If it is a scan, "
+                                                       "paste the requirements into the text box instead."})
+        if thesis.guideline_file:
+            thesis.guideline_file.delete(save=False)
+        thesis.guideline_file.save(f"{uuid.uuid4().hex}{ext}", ContentFile(data), save=False)
+        thesis.guideline_text = text
+        thesis.save(update_fields=["guideline_file", "guideline_text", "updated_at"])
+        return Response(thesis_out(thesis))
+
+    def delete(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        if thesis.guideline_file:
+            thesis.guideline_file.delete(save=False)
+        thesis.guideline_file, thesis.guideline_text = "", ""
+        thesis.save(update_fields=["guideline_file", "guideline_text", "updated_at"])
+        return Response(thesis_out(thesis))
+
+
+class DecisionListView(ThesisView):
+    @extend_schema(responses=DecisionSerializer(many=True))
+    def get(self, request, pk):
+        return Response(DecisionSerializer(self.thesis(request, pk).decisions.all(), many=True).data)
+
+    @extend_schema(request=DecisionSerializer, responses=DecisionSerializer)
+    def post(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = DecisionSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        if thesis.decisions.count() >= 200:
+            raise serializers.ValidationError({"text": "This thesis already has 200 decisions. Remove some first."})
+        d = data.save(thesis=thesis, stage=thesis.stage, source=Decision.Source.STUDENT)
+        return Response(DecisionSerializer(d).data, status=status.HTTP_201_CREATED)
+
+
+class DecisionDetailView(ThesisView):
+    def delete(self, request, pk, did):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        deleted, _ = thesis.decisions.filter(pk=did).delete()
+        if not deleted:
+            raise Http404
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ChapterView(ThesisView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk, n):
+        thesis = self.thesis(request, pk)
+        return Response({**chapter_out(thesis, _chapter(thesis, n)), "read_only": self.read_only(request)})
+
+    @extend_schema(request=ChapterEditSerializer, responses=OpenApiTypes.OBJECT)
+    def put(self, request, pk, n):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = ChapterEditSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        allowed_keys = set(outline.keys(n)) if n in stages.CHAPTER_STAGE else set()
+        unknown = [s["key"] for s in v["sections"] if s["key"] not in allowed_keys]
+        if unknown:
+            raise serializers.ValidationError({"sections": f"Unknown section: {unknown[0]}."})
+        _no_running_job(thesis)
+        allowed = {num for num, _ in writer.papers(thesis)}
+        with transaction.atomic():
+            chapter = Chapter.objects.select_for_update().get(pk=_chapter(thesis, n).pk)
+            base = chapter.current_version
+            if base is None:
+                raise stages.StageLocked("write_first", f"Chapter {n} has no draft yet.")
+            if base.number != v["base_version"]:
+                raise Conflict("stale_version", "This chapter changed since you opened it. Reload to see the latest "
+                                                "version, then make your edit again.", current=base.number)
+            edits = {s["key"]: s["body_markdown"] for s in v["sections"]}
+            sections, changed = [], False
+            for s in base.sections:
+                s = dict(s)
+                if s.get("key") in edits:
+                    body = writer.clean_citations(edits[s["key"]], allowed)
+                    if body != s.get("body_markdown", "").strip():
+                        s["body_markdown"], changed = body, True
+                        cited = {int(x) for g in writer.CITE.findall(body) for x in re.findall(r"\d+", g)}
+                        s["citations"] = sorted(cited & allowed)
+                sections.append(s)
+            if changed:
+                version = ChapterVersion.objects.create(chapter=chapter, number=base.number + 1, sections=sections,
+                                                        origin=ChapterVersion.Origin.EDIT, summary=base.summary)
+                chapter.current_version, chapter.status = version, Chapter.Status.DRAFT
+                chapter.save(update_fields=["current_version", "status", "updated_at"])
+        thesis.refresh_from_db()
+        return Response({**chapter_out(thesis, _chapter(thesis, n)), "read_only": False})
+
+
+class ChapterGenerateView(ThesisView):
+    throttle_classes = [GenerateThrottle]
+    throttle_scope = "thesis_generate"
+
+    @extend_schema(request=InstructionSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk, n):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = InstructionSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        if n not in stages.CHAPTER_STAGE:
+            raise Http404
+        job = _start_chapter_job(thesis, n, data.validated_data["instruction"])
+        return Response({"job": jobs.out(job)}, status=status.HTTP_202_ACCEPTED)
+
+
+class SectionRegenerateView(ThesisView):
+    throttle_classes = [GenerateThrottle]
+    throttle_scope = "thesis_generate"
+
+    @extend_schema(request=InstructionSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk, n, key):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = InstructionSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        chapter = _chapter(thesis, n)
+        if outline.section(n, key) is None:
+            raise Http404
+        if chapter.current_version_id is None:
+            raise stages.StageLocked("write_first", f"Write Chapter {n} first.")
+        stages.check_can_write(thesis, n)
+
+        def mark(job):
+            Chapter.objects.filter(pk=chapter.pk).update(status=Chapter.Status.GENERATING)
+
+        job = jobs.start(thesis, GenerationJob.Kind.SECTION,
+                         {"chapter": n, "section": key, "instruction": data.validated_data["instruction"]},
+                         before_run=mark)
+        return Response({"job": jobs.out(job)}, status=status.HTTP_202_ACCEPTED)
+
+
+class ChapterApproveView(ThesisView):
+    @extend_schema(request=ApproveSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk, n):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = ApproveSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        chapter = _chapter(thesis, n)
+        _no_running_job(thesis)
+        if n > 1 and not stages.is_approved(thesis, n - 1):
+            raise stages.StageLocked(f"approve_chapter_{n - 1}", f"Approve Chapter {n - 1} first.")
+        version = chapter.versions.filter(number=data.validated_data["version"]).first()
+        if version is None:
+            raise serializers.ValidationError({"version": "This chapter has no such version."})
+        stages.approve(thesis, chapter, version)
+        Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.CHOICE,
+                                source=Decision.Source.STUDENT,
+                                text=f"Approved Chapter {n}, version {version.number}.")
+        thesis.refresh_from_db()
+        return Response({"thesis": thesis_out(thesis),
+                         "chapter": {**chapter_out(thesis, _chapter(thesis, n)), "read_only": False}})
+
+
+class JobView(APIView):
+    permission_classes = [permissions.IsAuthenticated, access.HasThesisAccess]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, job_id):
+        job = GenerationJob.objects.filter(pk=job_id, thesis__owner=request.user).first()
+        if job is None:
+            raise Http404
+        jobs.expire_stale(GenerationJob.objects.filter(pk=job.pk))
+        job.refresh_from_db()
+        return Response(jobs.out(job))

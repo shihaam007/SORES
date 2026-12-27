@@ -96,6 +96,7 @@ class Thesis(TimeStampedModel):
     university = models.CharField(max_length=200, blank=True, default="")
     requirements = models.TextField(max_length=10000, blank=True, default="")
     guideline_file = models.FileField(upload_to="thesis/guidelines/%Y/%m/", max_length=255, blank=True, default="")
+    guideline_text = models.TextField(blank=True, default="")  # read from guideline_file, given to the writer
     citation_style = models.CharField(max_length=10, choices=CitationStyle.choices, default=CitationStyle.APA7)
     format = models.JSONField(default=dict, blank=True)  # font, size, line spacing, margins, heading numbering
     details = models.JSONField(default=dict, blank=True)  # study area, population, supervisor notes, ...
