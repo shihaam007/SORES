@@ -21,6 +21,7 @@ import {
   UserIcon,
 } from "@/components/icons";
 import { AccountMenu, UserAvatar } from "@/components/auth/AccountMenu";
+import { RecentChats } from "@/components/chat/RecentChats";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PlanBanner } from "@/components/onboarding/PlanBanner";
@@ -30,6 +31,7 @@ import { adminNav } from "@/lib/admin-nav";
 import { choosesOwnPlan } from "@/lib/billing-api";
 import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { takeLogoutTarget, useAuth } from "@/lib/auth";
+import { setActiveChat } from "@/lib/chat";
 import { NEW_SEARCH_EVENT } from "@/lib/events";
 import { useLocale } from "@/lib/locale";
 import { canManageUniversity } from "@/lib/reports-api";
@@ -214,13 +216,16 @@ function SidebarContent({
                     </div>
                   );
                 }
-                return (
+                const isNew = !isAdmin && href === "/dashboard";
+                const link = (
                   <Link
                     key={href}
                     href={href}
                     onClick={() => {
                       // Clears the search page even when we're already on it.
                       if (href === "/search") window.dispatchEvent(new Event(NEW_SEARCH_EVENT));
+                      // "+ New" always starts a clean chat; the old one stays under Recent chats.
+                      if (isNew && user) setActiveChat(user.id, null);
                       onNavigate?.();
                     }}
                     aria-current={active ? "page" : undefined}
@@ -230,6 +235,13 @@ function SidebarContent({
                     <Icon className="size-[18px] shrink-0" />
                     <span className={labelClass}>{label}</span>
                   </Link>
+                );
+                if (!isNew || collapsed || !user) return link;
+                return (
+                  <div key={href}>
+                    {link}
+                    <RecentChats userId={user.id} label={t.appNav.recentChats} onNavigate={onNavigate} />
+                  </div>
                 );
               })}
             </div>

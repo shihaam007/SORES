@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { AskBox } from "@/components/dashboard/AskBox";
 import { ChatIcon, RepoIcon, SparkIcon } from "@/components/icons";
 import { useAuth } from "@/lib/auth";
-import { PENDING_QUESTION, loadHistory } from "@/lib/chat";
+import { PENDING_QUESTION, listChats, setActiveChat } from "@/lib/chat";
 import { useLocale } from "@/lib/locale";
 import { formatDate, listRepositories, type Repository } from "@/lib/repositories";
 
@@ -28,9 +28,9 @@ export default function DashboardPage() {
   const { t, locale } = useLocale();
   const h = t.home;
   const router = useRouter();
-  const [lastQuestion] = useState(() =>
-    user ? loadHistory(user.id).findLast((m) => m.role === "user")?.content : undefined,
-  );
+  // The newest chat; its card opens it again.
+  const [lastChat] = useState(() => (user ? listChats(user.id)[0] : undefined));
+  const lastQuestion = lastChat?.messages.findLast((m) => m.role === "user")?.content;
   // undefined while loading; null when there is none (or it could not be loaded).
   const [repo, setRepo] = useState<Repository | null | undefined>(undefined);
 
@@ -58,7 +58,7 @@ export default function DashboardPage() {
 
       <div className="mt-10 grid gap-3 sm:grid-cols-3">
         {lastQuestion && (
-          <Link href="/chat" className={CARD}>
+          <Link href="/chat" onClick={() => user && lastChat && setActiveChat(user.id, lastChat.id)} className={CARD}>
             <CardTag icon={<ChatIcon className="size-3.5" />}>{h.resume}</CardTag>
             <span dir="auto" className="mt-3 line-clamp-3 text-sm leading-relaxed">
               {lastQuestion}

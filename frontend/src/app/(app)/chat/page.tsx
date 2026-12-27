@@ -10,12 +10,15 @@ import { ArrowRightIcon, BookIcon, PlusIcon, SendIcon, SparkIcon } from "@/compo
 import { Button, buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import {
+  CHATS_CHANGED,
   ChatError,
   PENDING_QUESTION,
-  clearHistory,
-  loadHistory,
-  saveHistory,
+  activeChat,
+  loadChat,
+  newChatId,
+  saveChat,
   sendChat,
+  setActiveChat,
   type ChatErrorCode,
   type ChatMessage,
   type ChatPaper,
@@ -42,12 +45,15 @@ export default function ChatPage() {
   const c = t.chat;
   const x = CHAT_REFS_TEXT[locale];
   const userId = user?.id ?? "anon";
-  const [messages, setMessages] = useState<ChatMessage[]>(() => loadHistory(userId));
+  // The chat open in this tab: a saved one (its id) or a new, empty one (null). See lib/chat.ts.
+  const [opened] = useState(() => activeChat(userId));
+  const chatRef = useRef<string | null>(opened);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => loadChat(userId, opened));
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ChatErrorCode | null>(null);
   const [truncated, setTruncated] = useState(false);
-  const [selected, setSelected] = useState<number | null>(() => lastAnswer(loadHistory(userId)));
+  const [selected, setSelected] = useState<number | null>(() => lastAnswer(loadChat(userId, opened)));
   const [activeRef, setActiveRef] = useState<number | null>(null);
   const [refsOpen, setRefsOpen] = useState(false); // small screens: the References overlay
   const [docked, setDocked] = useState(true); // large screens: the References column
@@ -58,13 +64,35 @@ export default function ChatPage() {
   // Leaving the page cancels a question still on its way.
   useEffect(() => () => request.current?.abort(), []);
 
+  /** Shows one chat (or a new, empty one) and nothing of the one before: its request is cancelled. */
+  const show = useCallback((id: string | null, list: ChatMessage[]) => {
+    request.current?.abort();
+    request.current = null;
+    chatRef.current = id;
+    setMessages(list);
+    setSelected(lastAnswer(list));
+    setActiveRef(null);
+    setRefsOpen(false);
+    setInput("");
+    setLoading(false);
+    setError(null);
+    setTruncated(false);
+  }, []);
+
   const ask = useCallback(
     async (history: ChatMessage[]) => {
       request.current?.abort(); // one question at a time: a newer one replaces an older one
       const controller = new AbortController();
       request.current = controller;
+      let id = chatRef.current;
+      if (!id) {
+        // The first question of a new chat gives it its id.
+        id = newChatId();
+        chatRef.current = id;
+        setActiveChat(userId, id);
+      }
       setMessages(history);
-      saveHistory(userId, history);
+      saveChat(userId, id, history);
       setError(null);
       setTruncated(false);
       setActiveRef(null);
@@ -72,7 +100,7 @@ export default function ChatPage() {
       const started = Date.now();
       try {
         const reply = await sendChat(history, controller.signal);
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || chatRef.current !== id) return;
         const answer: ChatMessage = {
           role: "assistant",
           content: reply.content,
@@ -82,7 +110,7 @@ export default function ChatPage() {
         };
         const next = [...history, answer];
         setMessages(next);
-        saveHistory(userId, next);
+        saveChat(userId, id, next);
         setSelected(next.length - 1);
         setTruncated(reply.truncated);
       } catch (err) {
@@ -106,17 +134,35 @@ export default function ChatPage() {
     void ask([...messages, { role: "user", content }]);
   }
 
-  // A question typed into the dashboard's quick-ask box.
+  // Each time the page is shown: a question typed into the dashboard's quick-ask box starts a new chat
+  // (never added to the previous one); otherwise the chat picked meanwhile (Recent chats, or "+ New") is shown.
   useEffect(() => {
-    const pending = sessionStorage.getItem(PENDING_QUESTION);
-    if (!pending) return;
     // Deferred (and cancellable) so React's dev double-run of effects can't send it twice.
     const timer = setTimeout(() => {
-      sessionStorage.removeItem(PENDING_QUESTION);
-      void ask([...loadHistory(userId), { role: "user", content: pending }]);
+      const pending = sessionStorage.getItem(PENDING_QUESTION);
+      if (pending) {
+        sessionStorage.removeItem(PENDING_QUESTION);
+        setActiveChat(userId, null);
+        show(null, []);
+        void ask([{ role: "user", content: pending }]);
+        return;
+      }
+      const open = activeChat(userId);
+      if (open !== chatRef.current) show(open, loadChat(userId, open));
     }, 0);
     return () => clearTimeout(timer);
-  }, [ask, userId]);
+  }, [ask, show, userId]);
+
+  // A chat picked in the sidebar while this page is open.
+  useEffect(() => {
+    const onChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ open: string | null }>).detail;
+      if (!detail || detail.open === chatRef.current) return;
+      show(detail.open, loadChat(userId, detail.open));
+    };
+    window.addEventListener(CHATS_CHANGED, onChange);
+    return () => window.removeEventListener(CHATS_CHANGED, onChange);
+  }, [show, userId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -150,18 +196,10 @@ export default function ChatPage() {
   function newChat() {
     // A clean start: no old question, answer, references or typed text; then back to the dashboard's
     // Research assistant box, where a new chat begins.
-    request.current?.abort();
-    request.current = null;
+    // The old chat stays under Recent chats.
     sessionStorage.removeItem(PENDING_QUESTION);
-    clearHistory(userId);
-    setMessages([]);
-    setSelected(null);
-    setActiveRef(null);
-    setRefsOpen(false);
-    setInput("");
-    setLoading(false);
-    setError(null);
-    setTruncated(false);
+    setActiveChat(userId, null);
+    show(null, []);
     router.push("/dashboard");
   }
 

@@ -31,28 +31,112 @@ export class ChatError extends Error {
   }
 }
 
-const key = (userId: string) => `sores.chat.${userId}`;
+/** One conversation. Chats are kept per user (localStorage), each under its own id. */
+export interface ChatSession {
+  id: string;
+  title: string; // its first question
+  updated: number;
+  messages: ChatMessage[];
+}
 
-export function loadHistory(userId: string): ChatMessage[] {
-  if (typeof window === "undefined") return [];
+const oldKey = (userId: string) => `sores.chat.${userId}`; // before sessions: one history per user
+export const chatsKey = (userId: string) => `sores.chats.${userId}`;
+const activeKey = (userId: string) => `sores.chat.active.${userId}`; // this tab's open chat
+const MAX_CHATS = 30;
+
+/** Fired (on window) whenever the chat list or the open chat changes, so the sidebar can update. */
+export const CHATS_CHANGED = "sores:chats-changed";
+
+function cleanMessages(raw: unknown): ChatMessage[] {
+  return Array.isArray(raw)
+    ? raw
+        .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
+        .map((m) => ({ ...m, papers: Array.isArray(m.papers) ? m.papers : undefined }))
+    : [];
+}
+
+const titleOf = (messages: ChatMessage[]) => messages.find((m) => m.role === "user")?.content.trim().slice(0, 120) ?? "";
+
+function writeChats(userId: string, list: ChatSession[]) {
   try {
-    const raw = JSON.parse(localStorage.getItem(key(userId)) ?? "[]");
-    return Array.isArray(raw)
-      ? raw
-          .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
-          .map((m) => ({ ...m, papers: Array.isArray(m.papers) ? m.papers : undefined }))
-      : [];
+    localStorage.setItem(chatsKey(userId), JSON.stringify(list));
+  } catch {
+    try {
+      localStorage.setItem(chatsKey(userId), JSON.stringify(list.slice(0, 5))); // storage full: keep the newest
+    } catch {
+      // Not kept, but the open chat still works.
+    }
+  }
+}
+
+/** Parses a stored chat list (newest first). */
+export function parseChats(raw: string | null): ChatSession[] {
+  try {
+    const list = JSON.parse(raw ?? "[]");
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((s) => s && typeof s.id === "string")
+      .map((s) => ({ id: s.id, title: String(s.title ?? ""), updated: Number(s.updated) || 0, messages: cleanMessages(s.messages) }))
+      .filter((s) => s.messages.length > 0)
+      .sort((a, b) => b.updated - a.updated);
   } catch {
     return [];
   }
 }
 
-export function saveHistory(userId: string, messages: ChatMessage[]) {
-  localStorage.setItem(key(userId), JSON.stringify(messages.slice(-100)));
+export function listChats(userId: string): ChatSession[] {
+  if (typeof window === "undefined") return [];
+  try {
+    // The single history from before sessions becomes the first saved chat.
+    const old = localStorage.getItem(oldKey(userId));
+    if (old !== null) {
+      localStorage.removeItem(oldKey(userId));
+      const messages = cleanMessages(JSON.parse(old));
+      const list = parseChats(localStorage.getItem(chatsKey(userId)));
+      if (messages.length) writeChats(userId, [{ id: newChatId(), title: titleOf(messages), updated: Date.now(), messages }, ...list]);
+    }
+    return parseChats(localStorage.getItem(chatsKey(userId)));
+  } catch {
+    return [];
+  }
 }
 
-export function clearHistory(userId: string) {
-  localStorage.removeItem(key(userId));
+/** The messages of one chat; none for an unknown id or a new chat (null). */
+export function loadChat(userId: string, id: string | null): ChatMessage[] {
+  if (!id) return [];
+  return listChats(userId).find((s) => s.id === id)?.messages ?? [];
+}
+
+export function saveChat(userId: string, id: string, messages: ChatMessage[]) {
+  if (!messages.length) return;
+  const rest = listChats(userId).filter((s) => s.id !== id);
+  writeChats(userId, [{ id, title: titleOf(messages), updated: Date.now(), messages: messages.slice(-100) }, ...rest].slice(0, MAX_CHATS));
+  window.dispatchEvent(new Event(CHATS_CHANGED));
+}
+
+export function newChatId() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** The chat open in this tab (null: a new, empty chat). */
+export function activeChat(userId: string): string | null {
+  try {
+    return sessionStorage.getItem(activeKey(userId));
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveChat(userId: string, id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(activeKey(userId), id);
+    else sessionStorage.removeItem(activeKey(userId));
+  } catch {
+    // Storage blocked: the chat page still follows the event below.
+  }
+  window.dispatchEvent(new CustomEvent(CHATS_CHANGED, { detail: { open: id } }));
 }
 
 /** Pending question handed from the dashboard quick-ask box or the landing page to the chat page. */
