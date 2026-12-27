@@ -219,6 +219,8 @@ def activate_if_awaiting(payment, *, actor, request=None):
     from . import verification
 
     sub = payment.subscription
+    if sub is None:  # a one-time product (billing/products.py), not a plan
+        return None
     if payment.status != Payment.Status.PAID or not is_awaiting_payment(sub):
         return None
     if verification.blocks_activation(sub):

@@ -27,6 +27,12 @@ export const LibraryIcon = (p: P) => (
   <Icon {...p}><path d="M5 4.5h3v15H5zM10 4.5h3v15h-3zM15.2 5.3l2.9-.8 3.4 14.2-2.9.8z" /></Icon>
 );
 export const BookmarkIcon = (p: P) => <Icon {...p}><path d="M7 4.5h10v15l-5-3.5-5 3.5z" /></Icon>;
+export const LockIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </Icon>
+);
 export const SettingsIcon = (p: P) => (
   <Icon {...p}>
     <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />

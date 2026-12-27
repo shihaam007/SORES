@@ -10,6 +10,8 @@ import {
   CheckListIcon,
   ChevronDownIcon,
   FormIcon,
+  GraduationIcon,
+  LockIcon,
   LogoutIcon,
   MenuIcon,
   PlusIcon,
@@ -40,6 +42,8 @@ import { RN_TEXT } from "@/lib/rn-text";
 import { RS_TEXT } from "@/lib/rs-text";
 import { FORMS_TEXT } from "@/lib/forms-text";
 import { LIBRARY_TEXT } from "@/lib/library-text";
+import { THESIS_ACCESS_EVENT, thesisApi, type ThesisAccessState } from "@/lib/thesis-api";
+import { THESIS_TEXT } from "@/lib/thesis-text";
 
 type NavLink = {
   href: string;
@@ -47,6 +51,8 @@ type NavLink = {
   Icon: (p: { className?: string }) => React.ReactNode;
   /** Sub-pages, listed under the link while one of them is open. */
   children?: { href: string; label: string }[];
+  /** Small tag after the label (e.g. a lock and price for a paid feature). */
+  badge?: string;
 };
 
 type NavGroup = { id: string; label: string | null; items: NavLink[] };
@@ -93,6 +99,25 @@ function SidebarContent({
     setOpenMenus((open) => (open.includes(href) ? open.filter((h) => h !== href) : [...open, href]));
   const isAdmin = user?.role === "super_admin";
   const home = isAdmin ? "/admin" : "/dashboard";
+  // AI Thesis Agent: a paid feature shown to everyone, locked (with its price) until bought or granted.
+  const [thesis, setThesis] = useState<ThesisAccessState | null>(null);
+  useEffect(() => {
+    if (!user || isAdmin) return;
+    let alive = true;
+    const load = () =>
+      thesisApi
+        .access()
+        .then((a) => alive && setThesis(a))
+        .catch(() => alive && setThesis(null));
+    load();
+    window.addEventListener(THESIS_ACCESS_EVENT, load);
+    return () => {
+      alive = false;
+      window.removeEventListener(THESIS_ACCESS_EVENT, load);
+    };
+  }, [user, isAdmin]);
+  const tx = THESIS_TEXT[locale];
+  const thesisBadge = thesis && !thesis.has_access && !thesis.read_only ? tx.price(thesis.price, thesis.currency) : undefined;
   const rsNav = RS_NAV.filter((item) => item.key !== "reviews" || canReview(user?.permissions)).map((item) => ({ ...item, label: RS_TEXT[locale].nav[item.key] }));
   // The super admin runs the platform and sees only that; everyone else gets the research workspace.
   const adminGroups: NavGroup[] = [
@@ -107,6 +132,7 @@ function SidebarContent({
         { href: "/dashboard", label: t.appNav.new, Icon: PlusIcon },
         { href: "/search", label: t.appNav.search, Icon: SearchIcon },
         { href: "/forms", label: FORMS_TEXT[locale].nav, Icon: FormIcon },
+        { href: "/thesis", label: tx.nav, Icon: GraduationIcon, badge: thesisBadge },
       ],
     },
     {
@@ -174,7 +200,7 @@ function SidebarContent({
               </p>
             )}
             <div className="space-y-0.5">
-              {group.items.map(({ href, label, Icon, children }) => {
+              {group.items.map(({ href, label, Icon, children, badge }) => {
                 const active = pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
                 if (children && !collapsed) {
                   const open = openMenus.includes(href);
@@ -229,11 +255,18 @@ function SidebarContent({
                       onNavigate?.();
                     }}
                     aria-current={active ? "page" : undefined}
-                    title={tip(label)}
+                    title={tip(badge ? `${label} · ${tx.locked} ${badge}` : label)}
                     className={linkClass(active, collapsed)}
                   >
                     <Icon className="size-[18px] shrink-0" />
                     <span className={labelClass}>{label}</span>
+                    {badge && !collapsed && (
+                      <span className="ms-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-highlight px-2 py-0.5 text-[11px] font-semibold text-accent">
+                        <LockIcon className="size-3" />
+                        <span className="sr-only">{tx.locked}</span>
+                        {badge}
+                      </span>
+                    )}
                   </Link>
                 );
                 if (!isNew || collapsed || !user) return link;

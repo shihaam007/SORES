@@ -25,6 +25,7 @@ from rest_framework.exceptions import ValidationError
 
 from accounts.audit import log_action
 
+from . import products
 from .models import Payment, Plan, Subscription, TrialRecord
 from .services import SELF_SERVICE_PROVIDERS, _meta, period_price
 
@@ -289,8 +290,11 @@ def approve_payment(payment, *, actor, request=None):
         payment.status, payment.paid_at = Payment.Status.PAID, now
         payment.save(update_fields=["status", "paid_at", "updated_at"])
         log_action(actor, "payment.approved", payment, request=request, amount=str(payment.amount),
-                   currency=payment.currency, reference=payment.reference, **_meta(sub))
-        if sub.institution_id:
+                   currency=payment.currency, reference=payment.reference,
+                   **(products.meta(payment) if payment.is_product else _meta(sub)))
+        if payment.is_product:
+            products.on_paid(payment, actor=actor, request=request)
+        elif sub.institution_id:
             activate_from_payment(payment, actor=actor, request=request)
         else:
             from .services import activate_if_awaiting
@@ -328,8 +332,9 @@ def reject_payment(payment, *, actor, reason, request=None):
         payment.status, payment.note = Payment.Status.FAILED, reason
         payment.save(update_fields=["status", "note", "updated_at"])
         log_action(actor, "payment.rejected", payment, request=request, amount=str(payment.amount),
-                   currency=payment.currency, reference=payment.reference, reason=reason, **_meta(sub))
-        if sub.institution_id:
+                   currency=payment.currency, reference=payment.reference, reason=reason,
+                   **(products.meta(payment) if payment.is_product else _meta(sub)))
+        if sub is not None and sub.institution_id:
             on_payment_failed(payment, actor=actor, reason=reason, request=request)
     return payment
 

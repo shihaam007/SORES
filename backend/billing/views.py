@@ -19,7 +19,7 @@ from accounts.permissions import IsSuperAdmin
 from accounts.serializers import OptionalReasonSerializer, ReasonSerializer
 from institutions.models import Institution
 
-from . import catalog, services, university
+from . import catalog, products, services, university
 from .models import Payment, Plan, Subscription
 from .serializers import (
     ChangePlanSerializer,
@@ -241,14 +241,14 @@ class AdminPaymentViewSet(
     filterset_class = PaymentFilter
     search_fields = [
         "reference", "merchant_reference", "gateway_transaction_id", "subscription__user__email",
-        "subscription__institution__name",
+        "subscription__institution__name", "user__email",
     ]
     ordering_fields = ["created_at", "amount", "paid_at"]
     ordering = ["-created_at"]
 
     def get_queryset(self):
         return Payment.objects.select_related(
-            "subscription__plan", "subscription__user", "subscription__institution", "recorded_by"
+            "subscription__plan", "subscription__user", "subscription__institution", "recorded_by", "user"
         )
 
     def perform_create(self, serializer):
@@ -264,7 +264,9 @@ class AdminPaymentViewSet(
 
     def _after_status(self, payment, *, note=""):
         """Xaaladda lacagta -> subscription-ka (isku-xidhnaan)."""
-        if payment.subscription.institution_id:
+        if payment.is_product:  # one-time product (billing/products.py): paid unlocks it; refunds stay manual
+            products.on_paid(payment, actor=self.request.user, request=self.request)
+        elif payment.subscription.institution_id:
             if payment.status == Payment.Status.PAID:
                 university.activate_from_payment(payment, actor=self.request.user, request=self.request)
             elif payment.status == Payment.Status.FAILED:

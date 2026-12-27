@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "repositories",
     "assistant",
     "forms",
+    "thesis",
 ]
 
 MIDDLEWARE = [
@@ -149,7 +150,8 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.security.SoresJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour", "paper_file": "30/hour",
-                               "admin_otp": "30/hour", "google_login": "60/hour", "form_view": "120/hour"},
+                               "admin_otp": "30/hour", "google_login": "60/hour", "form_view": "120/hour",
+                               "thesis_generate": "60/hour"},
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -220,6 +222,16 @@ HEADER_IMAGES_PER_USER_DAY = int(os.getenv("HEADER_IMAGES_PER_USER_DAY", "10"))
 # Admins change single accounts in Admin -> Subscriptions -> Change plan.
 NEW_ACCOUNT_PLAN = os.getenv("NEW_ACCOUNT_PLAN", "free")
 ACADEMIC_VERIFICATION_REQUIRED = os.getenv("ACADEMIC_VERIFICATION_REQUIRED", "").lower() in ("1", "true", "yes")
+# AI Thesis Agent (thesis/, specs/002-ai-thesis-agent): a one-time purchase, separate from plans.
+THESIS_AGENT_PRICE = os.getenv("THESIS_AGENT_PRICE", "30.00")
+THESIS_AGENT_CURRENCY = os.getenv("THESIS_AGENT_CURRENCY", "USD")
+THESIS_MAX_ACTIVE = int(os.getenv("THESIS_MAX_ACTIVE", "3"))  # active theses per person
+THESIS_JOBS_PER_DAY = int(os.getenv("THESIS_JOBS_PER_DAY", "30"))  # AI steps per person per day
+THESIS_TOKEN_BUDGET = int(os.getenv("THESIS_TOKEN_BUDGET", "2000000"))  # AI tokens per thesis
+THESIS_OPENAI_MODEL = os.getenv("THESIS_OPENAI_MODEL", "") or OPENAI_MODEL  # the writer
+THESIS_GEMINI_MODEL = os.getenv("THESIS_GEMINI_MODEL", "") or GEMINI_MODEL  # the researcher
+SEMANTIC_SCHOLAR_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")  # optional: higher rate limit
+THESIS_JOBS_INLINE = False  # tests run AI steps inside the request instead of a thread
 # Super Admin sign-in needs a 6-digit code sent to the admin's email with Resend (accounts/otp.py).
 # RESEND_API_KEY lives only in backend/.env; RESEND_FROM must be on a domain verified in Resend.
 # Without the key: in DEBUG the code is written to the server log; in production the admin cannot sign in
@@ -253,3 +265,5 @@ if "test" in sys.argv:
     ADMIN_OTP_REQUIRED = False
     # Tests expect new accounts on Free; billing/test_new_account_plan.py turns this on.
     NEW_ACCOUNT_PLAN = ""
+    # Thesis Agent steps run inside the request, so tests see their result at once.
+    THESIS_JOBS_INLINE = True
