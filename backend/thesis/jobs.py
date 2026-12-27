@@ -223,3 +223,26 @@ def run_chapter(job, report):
 @register(GenerationJob.Kind.SECTION)
 def run_section(job, report):
     return _write(job, report, section=job.target.get("section"))
+
+
+# ------------------------------------------------------------------ research runner (US3)
+NO_PAPERS = ("No papers could be found in OpenAlex, Semantic Scholar or Crossref right now. Try again later, "
+             "add keywords, or add papers by DOI.")
+
+
+@register(GenerationJob.Kind.RESEARCH)
+def run_research(job, report):
+    from . import stages
+    from .agents import research
+    from .models import Decision
+
+    thesis = job.thesis
+    try:
+        stored, usage = research.run(thesis, extra=job.target.get("extra_keywords") or "", report=report)
+    except research.NoPapers as exc:
+        raise JobFailed(NO_PAPERS) from exc
+    Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE, source=Decision.Source.AGENT,
+                            text=f"Literature search added {len(stored)} verified papers.")
+    thesis.refresh_from_db()
+    stages.papers_changed(thesis)
+    return usage

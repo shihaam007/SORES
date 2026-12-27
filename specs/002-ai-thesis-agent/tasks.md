@@ -129,20 +129,20 @@ Web app: `backend/thesis/…` (new Django app), `backend/billing/…` (small cha
 
 ### Tests for User Story 3
 
-- [ ] T043 [P] [US3] Source parser tests (OpenAlex, Semantic Scholar, Crossref, DOI resolve, OA PDF only) in `backend/thesis/tests/test_sources.py`
-- [ ] T044 [P] [US3] Research agent tests (invented IDs discarded, dedupe by DOI, fallback without AI, minimum 5 papers gate) in `backend/thesis/tests/test_research.py`
-- [ ] T045 [P] [US3] Integrity tests (unknown citations removed, reference list = cited papers, APA 7/Harvard/IEEE formatting) in `backend/thesis/tests/test_integrity.py`
+- [X] T043 [P] [US3] Source parser tests (OpenAlex, Semantic Scholar, Crossref, DOI resolve, OA PDF only) in `backend/thesis/tests/test_sources.py`
+- [X] T044 [P] [US3] Research agent tests (invented IDs discarded, dedupe by DOI, fallback without AI, minimum 5 papers gate) in `backend/thesis/tests/test_research.py`
+- [X] T045 [P] [US3] Integrity tests (unknown citations removed, reference list = cited papers, APA 7/Harvard/IEEE formatting) in `backend/thesis/tests/test_integrity.py`
 
 ### Implementation for User Story 3
 
-- [ ] T046 [US3] Create model `SourcePaper` per data-model.md `SourcePaper.thesis`, `SourcePaper.doi`, `SourcePaper.source`, `SourcePaper.source_id`, `SourcePaper.title`, `SourcePaper.authors`, `SourcePaper.year`, `SourcePaper.venue`, `SourcePaper.abstract`, `SourcePaper.url`, `SourcePaper.pdf_url`, `SourcePaper.is_open_access`, `SourcePaper.fulltext_excerpt`, `SourcePaper.relevance`, `SourcePaper.included`, `SourcePaper.added_by`, `SourcePaper.number` in `backend/thesis/models.py` plus migration
-- [ ] T047 [US3] Sources: reuse `search_openalex` / `search_crossref` from `backend/research/literature.py`, add Semantic Scholar search and DOI lookup (optional key, 1 req/s throttle, backoff), `resolve_doi`, OA full-text via `research.literature.pdf_text`, in `backend/thesis/agents/sources.py`
-- [ ] T048 [US3] Research agent (LangGraph: plan_queries → tool calls → verify → rank → store; Gemini returns IDs only; deterministic fallback) in `backend/thesis/agents/research.py`
-- [ ] T049 [US3] Integrity module: citation check and removal, reference formatting from metadata (APA 7 reuse of `research.literature.apa`, plus Harvard and IEEE) in `backend/thesis/agents/integrity.py`
-- [ ] T050 [US3] Chapter Two writer prompts using numbered included papers; job kind `research` in `backend/thesis/agents/writer.py` and `backend/thesis/jobs.py`
-- [ ] T051 [US3] Endpoints `…/research`, `…/papers` (list, add by DOI with verification, include/exclude) in `backend/thesis/views.py` and `backend/thesis/urls.py`
-- [ ] T052 [P] [US3] Papers page (source badge, DOI/link, OA flag, include toggle, add DOI) in `frontend/src/app/(app)/thesis/[id]/papers/page.tsx` and `frontend/src/components/thesis/PaperList.tsx`
-- [ ] T053 [US3] Show citations as links to papers and the reference list in the chapter editor in `frontend/src/components/thesis/ChapterEditor.tsx`
+- [X] T046 [US3] Create model `SourcePaper` per data-model.md `SourcePaper.thesis`, `SourcePaper.doi`, `SourcePaper.source`, `SourcePaper.source_id`, `SourcePaper.title`, `SourcePaper.authors`, `SourcePaper.year`, `SourcePaper.venue`, `SourcePaper.abstract`, `SourcePaper.url`, `SourcePaper.pdf_url`, `SourcePaper.is_open_access`, `SourcePaper.fulltext_excerpt`, `SourcePaper.relevance`, `SourcePaper.included`, `SourcePaper.added_by`, `SourcePaper.number` in `backend/thesis/models.py` plus migration
+- [X] T047 [US3] Sources: reuse `search_openalex` / `search_crossref` from `backend/research/literature.py`, add Semantic Scholar search and DOI lookup (optional key, 1 req/s throttle, backoff), `resolve_doi`, OA full-text via `research.literature.pdf_text`, in `backend/thesis/agents/sources.py`
+- [X] T048 [US3] Research agent (LangGraph: plan_queries → tool calls → verify → rank → store; Gemini returns IDs only; deterministic fallback) in `backend/thesis/agents/research.py`
+- [X] T049 [US3] Integrity module: citation check and removal, reference formatting from metadata (APA 7 reuse of `research.literature.apa`, plus Harvard and IEEE) in `backend/thesis/agents/integrity.py`
+- [X] T050 [US3] Chapter Two writer prompts using numbered included papers; job kind `research` in `backend/thesis/agents/writer.py` and `backend/thesis/jobs.py`
+- [X] T051 [US3] Endpoints `…/research`, `…/papers` (list, add by DOI with verification, include/exclude) in `backend/thesis/views.py` and `backend/thesis/urls.py`
+- [X] T052 [P] [US3] Papers page (source badge, DOI/link, OA flag, include toggle, add DOI) in `frontend/src/app/(app)/thesis/[id]/papers/page.tsx` and `frontend/src/components/thesis/PaperList.tsx`
+- [X] T053 [US3] Show citations as links to papers and the reference list in the chapter editor in `frontend/src/components/thesis/ChapterEditor.tsx`
 
 **Checkpoint**: Chapters 1–2 work with verified references.
 

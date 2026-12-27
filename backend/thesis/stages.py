@@ -163,3 +163,10 @@ def next_actions(thesis):
 
 def can_change(thesis):
     return thesis.status == Thesis.Status.ACTIVE
+
+
+def papers_changed(thesis):
+    """Enough included papers move the thesis from the research step to Chapter 2 (forward only)."""
+    if thesis.stage == Stage.RESEARCH and is_approved(thesis, 1) and included_papers(thesis) >= MIN_PAPERS:
+        return advance(thesis, Stage.CH2)
+    return False

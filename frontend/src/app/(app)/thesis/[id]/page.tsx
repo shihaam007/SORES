@@ -165,15 +165,28 @@ export default function ThesisWorkspacePage() {
 }
 
 function NextStep({ thesis, tx }: { thesis: ThesisDetail; tx: WorkText }) {
-  let text = "";
   const ch1 = thesis.chapters.find((c) => c.number === 1);
+  const papersOpen = !!ch1?.approved_version;
+  let text = "";
   if (thesis.stage === "ch1" && ch1?.current_version && !ch1.approved_version) text = tx.work.needs.approve_chapter_1;
-  else if (thesis.stage === "research") text = tx.work.researchSoon;
-  if (!text) return null;
+  else if (thesis.stage === "research") text = thesis.papers.included >= thesis.papers.min ? tx.papers.ready : tx.work.researchSoon;
+  if (!text && !papersOpen) return null;
   return (
-    <Card className="p-4">
-      <p className="text-sm font-semibold text-primary">{tx.work.next}</p>
-      <p className="mt-1 text-sm text-muted">{text}</p>
+    <Card className="space-y-3 p-4">
+      {text && (
+        <div>
+          <p className="text-sm font-semibold text-primary">{tx.work.next}</p>
+          <p className="mt-1 text-sm text-muted">{text}</p>
+        </div>
+      )}
+      {papersOpen && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">{tx.work.papersCount(thesis.papers.included, thesis.papers.min)}</p>
+          <Link href={`/thesis/${thesis.id}/papers`} className={buttonClass(thesis.stage === "research" ? "primary" : "outline", "sm")}>
+            {tx.work.papersLink}
+          </Link>
+        </div>
+      )}
     </Card>
   );
 }

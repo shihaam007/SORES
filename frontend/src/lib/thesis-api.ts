@@ -142,6 +142,7 @@ export interface ThesisDetail extends Required<Omit<ThesisInput, "format" | "det
   has_guideline: boolean;
   guideline_chars: number;
   tokens_used: number;
+  papers: { total: number; included: number; min: number };
   chapters: ChapterBrief[];
   job: ThesisJob | null;
   last_job: ThesisJob | null;
@@ -173,6 +174,43 @@ export interface ChapterData extends ChapterBrief {
   job: ThesisJob | null;
   last_job: ThesisJob | null;
   can_write: { ok: boolean; needs: string | null };
+  read_only: boolean;
+  cited: Record<string, { title: string; year: number | null; authors: string[]; url: string; doi: string }>;
+  references: { number: number; text: string }[];
+  citation_style: "apa7" | "harvard" | "ieee";
+}
+
+export interface ThesisPaper {
+  id: string;
+  number: number;
+  doi: string;
+  source: "openalex" | "semantic_scholar" | "crossref";
+  source_id: string;
+  title: string;
+  authors: string[];
+  year: number | null;
+  venue: string;
+  abstract: string;
+  url: string;
+  pdf_url: string;
+  is_open_access: boolean;
+  has_fulltext: boolean;
+  relevance: number;
+  reason: string;
+  included: boolean;
+  added_by: "agent" | "student_doi";
+  reference: string;
+}
+
+export interface ThesisPapers {
+  papers: ThesisPaper[];
+  total: number;
+  included: number;
+  min: number;
+  job: ThesisJob | null;
+  last_job: ThesisJob | null;
+  can_research: boolean;
+  stage: ThesisStage;
   read_only: boolean;
 }
 
@@ -215,4 +253,10 @@ export const thesisWorkApi = {
   approve: (id: string, n: number, version: number) =>
     api<{ thesis: ThesisDetail; chapter: ChapterData }>(`${T(id)}/chapters/${n}/approve`, json({ version })),
   job: (jobId: string) => api<ThesisJob>(`/thesis/jobs/${jobId}`),
+  research: (id: string, extraKeywords = "") =>
+    api<{ job: ThesisJob }>(`${T(id)}/research`, json({ extra_keywords: extraKeywords })),
+  papers: (id: string) => api<ThesisPapers>(`${T(id)}/papers`),
+  addPaper: (id: string, doi: string) => api<ThesisPaper>(`${T(id)}/papers`, json({ doi })),
+  setIncluded: (id: string, pid: string, included: boolean) =>
+    api<ThesisPaper>(`${T(id)}/papers/${pid}`, send("PATCH", { included })),
 };

@@ -6,7 +6,7 @@ and the chapter editor use (contracts/api.md "Theses", "Chapters").
 from rest_framework import serializers
 
 from . import jobs, stages
-from .agents import outline
+from .agents import integrity, outline
 from .models import Chapter, Decision, Thesis
 
 FORMAT_KEYS = {"font": str, "font_size": (int, float), "line_spacing": (int, float), "margins": str,
@@ -93,8 +93,33 @@ def chapter_brief(chapter):
     }
 
 
+def paper_out(p):
+    return {
+        "id": str(p.pk), "number": p.number, "doi": p.doi or "", "source": p.source, "source_id": p.source_id,
+        "title": p.title, "authors": p.authors, "year": p.year, "venue": p.venue, "abstract": p.abstract[:1500],
+        "url": p.url, "pdf_url": p.pdf_url, "is_open_access": p.is_open_access,
+        "has_fulltext": bool(p.fulltext_excerpt), "relevance": p.relevance, "reason": p.relevance_reason,
+        "included": p.included, "added_by": p.added_by, "reference": integrity.reference(p, "apa7"),
+    }
+
+
+def papers_summary(thesis):
+    return {"total": thesis.papers.count(), "included": stages.included_papers(thesis), "min": stages.MIN_PAPERS}
+
+
+def _citations(thesis, chapter):
+    """The papers cited in the current draft (for links in the editor) and their reference list."""
+    sections = chapter.current_version.sections if chapter.current_version_id else []
+    nums = integrity.cited_in_sections(sections)
+    papers = list(thesis.papers.filter(number__in=nums, included=True))
+    cited = {str(p.number): {"title": p.title, "year": p.year, "authors": p.authors[:3], "url": p.url,
+                             "doi": p.doi or ""} for p in papers}
+    return cited, integrity.reference_list(papers, thesis.citation_style)
+
+
 def chapter_out(thesis, chapter):
     lang = thesis.language
+    cited, references = _citations(thesis, chapter)
     job = jobs.open_job(thesis)
     last = thesis.jobs.filter(kind__in=["chapter", "section"], target__chapter=chapter.number).first()
     return {
@@ -106,6 +131,9 @@ def chapter_out(thesis, chapter):
         "job": jobs.out(job),
         "last_job": jobs.out(last),
         "can_write": _can_write(thesis, chapter.number),
+        "cited": cited,
+        "references": references,
+        "citation_style": thesis.citation_style,
     }
 
 
@@ -125,6 +153,7 @@ def thesis_out(thesis, *, read_only=False):
         "has_guideline": bool(thesis.guideline_file),
         "guideline_chars": len(thesis.guideline_text or ""),
         "tokens_used": thesis.tokens_used,
+        "papers": papers_summary(thesis),
         "chapters": [{**chapter_brief(c), "title": outline.chapter_title(c.number, thesis.language)}
                      for c in chapters],
         "job": jobs.out(jobs.open_job(thesis)),
@@ -165,3 +194,15 @@ class InstructionSerializer(serializers.Serializer):
 class ApproveSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)
 
+
+
+class ResearchSerializer(serializers.Serializer):
+    extra_keywords = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
+
+
+class PaperAddSerializer(serializers.Serializer):
+    doi = serializers.CharField(max_length=300)
+
+
+class PaperUpdateSerializer(serializers.Serializer):
+    included = serializers.BooleanField()

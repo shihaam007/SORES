@@ -12,17 +12,17 @@ chapter written so far. The rules forbid invented numbers, quotations and refere
 return the usage, which the job runner records.
 """
 
-import re
 
 from django.db import transaction
 
 from thesis.models import Chapter, ChapterVersion, Decision
 
-from . import llm, outline
+from . import integrity, llm, outline
 
 LANGUAGES = {"en": "English", "so": "Somali (af-Soomaali)", "ar": "Arabic"}
 STYLES = {"apa7": "APA 7th edition", "harvard": "Harvard", "ieee": "IEEE"}
-CITE = re.compile(r"\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]")
+CITE = integrity.CITE
+clean_citations = integrity.clean_citations
 SUMMARY_MAX = 3000
 
 
@@ -41,26 +41,6 @@ def papers(thesis):
     if rel is None:
         return []
     return [(p.number, p) for p in rel.filter(included=True).order_by("number")]
-
-
-def clean_citations(text, allowed):
-    """Drop citation numbers that are not stored papers; a bracket left empty disappears (FR-018)."""
-
-    def keep(match):
-        nums = []
-        for part in re.split(r"\s*,\s*", match.group(1)):
-            bounds = re.split(r"\s*[–-]\s*", part)
-            if len(bounds) == 2 and all(b.isdigit() for b in bounds):
-                lo, hi = int(bounds[0]), int(bounds[1])
-                rng = range(lo, hi + 1) if 0 < hi - lo < 20 else [lo, hi]
-                nums += [n for n in rng if n in allowed]
-            elif part.isdigit() and int(part) in allowed:
-                nums.append(int(part))
-        nums = list(dict.fromkeys(nums))
-        return "[" + ", ".join(map(str, nums)) + "]" if nums else ""
-
-    text = CITE.sub(keep, text or "")
-    return re.sub(r"[ \t]+([.,;:])", r"\1", re.sub(r"[ \t]{2,}", " ", text)).strip()
 
 
 def _settings_block(thesis):
@@ -104,7 +84,8 @@ def context(thesis, number, written=None):
         listed = []
         for n, p in found:
             authors = ", ".join((p.authors or [])[:3]) if isinstance(p.authors, list) else ""
-            listed.append(f"[{n}] {p.title} — {authors} ({p.year or 'n.d.'}). {(p.abstract or '')[:600]}")
+            text = p.abstract or p.fulltext_excerpt or "No abstract available: cite only for what the title states."
+            listed.append(f"[{n}] {p.title} — {authors} ({p.year or 'n.d.'}). {text[:700]}")
         parts.append(llm.quote("verified_papers", "\n".join(listed), 16000))
     if written:
         parts.append(llm.quote("this_chapter_so_far",
@@ -129,6 +110,10 @@ def _system(thesis, number, spec, cite_ok):
     else:
         rules.append("No verified papers exist yet for this thesis: do not cite any source and do not write a "
                      "reference list. Evidence is added after the literature search.")
+    if cite_ok and number == 2:
+        rules.append("This is the literature review: build every paragraph on the verified papers and cite them. "
+                     "Report only what each paper's abstract says it found; do not add findings, numbers or "
+                     "methods that are not in the data block.")
     rules.append("Follow the university requirements and guideline when they apply to this section, and respect "
                  "every decision listed.")
     rules.append('Return JSON only: {"body_markdown": "..."}. Use paragraphs and, where natural, numbered or '
@@ -165,7 +150,7 @@ def _write_section(thesis, number, spec, ctx, total, *, instruction="", previous
     if not isinstance(body, str) or not body.strip():
         raise WriterUnavailable(total)
     body = clean_citations(body, allowed)[:30000]
-    cited = {int(n) for group in CITE.findall(body) for n in re.findall(r"\d+", group)}
+    cited = set(integrity.cited_numbers(body))
     return {
         "key": spec["key"],
         "title": outline.title(spec, thesis.language),
