@@ -111,6 +111,7 @@ class Thesis(TimeStampedModel):
     proposal_status = models.CharField(max_length=20, choices=ProposalStatus.choices,
                                        default=ProposalStatus.NOT_SUBMITTED)
     tokens_used = models.PositiveBigIntegerField(default=0)
+    abstract = models.TextField(max_length=5000, blank=True, default="")  # written when the book is built
 
     class Meta:
         db_table = "theses"

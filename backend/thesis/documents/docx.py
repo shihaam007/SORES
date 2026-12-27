@@ -10,7 +10,9 @@ WordprocessingML parts, like forms/xlsx.py does for Excel.
      "references": {"title", "items": [text, ...]}, "language"}
 
 Blocks: {"type": "p", "runs": [(text, {"bold", "italic", "mark"})]}, {"type": "li", "ordered", "n", "runs"},
-{"type": "table", "title", "columns", "rows", "note"}.
+{"type": "table", "label", "title", "columns", "rows", "note"}, {"type": "figure", "label", "title", "chart"}
+(the chart is drawn as a PNG and embedded). The book adds "declaration", "approval", "abstract", "lists"
+and "appendices" (see book.assemble).
 
 What Word gets: page size A4, margins / font / size / line spacing from the thesis settings,
 Heading 1-2 styles (so the table of contents works), a TOC field Word fills when the file opens
@@ -26,6 +28,12 @@ from xml.sax.saxutils import escape
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+PIC_NS = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+IMAGE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
+EMU_PER_INCH = 914400
+FIGURE_WIDTH_IN = 6.0
 
 DEFAULT_FORMAT = {"font": "Times New Roman", "font_size": 12, "line_spacing": 1.5, "margins": "2.54cm",
                   "heading_numbering": True}
@@ -137,7 +145,8 @@ def table(block, number):
     body = "".join("<w:tr>" + "".join(cell(v) for v in (r + [""] * len(cols))[:len(cols)]) + "</w:tr>" for r in rows)
     borders = "".join(f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="808080"/>'
                       for side in ("top", "left", "bottom", "right", "insideH", "insideV"))
-    caption = para(run(f"Table {number}: ", bold=True) + run(block.get("title", "")), style="Caption", keep_next=True)
+    label = block.get("label") or f"Table {number}"
+    caption = para(run(f"{label}: ", bold=True) + run(block.get("title", "")), style="Caption", keep_next=True)
     xml = (f'{caption}<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/>'
            f'<w:tblBorders>{borders}</w:tblBorders></w:tblPr><w:tblGrid>{grid}</w:tblGrid>{head}{body}</w:tbl>')
     if block.get("note"):
@@ -145,50 +154,150 @@ def table(block, number):
     return xml
 
 
-# ------------------------------------------------------------------ the document
-def body(doc, f):
-    rtl = doc.get("language") == "ar"
-    parts = []
-    front = doc.get("front") or []
-    parts.append(para("", spacing_after=2400))
-    parts.append(para(run(doc.get("title", ""), bold=True, size=f["font_size"] + 4, caps=True), align="center",
+def png_size(data):
+    """(width, height) in pixels from a PNG header, or None."""
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def picture(rel_id, number, size, width_in=FIGURE_WIDTH_IN):
+    """An inline picture run, FIGURE_WIDTH_IN wide, keeping the image's aspect ratio."""
+    w, h = size
+    cx = int(width_in * EMU_PER_INCH)
+    cy = int(cx * h / max(1, w))
+    return (f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
+            f'<wp:docPr id="{number}" name="Figure {number}"/><wp:cNvGraphicFramePr>'
+            f'<a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            f'<a:graphic><a:graphicData uri="{PIC_NS}"><pic:pic><pic:nvPicPr>'
+            f'<pic:cNvPr id="{number}" name="image{number}.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+            f'<pic:blipFill><a:blip r:embed="{rel_id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+            f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+            f'</wp:inline></w:drawing></w:r>')
+
+
+class Body:
+    """document.xml, built part by part; figures add their PNG to `media` (name -> bytes)."""
+
+    def __init__(self, doc, f):
+        self.doc, self.f, self.rtl = doc, f, doc.get("language") == "ar"
+        self.parts, self.media, self.table_no = [], {}, 0
+
+    def add(self, xml):
+        self.parts.append(xml)
+
+    def heading1(self, text, *, page_break=True):
+        self.add(para(run(text, bold=True), style="Heading1", align="center", page_break_before=page_break,
+                      keep_next=True, rtl=self.rtl))
+
+    def front_heading(self, text):
+        """A front-matter heading (declaration, abstract, lists): a new page, not in the table of contents."""
+        self.add(para(run(text, bold=True), style="TOCHeading", align="center", page_break_before=True, rtl=self.rtl))
+
+    def figure(self, b):
+        from thesis.analysis import charts
+
+        try:
+            data = charts.png(b["chart"]) if b.get("chart") else b.get("png", b"")
+        except Exception:  # a chart that cannot be drawn leaves its caption and a marker, not a broken file
+            data = b""
+        size = png_size(data) if data else None
+        if size:
+            n = len(self.media) + 1
+            self.media[f"image{n}.png"] = data
+            self.add(para(picture(f"rIdImg{n}", n, size), align="center", keep_next=True))
+        else:
+            self.add(para(run("[Add: figure]", mark=True), align="center", keep_next=True))
+        self.add(para(run(f"{b.get('label', '')}: ", bold=True) + run(b.get("title", "")), style="Caption",
+                      align="center", rtl=self.rtl))
+
+    def blocks(self, items):
+        for b in items or []:
+            if b["type"] == "p":
+                self.add(para(_runs(b["runs"]), style="BodyText", align="both" if not self.rtl else None,
+                              rtl=self.rtl))
+            elif b["type"] == "li":
+                marker = f"{b.get('n', 1)}." if b.get("ordered") else "•"
+                indent = 720 + 360 * int(b.get("level", 0) or 0)
+                self.add(para(run(f"{marker}\t") + _runs(b["runs"]), style="ListText", indent=indent,
+                              hanging=360, rtl=self.rtl))
+            elif b["type"] == "table":
+                self.table_no += 1
+                self.add(table(b, self.table_no))
+            elif b["type"] == "figure":
+                self.figure(b)
+
+    def front_matter(self):
+        doc = self.doc
+        for key in ("declaration", "approval"):
+            part = doc.get(key)
+            if part:
+                self.front_heading(part["title"])
+                self.add(para(_runs(part["runs"]), style="BodyText", align="both" if not self.rtl else None,
+                              rtl=self.rtl, spacing_after=600))
+                for line in part.get("lines") or []:
+                    self.add(para(run(line), spacing_after=360, rtl=self.rtl))
+        if doc.get("abstract"):
+            self.front_heading(doc["abstract"]["title"])
+            self.add(para(_runs(doc["abstract"]["runs"]), style="BodyText", align="both" if not self.rtl else None,
+                          rtl=self.rtl))
+
+    def lists(self):
+        for key in ("tables", "figures"):
+            part = (self.doc.get("lists") or {}).get(key)
+            if part and part.get("items"):
+                self.front_heading(part["title"])
+                for item in part["items"]:
+                    self.add(para(run(f"{item['label']}: ", bold=True) + run(item.get("title", "")),
+                                  style="ListText", rtl=self.rtl))
+
+    def xml(self):
+        doc, f, rtl = self.doc, self.f, self.rtl
+        self.add(para("", spacing_after=2400))
+        self.add(para(run(doc.get("title", ""), bold=True, size=f["font_size"] + 4, caps=True), align="center",
                       spacing_after=600, rtl=rtl))
-    for line in front:
-        parts.append(para(run(line), align="center", spacing_after=240, rtl=rtl))
-    parts.append(page_break())
-    parts.append(toc(doc.get("toc_title", "Table of Contents")))
-    numbering = bool(f.get("heading_numbering", True))
-    table_no = 0
-    for ch in doc.get("chapters") or []:
-        parts.append(para(run(ch.get("label", ""), bold=True), style="Heading1", align="center",
-                          page_break_before=True, keep_next=True, rtl=rtl))
-        parts.append(para(run(ch.get("title", ""), bold=True), style="Title2", align="center", rtl=rtl))
-        for s in ch.get("sections") or []:
-            heading = f"{s['number']} {s['title']}" if numbering and s.get("number") else s.get("title", "")
-            parts.append(para(run(heading), style="Heading2", keep_next=True, rtl=rtl))
-            for b in s.get("blocks") or []:
-                if b["type"] == "p":
-                    parts.append(para(_runs(b["runs"]), style="BodyText", align="both" if not rtl else None, rtl=rtl))
-                elif b["type"] == "li":
-                    marker = f"{b.get('n', 1)}." if b.get("ordered") else "•"
-                    parts.append(para(run(f"{marker}\t") + _runs(b["runs"]), style="ListText", indent=720,
-                                      hanging=360, rtl=rtl))
-                elif b["type"] == "table":
-                    table_no += 1
-                    parts.append(table(b, table_no))
-    refs = doc.get("references") or {}
-    if refs.get("items"):
-        parts.append(para(run(refs.get("title", "References"), bold=True), style="Heading1", align="center",
-                          page_break_before=True, rtl=rtl))
-        for item in refs["items"]:
-            parts.append(para(run(item), style="Reference", indent=720, hanging=720, rtl=rtl))
-    m = twips(f["margins"])
-    sect = (f'<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/>'
-            f'<w:pgSz w:w="11906" w:h="16838"/>'
-            f'<w:pgMar w:top="{m}" w:right="{m}" w:bottom="{m}" w:left="{m}" w:header="708" w:footer="708" w:gutter="0"/>'
-            f'<w:titlePg/></w:sectPr>')
-    return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            f'<w:document xmlns:w="{W_NS}" xmlns:r="{R_NS}"><w:body>{"".join(parts)}{sect}</w:body></w:document>')
+        for line in doc.get("front") or []:
+            self.add(para(run(line), align="center", spacing_after=240, rtl=rtl))
+        self.front_matter()
+        self.add(page_break())
+        self.add(toc(doc.get("toc_title", "Table of Contents")))
+        self.lists()
+        numbering = bool(f.get("heading_numbering", True))
+        for ch in doc.get("chapters") or []:
+            self.heading1(ch.get("label", ""))
+            self.add(para(run(ch.get("title", ""), bold=True), style="Title2", align="center", rtl=rtl))
+            for s in ch.get("sections") or []:
+                heading = f"{s['number']} {s['title']}" if numbering and s.get("number") else s.get("title", "")
+                self.add(para(run(heading), style="Heading2", keep_next=True, rtl=rtl))
+                self.blocks(s.get("blocks"))
+        refs = doc.get("references") or {}
+        if refs.get("items"):
+            self.heading1(refs.get("title", "References"))
+            for item in refs["items"]:
+                self.add(para(run(item), style="Reference", indent=720, hanging=720, rtl=rtl))
+        for app in doc.get("appendices") or []:
+            self.heading1(f"{app['label']}: {app['title']}")
+            self.blocks(app.get("blocks"))
+        return self.document()
+
+    def document(self):
+        f = self.f
+        m = twips(f["margins"])
+        sect = (f'<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/>'
+                f'<w:pgSz w:w="11906" w:h="16838"/>'
+                f'<w:pgMar w:top="{m}" w:right="{m}" w:bottom="{m}" w:left="{m}" w:header="708" w:footer="708" '
+                f'w:gutter="0"/>'
+                f'<w:titlePg/></w:sectPr>')
+        return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                f'<w:document xmlns:w="{W_NS}" xmlns:r="{R_NS}" xmlns:wp="{WP_NS}" xmlns:a="{A_NS}" '
+                f'xmlns:pic="{PIC_NS}"><w:body>{"".join(self.parts)}{sect}</w:body></w:document>')
+
+
+def body(doc, f):
+    """(document.xml, media) for an assembled document."""
+    b = Body(doc, f)
+    return b.xml(), b.media
 
 
 def styles(f):
@@ -260,6 +369,7 @@ ROOT_RELS = (
 DOC_RELS = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '{images}'
     '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" '
     'Target="styles.xml"/>'
     '<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" '
@@ -288,8 +398,13 @@ def build(doc):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", CONTENT_TYPES)
         z.writestr("_rels/.rels", ROOT_RELS)
-        z.writestr("word/_rels/document.xml.rels", DOC_RELS)
-        z.writestr("word/document.xml", body(doc, f))
+        xml, media = body(doc, f)
+        images = "".join(f'<Relationship Id="rIdImg{n}" Type="{IMAGE_REL}" Target="media/{name}"/>'
+                         for n, name in enumerate(media, start=1))
+        z.writestr("word/_rels/document.xml.rels", DOC_RELS.replace("{images}", images))
+        z.writestr("word/document.xml", xml)
+        for name, data in media.items():
+            z.writestr(f"word/media/{name}", data)
         z.writestr("word/styles.xml", styles(f))
         z.writestr("word/settings.xml", SETTINGS)
         z.writestr("word/footer1.xml", FOOTER)

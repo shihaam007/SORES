@@ -210,3 +210,51 @@
 
 - Migration `thesis 0005_datasets` runs on deploy (Neon: `manage.py migrate`).
 - No new settings or keys.
+
+## Run 6: US6 Chapter Five and the thesis book (T079–T082)
+
+### What was built
+
+- **Thesis language for computed results** (`thesis/analysis/words.py`): table titles, column headers, notes, results, skip reasons and data-problem messages in en/so/ar. `stats.py` returns a skip code (`out["skip"]`), and `plan.py` / `data.detect` translate it. Captions are "Table 4.n" / "Shaxda 4.n" / "الجدول 4.n". Numbers stay in Western digits, so the number guard is unchanged. This closes the Run 5 deviation.
+- **Chapter 5 writer**: gets the computed results and the approved Chapter 4 text. It summarises the findings objective by objective, then gives conclusions, recommendations and further research, and adds nothing new. The number guard also applies to Chapter 5.
+- **Abstract**: `writer.abstract` writes up to 300 words from the approved chapters, using only numbers from the computed results and no citations. The book job writes it and saves it in `Thesis.abstract` (migration `0006_thesis_abstract`). When no AI answers, the last abstract stays, or the book shows an `[Add: abstract]` marker.
+- **Book assembly** (`book.assemble(thesis, "book")`), in this order:
+  - title page
+  - declaration and approval placeholders (en/so/ar, with marks where the student must check the wording or sign)
+  - abstract
+  - table of contents
+  - list of tables and list of figures
+  - Chapters 1–5 (approved versions only), with Chapter 4's computed tables and figures placed where the chapter put them
+  - references
+  - Appendix A, the questionnaire from the linked SORES form (numbered questions with choices, scales and grids)
+- **Table numbering**: every table carries a label. Tables written in the chapter text are numbered within their chapter (the proposal now shows "Table 1.1"). In Chapter 4 they are numbered after the computed tables.
+- **Word file** (`docx.py`): charts are embedded as PNG (`word/media/imageN.png`, image relationships, inline drawing 6 in wide). It also has front-matter pages, the lists of tables and figures, and the appendices.
+- **Book stage**: building the book moves the thesis to `complete`. Its status stays active, so a chapter can still be edited, approved again and the book rebuilt.
+- **Frontend**:
+  - Workspace book card: the list of chapters still missing approval (with links; outdated chapters are flagged), then create, download (`…-thesis.docx`) and print.
+  - The print view supports `kind=book`: front pages, lists, charts loaded with the student's session, and appendices.
+  - The bold "Total" row is now the last row of frequency tables, so it works in every language.
+  - Texts are in en/so/ar, plus the job step "abstract".
+
+### Deviations
+
+- The declaration and approval pages are generic placeholders marked for the student to check against the university template. They are not taken from the uploaded guideline.
+- Lists of tables and figures are static lists of captions, without page numbers. The table of contents is a Word field filled when the file opens.
+
+### Checks
+
+- Backend: 537 tests OK on SQLite, `makemigrations --check` clean. The 11 new tests are in `test_book.py`:
+  - book structure, Somali words, Word images, the PNG header
+  - Chapter 5 number guard
+  - the book gate, building the abstract and completing the thesis, the book without AI, owner only
+- Frontend: `tsc` and `eslint` clean, `npm run build` OK.
+- Browser (local SQLite servers, fake AI): 24/24 checks, no console errors.
+  - Missing-approval list, then Chapter 5 written (invented "64.2%" removed) and approved.
+  - Book built: stage `complete`, Word download with an embedded chart.
+  - Print view: declaration, approval, abstract (invented number and citation removed), lists, captions, chart, appendix questionnaire.
+  - Somali at 390 px with no page overflow.
+
+### Server steps when merged
+
+- Migration `thesis 0006_thesis_abstract` runs on deploy (Neon: `manage.py migrate`).
+- No new settings or keys.

@@ -168,8 +168,21 @@ export interface ThesisDocument {
 export type PrintRun = [string, { bold?: boolean; italic?: boolean; mark?: boolean }];
 export type PrintBlock =
   | { type: "p"; runs: PrintRun[] }
-  | { type: "li"; ordered: boolean; n: number; runs: PrintRun[] }
-  | { type: "table"; title: string; columns: string[]; rows: string[][]; note?: string };
+  | { type: "li"; ordered: boolean; n: number; level?: number; runs: PrintRun[] }
+  | { type: "table"; label?: string; title: string; columns: string[]; rows: string[][]; note?: string }
+  | { type: "figure"; id: string; label: string; title: string };
+
+/** A front-matter page of the book (declaration, approval): text and lines to sign. */
+export interface PrintPage {
+  title: string;
+  runs: PrintRun[];
+  lines?: string[];
+}
+
+export interface PrintList {
+  title: string;
+  items: { label: string; title: string }[];
+}
 
 export interface PrintDocument {
   kind: "proposal" | "book";
@@ -182,6 +195,12 @@ export interface PrintDocument {
   chapters: { number: number; label: string; title: string; sections: { number: string; title: string; blocks: PrintBlock[] }[] }[];
   references: { title: string; items: string[] };
   versions: Record<string, string>;
+  /** The book only (kind=book). */
+  declaration?: PrintPage;
+  approval?: PrintPage;
+  abstract?: PrintPage;
+  lists?: { tables: PrintList; figures: PrintList };
+  appendices?: { label: string; title: string; blocks: PrintBlock[] }[];
 }
 
 export interface ChapterSection {

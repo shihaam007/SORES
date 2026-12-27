@@ -289,17 +289,37 @@ def run_document(job, report):
     from .documents import book, docx
     from .models import ThesisDocument
 
+    from . import stages
+    from .agents import writer
+    from .models import Decision, Stage
+
     thesis = job.thesis
     kind = job.target.get("kind") or ThesisDocument.Kind.PROPOSAL
-    report("assembling", 20)
+    usage = {"provider": "none", "input_tokens": 0, "output_tokens": 0}
+    if kind == ThesisDocument.Kind.BOOK:
+        # The abstract is written from the approved chapters each time the book is built; when no AI
+        # answers, the last abstract stays (or the book shows an [Add: abstract] marker).
+        report("abstract", 10)
+        try:
+            text, usage = writer.abstract(thesis)
+        except writer.WriterUnavailable as exc:
+            usage = {**usage, **(exc.usage or {})}
+        else:
+            thesis.abstract = text
+            thesis.save(update_fields=["abstract", "updated_at"])
+    report("assembling", 40)
     doc = book.assemble(thesis, kind)
-    report("writing", 60)
+    report("writing", 70)
     data = docx.build(doc)
     item = ThesisDocument(thesis=thesis, kind=kind, format="docx", versions=doc["versions"])
     item.file.save(f"{uuid.uuid4().hex}.docx", ContentFile(data), save=False)
     item.save()
     GenerationJob.objects.filter(pk=job.pk).update(target={**job.target, "document_id": str(item.pk)})
-    return {"provider": "none", "input_tokens": 0, "output_tokens": 0}
+    if kind == ThesisDocument.Kind.BOOK:
+        if stages.advance(thesis, Stage.COMPLETE):
+            Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE,
+                                    source=Decision.Source.AGENT, text="Thesis book built from the five approved chapters.")
+    return usage
 
 
 # ------------------------------------------------------------------ analysis (US5)

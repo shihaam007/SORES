@@ -222,10 +222,10 @@ Web app: `backend/thesis/…` (new Django app), `backend/billing/…` (small cha
 
 **Independent Test**: With five approved chapters, download the book DOCX and check order, numbering, lists of tables/figures, references and appendices; generation refused while any chapter is unapproved.
 
-- [ ] T079 [P] [US6] Tests for the book gate and assembled structure (front matter, abstract, lists, chapters, references, appendices incl. questionnaire) in `backend/thesis/tests/test_book.py`
-- [ ] T080 [US6] Chapter Five prompts (summary, conclusions, recommendations, further research; only from approved chapters) in `backend/thesis/agents/writer.py`
-- [ ] T081 [US6] Abstract generation and full book assembly (title page, declaration/approval placeholders, TOC, list of tables, list of figures, chapters, references, appendices) in `backend/thesis/documents/book.py`
-- [ ] T082 [US6] Book actions, missing-approval list and download in `frontend/src/app/(app)/thesis/[id]/page.tsx` and print view support for `kind=book` in `frontend/src/app/(app)/thesis/[id]/print/page.tsx`
+- [X] T079 [P] [US6] Tests for the book gate and assembled structure (front matter, abstract, lists, chapters, references, appendices incl. questionnaire) in `backend/thesis/tests/test_book.py`
+- [X] T080 [US6] Chapter Five prompts (summary, conclusions, recommendations, further research; only from approved chapters) in `backend/thesis/agents/writer.py`
+- [X] T081 [US6] Abstract generation and full book assembly (title page, declaration/approval placeholders, TOC, list of tables, list of figures, chapters, references, appendices) in `backend/thesis/documents/book.py`
+- [X] T082 [US6] Book actions, missing-approval list and download in `frontend/src/app/(app)/thesis/[id]/page.tsx` and print view support for `kind=book` in `frontend/src/app/(app)/thesis/[id]/print/page.tsx`
 
 **Checkpoint**: The full Thesis Book can be produced.
 

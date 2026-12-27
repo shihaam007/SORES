@@ -23,6 +23,8 @@ from rest_framework import serializers
 from forms import files as form_files
 from forms import importer
 
+from .words import w
+
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 20000
 MAX_COLS = 200
@@ -213,14 +215,14 @@ def _identifier(name, values, ctype):
     return ctype == "text" and len(filled) >= 20 and len(set(filled)) >= 0.95 * len(filled)
 
 
-def detect(header, rows):
-    """(schema, problems): one schema entry per column and the problems the student should see."""
+def detect(header, rows, lang="en"):
+    """(schema, problems): one schema entry per column and the problems the student should see (in `lang`)."""
     schema, problems, seen = [], [], {}
     for i, raw in enumerate(header):
         name = raw or f"Column {i + 1}"
         if name.lower() in seen:
             problems.append({"code": "duplicate_column", "column": name,
-                             "message": f"Two columns are called “{name}”. The second is shown as “{name} ({i + 1})”."})
+                             "message": w(lang, "p_duplicate", x=name, y=f"{name} ({i + 1})")})
             name = f"{name} ({i + 1})"
         seen[name.lower()] = i
         values = [r[i] for r in rows]
@@ -245,21 +247,19 @@ def detect(header, rows):
             bad = sum(1 for v in values if str(v).strip() and number(v) is None)
             if bad:
                 problems.append({"code": "not_numbers", "column": name,
-                                 "message": f"“{name}”: {bad} answers are not numbers and will be left out."})
+                                 "message": w(lang, "p_not_numbers", x=name, n=bad)})
         schema.append(entry)
         if ctype == "empty":
-            problems.append({"code": "empty_column", "column": name, "message": f"“{name}” is empty and will be ignored."})
+            problems.append({"code": "empty_column", "column": name, "message": w(lang, "p_empty", x=name)})
         elif rows and blanks > 0.5 * len(rows):
             problems.append({"code": "mostly_blank", "column": name,
-                             "message": f"“{name}” is blank in {blanks} of {len(rows)} rows."})
+                             "message": w(lang, "p_mostly_blank", x=name, n=blanks, total=len(rows))})
         if ident:
-            problems.append({"code": "identifier", "column": name,
-                             "message": f"“{name}” looks like personal information. It is hidden and not analysed."})
+            problems.append({"code": "identifier", "column": name, "message": w(lang, "p_identifier", x=name)})
     if not rows:
-        problems.append({"code": "no_rows", "column": "", "message": "The file has column names but no answers."})
+        problems.append({"code": "no_rows", "column": "", "message": w(lang, "p_no_rows")})
     elif len(rows) < 10:
-        problems.append({"code": "few_rows", "column": "",
-                         "message": f"Only {len(rows)} responses: most statistical tests need more."})
+        problems.append({"code": "few_rows", "column": "", "message": w(lang, "p_few_rows", n=len(rows))})
     return schema, problems
 
 

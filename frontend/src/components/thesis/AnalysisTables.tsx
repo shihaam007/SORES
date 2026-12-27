@@ -59,7 +59,7 @@ export function ResultTable({ table }: { table: AnalysisTable }) {
           </thead>
           <tbody>
             {table.rows.map((r, ri) => (
-              <tr key={ri} className={r[0] === "Total" ? "font-medium" : ""}>
+              <tr key={ri} className={table.kind === "frequency" && ri === table.rows.length - 1 ? "font-medium" : ""}>
                 {table.columns.map((_, ci) => (
                   <td key={ci} className={`border-b border-line-soft px-3 py-1.5 tabular-nums ${ci ? "text-end" : "text-start text-primary"}`}>
                     {r[ci] ?? ""}
