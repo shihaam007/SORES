@@ -17,7 +17,6 @@ import { ONBOARDING_TEXT } from "@/lib/onboarding-text";
 import { clearPlanChoice, readPlanChoice } from "@/lib/plan-choice";
 import { PRICING_TEXT } from "@/lib/pricing-text";
 import { ONBOARD_TEXT } from "@/lib/onboard-text";
-import { USSD_TEXT } from "@/lib/ussd-text";
 
 /**
  * Your plan: what you have and use, and the plans to move to. Free starts at once; a paid plan goes to
@@ -94,9 +93,6 @@ export default function PlanPage() {
   const sub = user?.subscription ?? null;
   const plans = catalog ? [catalog.free, ...catalog.plans[PRICE_LIST[pricing]]] : [];
   const currentSlug = sub && !sub.awaiting_payment ? sub.plan.slug : null;
-  // A manual payment (Direct USSD / transfer) sent and waiting for the SORES team: nothing opens before that.
-  const verifying = !!sub?.awaiting_payment && sub.pending_payment?.provider === "cash";
-  const u = USSD_TEXT[locale];
   // People on an active paid plan change it with the SORES team (no self-service downgrades or proration).
   const onPaid = !!sub && sub.status === "active" && !sub.plan.is_free;
 
@@ -126,18 +122,13 @@ export default function PlanPage() {
             <p className="font-display text-xl text-primary">
               {sub.plan.name}{" "}
               <span className="ms-1 rounded-full bg-page px-2.5 py-0.5 align-middle font-sans text-xs font-semibold text-primary">
-                {verifying
-                  ? u.pendingVerification
-                  : sub.awaiting_payment
-                    ? c.plan.status.pending_payment
-                    : (c.plan.status[sub.status as keyof typeof c.plan.status] ?? sub.status)}
+                {sub.awaiting_payment ? c.plan.status.pending_payment : (c.plan.status[sub.status as keyof typeof c.plan.status] ?? sub.status)}
               </span>
             </p>
-            {verifying && <p className="mt-0.5 text-xs text-muted">{u.pendingBody}</p>}
             {sub.current_period_end && !sub.awaiting_payment && <p className="mt-0.5 text-xs text-muted">{c.plan.renews(date(sub.current_period_end))}</p>}
           </div>
           {sub.awaiting_payment && (
-            <Link href="/checkout" className={buttonClass(verifying ? "outline" : "primary")}>{verifying ? u.viewPayment : c.banner.action}</Link>
+            <Link href="/checkout" className={buttonClass("primary")}>{c.banner.action}</Link>
           )}
         </div>
       )}
