@@ -207,10 +207,10 @@ Web app: `backend/thesis/…` (new Django app), `backend/billing/…` (small cha
 
 **Independent Test**: Work to Chapter Two, sign in elsewhere, continue at the same stage; restore an older Chapter One version as a new draft while the approved version stays.
 
-- [ ] T075 [P] [US7] Tests for versions list, restore (origin `restore`, approved unchanged), outdated flags, in `backend/thesis/tests/test_versions.py`
-- [ ] T076 [US7] Endpoints `…/chapters/{n}/versions` and `…/versions/{v}/restore` in `backend/thesis/views.py` and `backend/thesis/urls.py`
-- [ ] T077 [US7] Version list with side-by-side compare and restore in `frontend/src/components/thesis/VersionList.tsx` used by `frontend/src/app/(app)/thesis/[id]/chapters/[n]/page.tsx`
-- [ ] T078 [US7] Workspace right panel: decisions log (add/delete), papers count, outdated warnings, "continue where you left off" in `frontend/src/app/(app)/thesis/[id]/page.tsx`
+- [X] T075 [P] [US7] Tests for versions list, restore (origin `restore`, approved unchanged), outdated flags, in `backend/thesis/tests/test_versions.py`
+- [X] T076 [US7] Endpoints `…/chapters/{n}/versions` and `…/versions/{v}/restore` in `backend/thesis/views.py` and `backend/thesis/urls.py`
+- [X] T077 [US7] Version list with side-by-side compare and restore in `frontend/src/components/thesis/VersionList.tsx` used by `frontend/src/app/(app)/thesis/[id]/chapters/[n]/page.tsx`
+- [X] T078 [US7] Workspace right panel: decisions log (add/delete), papers count, outdated warnings, "continue where you left off" in `frontend/src/app/(app)/thesis/[id]/page.tsx`
 
 **Checkpoint**: Long-running theses are safe to leave and resume.
 

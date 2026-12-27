@@ -223,6 +223,13 @@ export interface ChapterVersionData {
   summary?: string;
 }
 
+/** A row of the version list (and, opened, the whole version). */
+export interface ChapterVersionItem extends ChapterVersionData {
+  is_current: boolean;
+  is_approved: boolean;
+  words?: number;
+}
+
 export interface ChapterData extends ChapterBrief {
   outline: { key: string; title: string }[];
   current: ChapterVersionData | null;
@@ -361,6 +368,10 @@ export const thesisWorkApi = {
     api<{ job: ThesisJob }>(`${T(id)}/chapters/${n}/generate`, json({ instruction })),
   regenerateSection: (id: string, n: number, key: string, instruction = "") =>
     api<{ job: ThesisJob }>(`${T(id)}/chapters/${n}/sections/${key}/regenerate`, json({ instruction })),
+  versions: (id: string, n: number) => api<ChapterVersionItem[]>(`${T(id)}/chapters/${n}/versions`),
+  version: (id: string, n: number, v: number) => api<ChapterVersionItem>(`${T(id)}/chapters/${n}/versions/${v}`),
+  restoreVersion: (id: string, n: number, v: number) =>
+    api<ChapterData>(`${T(id)}/chapters/${n}/versions/${v}/restore`, { method: "POST" }),
   approve: (id: string, n: number, version: number) =>
     api<{ thesis: ThesisDetail; chapter: ChapterData }>(`${T(id)}/chapters/${n}/approve`, json({ version })),
   job: (jobId: string) => api<ThesisJob>(`/thesis/jobs/${jobId}`),

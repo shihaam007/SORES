@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ChapterEditor } from "@/components/thesis/ChapterEditor";
+import { VersionList } from "@/components/thesis/VersionList";
 import { ErrorNote } from "@/components/ui";
 import { useLocale } from "@/lib/locale";
 import { thesisWorkApi, type ChapterData } from "@/lib/thesis-api";
@@ -54,6 +55,15 @@ export default function ChapterPage() {
         <h1 className="mt-1 font-display text-[28px] leading-tight">{chapter.title}</h1>
       </div>
       <ChapterEditor thesisId={id} chapter={chapter} tx={tx} editable={!chapter.read_only} onChange={setChapter} reload={reload} />
+      <VersionList
+        key={`${chapter.current?.number ?? 0}-${chapter.versions}`}
+        thesisId={id}
+        chapter={chapter}
+        tx={tx}
+        editable={!chapter.read_only}
+        locale={locale}
+        onChange={setChapter}
+      />
     </div>
   );
 }

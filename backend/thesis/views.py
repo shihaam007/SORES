@@ -69,7 +69,7 @@ from .models import (Chapter, ChapterVersion, Dataset, Decision, GenerationJob, 
 from .serializers import (ApproveSerializer, ChapterEditSerializer, DecisionSerializer, DocumentSerializer,
                           InstructionSerializer, MappingSerializer, PaperAddSerializer, PaperUpdateSerializer,
                           ResearchSerializer, ThesisSerializer, analysis_out, chapter_out, dataset_out, document_out,
-                          paper_out, papers_summary, thesis_out, thesis_row)
+                          paper_out, papers_summary, thesis_out, thesis_row, version_out)
 
 
 class AccessView(APIView):
@@ -390,6 +390,67 @@ class ChapterView(ThesisView):
                                                         origin=ChapterVersion.Origin.EDIT, summary=base.summary)
                 chapter.current_version, chapter.status = version, Chapter.Status.DRAFT
                 chapter.save(update_fields=["current_version", "status", "updated_at"])
+        thesis.refresh_from_db()
+        return Response({**chapter_out(thesis, _chapter(thesis, n)), "read_only": False})
+
+
+# ------------------------------------------------------------------ versions (US7)
+def _version(chapter, v):
+    version = ChapterVersion.objects.filter(chapter=chapter, number=v).first()
+    if version is None:
+        raise Http404
+    return version
+
+
+class ChapterVersionListView(ThesisView):
+    """Every version of a chapter, newest first (no text: open one to compare it)."""
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk, n):
+        thesis = self.thesis(request, pk)
+        chapter = _chapter(thesis, n)
+        out = []
+        for version in chapter.versions.order_by("-number"):
+            item = version_out(version, full=False)
+            item["is_current"] = version.pk == chapter.current_version_id
+            item["is_approved"] = version.pk == chapter.approved_version_id
+            item["words"] = sum(len(str(sec.get("body_markdown", "")).split()) for sec in version.sections or [])
+            out.append(item)
+        return Response(out)
+
+
+class ChapterVersionDetailView(ThesisView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk, n, v):
+        thesis = self.thesis(request, pk)
+        chapter = _chapter(thesis, n)
+        version = _version(chapter, v)
+        return Response({**version_out(version), "is_current": version.pk == chapter.current_version_id,
+                         "is_approved": version.pk == chapter.approved_version_id})
+
+
+class ChapterRestoreView(ThesisView):
+    """An older version becomes a new draft (origin "restore"); the approved version stays as it is."""
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk, n, v):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        _no_running_job(thesis)
+        with transaction.atomic():
+            chapter = Chapter.objects.select_for_update().get(pk=_chapter(thesis, n).pk)
+            source = _version(chapter, v)
+            if source.pk == chapter.current_version_id:
+                raise Conflict("already_current", f"Version {v} is already the current draft.")
+            number = (chapter.versions.order_by("-number").values_list("number", flat=True).first() or 0) + 1
+            version = ChapterVersion.objects.create(
+                chapter=chapter, number=number, sections=source.sections, origin=ChapterVersion.Origin.RESTORE,
+                instruction=f"Restored from version {source.number}", summary=source.summary)
+            chapter.current_version, chapter.status = version, Chapter.Status.DRAFT
+            chapter.save(update_fields=["current_version", "status", "updated_at"])
+            Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE,
+                                    source=Decision.Source.STUDENT,
+                                    text=f"Chapter {n}: version {source.number} restored as version {number}.")
         thesis.refresh_from_db()
         return Response({**chapter_out(thesis, _chapter(thesis, n)), "read_only": False})
 
