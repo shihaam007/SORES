@@ -24,7 +24,7 @@ from rest_framework.exceptions import ValidationError
 from accounts.audit import log_action
 from core.registry import get_setting
 
-from . import catalog, gateways, verification
+from . import catalog, gateways, products, verification
 from .models import Payment, Plan, Subscription
 from .services import (
     S, _meta, create_subscription, is_awaiting_payment, period_price, set_status,
@@ -376,15 +376,15 @@ def apply_result(payment_id, result, *, source, request=None):
     from .services import activate_if_awaiting
 
     with transaction.atomic():
-        payment = Payment.objects.select_for_update().select_related("subscription__plan", "subscription__user").get(
-            pk=payment_id
-        )
+        payment = Payment.objects.select_for_update().get(pk=payment_id)
         now = timezone.now()
         payment.checked_at = now
         if result.gateway_status:
             payment.gateway_status = result.gateway_status[:40]
         fields = ["checked_at", "gateway_status", "updated_at"]
         sub = payment.subscription
+        # Plans log owner and plan; one-time products (billing/products.py) log their buyer.
+        meta = products.meta(payment) if payment.is_product else _meta(sub)
 
         if payment.status in (P.PAID, P.REFUNDED) or result.status == gateways.PENDING:
             payment.save(update_fields=fields)
@@ -396,13 +396,13 @@ def apply_result(payment_id, result, *, source, request=None):
                 payment.failure_reason = (f"The confirmed amount ({result.amount} {result.currency}) does not match "
                                           f"{payment.amount} {payment.currency}. The SORES team will check it.")
                 payment.save(update_fields=[*fields, "status", "failure_reason"])
-                log_action(None, "payment.mismatch", payment, **_meta(sub), source=source,
+                log_action(None, "payment.mismatch", payment, **meta, source=source,
                            expected=str(payment.amount), got=result.amount, currency=result.currency)
                 return payment
             if result.transaction_id and Payment.objects.filter(
                 gateway=payment.gateway, gateway_transaction_id=result.transaction_id
             ).exclude(pk=payment.pk).exists():
-                log_action(None, "payment.duplicate_transaction", payment, **_meta(sub), source=source,
+                log_action(None, "payment.duplicate_transaction", payment, **meta, source=source,
                            transaction_id=result.transaction_id)
                 payment.save(update_fields=fields)
                 return payment
@@ -412,12 +412,15 @@ def apply_result(payment_id, result, *, source, request=None):
             payment.failure_reason = ""
             payment.save(update_fields=[*fields, "status", "paid_at", "verified_at", "gateway_transaction_id",
                                         "failure_reason"])
-            log_action(None, "payment.paid", payment, **_meta(sub), source=source, amount=str(payment.amount),
+            log_action(None, "payment.paid", payment, **meta, source=source, amount=str(payment.amount),
                        currency=payment.currency, reference=payment.merchant_reference,
                        transaction_id=payment.gateway_transaction_id, **({"was": was} if was != P.PENDING else {}))
+            if payment.is_product:
+                products.on_paid(payment, actor=None, request=request)
+                return payment
             if activate_if_awaiting(payment, actor=None, request=request) is None and sub.status != S.ACTIVE:
                 # Paid for a plan that was replaced or closed meanwhile: the SORES team refunds or moves it.
-                log_action(None, "payment.needs_review", payment, **_meta(sub), reason="Paid for a plan that is no "
+                log_action(None, "payment.needs_review", payment, **meta, reason="Paid for a plan that is no "
                            "longer waiting for payment.")
             return payment
 
@@ -427,7 +430,7 @@ def apply_result(payment_id, result, *, source, request=None):
             payment.failure_reason = (result.message or ("Cancelled." if payment.status == P.CANCELLED
                                                          else "The payment was declined."))[:300]
             payment.save(update_fields=[*fields, "status", "failure_reason"])
-            log_action(None, f"payment.{payment.status}", payment, **_meta(sub), source=source,
+            log_action(None, f"payment.{payment.status}", payment, **meta, source=source,
                        gateway_status=payment.gateway_status)
         else:
             payment.save(update_fields=fields)

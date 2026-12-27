@@ -145,19 +145,24 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = [
-            "id", "subscription", "subscription_label", "provider", "amount", "currency", "status",
+            "id", "product", "subscription", "subscription_label", "provider", "amount", "currency", "status",
             "reference", "note", "paid_at", "recorded_by", "created_at",
             "gateway", "merchant_reference", "gateway_transaction_id", "gateway_status", "failure_reason",
             "payer_account", "verified_at",
         ]
         read_only_fields = [
-            "id", "paid_at", "created_at", "gateway", "merchant_reference", "gateway_transaction_id",
+            "id", "product", "paid_at", "created_at", "gateway", "merchant_reference", "gateway_transaction_id",
             "gateway_status", "failure_reason", "payer_account", "verified_at",
         ]
-        extra_kwargs = {"currency": {"required": False}}
+        # Payments an admin records by hand are always for a plan (product payments come from checkout).
+        extra_kwargs = {"currency": {"required": False}, "subscription": {"required": True, "allow_null": False}}
 
     def get_subscription_label(self, obj):
         sub = obj.subscription
+        if sub is None:  # one-time product payment (billing/products.py): buyer + product name
+            from .products import label
+
+            return {"owner": obj.user.full_name if obj.user else "", "plan": label(obj)}
         return {"owner": _owner(sub)["name"], "plan": sub.plan.name}
 
     def get_recorded_by(self, obj):

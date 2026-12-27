@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { QUOTA_TEXT, ResponseQuotaDialog } from "@/components/admin/ResponseQuotaDialog";
 import { UserActionDialog, type UserAction } from "@/components/admin/UserActionDialog";
+import { ThesisAccessDialog } from "@/components/thesis/ThesisAccessDialog";
 import { Button, Card, ErrorNote, Input } from "@/components/ui";
 import { PAGE_SIZE, fetchUsers, type AdminUser, type UserQuery, type UserStatus } from "@/lib/admin-api";
 import { ADMIN_TEXT } from "@/lib/admin-text";
 import type { Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale";
+import { THESIS_TEXT } from "@/lib/thesis-text";
 
 const ROLES: Role[] = ["student", "researcher", "lecturer", "inst_admin", "super_admin"];
 // Deleted accounts have their own section (view "deleted"), with Restore and Delete permanently.
@@ -63,6 +65,7 @@ export default function AdminUsersPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ user: AdminUser; action: UserAction } | null>(null);
   const [quotaUser, setQuotaUser] = useState<AdminUser | null>(null);
+  const [thesisUser, setThesisUser] = useState<AdminUser | null>(null);
   const [view, setView] = useState<View>("active");
   const [deletedCount, setDeletedCount] = useState<number | null>(null);
 
@@ -306,6 +309,7 @@ export default function AdminUsersPage() {
                             onChange={(e) => {
                               const v = e.target.value;
                               if (v === "quota") setQuotaUser(row);
+                              else if (v === "thesis") setThesisUser(row);
                               else if (v) setDialog({ user: row, action: v as UserAction });
                             }}
                             className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
@@ -317,6 +321,9 @@ export default function AdminUsersPage() {
                               </option>
                             ))}
                             {row.status !== "deleted" && <option value="quota">{QUOTA_TEXT[locale].action}</option>}
+                            {row.status !== "deleted" && row.role !== "super_admin" && (
+                              <option value="thesis">{THESIS_TEXT[locale].admin.card}</option>
+                            )}
                           </select>
                         )}
                       </td>
@@ -348,6 +355,16 @@ export default function AdminUsersPage() {
         </div>
       )}
 
+      {thesisUser && (
+        <ThesisAccessDialog
+          user={thesisUser}
+          onClose={() => setThesisUser(null)}
+          onDone={(message) => {
+            setThesisUser(null);
+            setNotice(message);
+          }}
+        />
+      )}
       {quotaUser && (
         <ResponseQuotaDialog
           user={quotaUser}

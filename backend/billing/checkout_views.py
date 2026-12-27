@@ -119,7 +119,10 @@ class GatewayReturnView(APIView):
             checkout.refresh(payment, force=True)
         outcome = "failure" if request.query_params.get("outcome") == "failure" else "success"
         query = urlencode({"ref": reference, "returned": outcome})
-        return HttpResponseRedirect(f"{settings.FRONTEND_URL}/checkout/result?{query}")
+        # One-time products have their own result page (thesis/checkout.py); plans keep /checkout/result.
+        page = "thesis/checkout" if payment is not None and payment.product == Payment.Product.THESIS_AGENT \
+            else "checkout/result"
+        return HttpResponseRedirect(f"{settings.FRONTEND_URL}/{page}?{query}")
 
     @extend_schema(exclude=True)
     def get(self, request, gateway, reference):

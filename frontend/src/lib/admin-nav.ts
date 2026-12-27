@@ -2,13 +2,14 @@
 // Kept to: Overview, Users, Clients, Subscriptions, Reports, Forms, Repositories, Notifications (broadcasts),
 // WhatsApp (on/off switch). Other admin pages (universities, support, quota requests, activity) exist but are not listed.
 
-import { BellIcon, CardIcon, ChartIcon, ChatIcon, FileIcon, HomeIcon, RepoIcon, UserIcon, UsersIcon } from "@/components/icons";
+import { BellIcon, CardIcon, ChartIcon, ChatIcon, FileIcon, GraduationIcon, HomeIcon, RepoIcon, UserIcon, UsersIcon } from "@/components/icons";
 import { ADMIN_SECTIONS_TEXT } from "./admin-sections-text";
 import { ADMIN_TEXT } from "./admin-text";
 import { ORG_TEXT } from "./admin-org-text";
 import { CLIENTS_TEXT } from "./clients-text";
 import type { Locale } from "./i18n";
 import { RN_TEXT } from "./rn-text";
+import { THESIS_TEXT } from "./thesis-text";
 
 export function adminNav(locale: Locale) {
   const a = ADMIN_TEXT[locale].tabs;
@@ -32,6 +33,7 @@ export function adminNav(locale: Locale) {
     },
     { href: "/admin/reports", label: RN_TEXT[locale].tabs.reports, Icon: ChartIcon },
     { href: "/admin/forms", label: s.forms.nav, Icon: FileIcon },
+    { href: "/admin/thesis", label: THESIS_TEXT[locale].admin.nav, Icon: GraduationIcon },
     { href: "/admin/repositories", label: s.repos.nav, Icon: RepoIcon },
     { href: "/admin/notifications", label: RN_TEXT[locale].tabs.notifications, Icon: BellIcon },
     { href: "/admin/whatsapp", label: "WhatsApp", Icon: ChatIcon },

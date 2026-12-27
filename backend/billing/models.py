@@ -158,7 +158,18 @@ class Payment(TimeStampedModel):
         CANCELLED = "cancelled", "Cancelled"
         REFUNDED = "refunded", "Refunded"
 
-    subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE, related_name="payments")
+    class Product(models.TextChoices):
+        PLAN = "plan", "Plan"
+        THESIS_AGENT = "thesis_agent", "AI Thesis Agent"
+
+    # What the payment is for. A plan payment always has a subscription; a one-time product (the AI
+    # Thesis Agent, thesis/checkout.py) has none and names its buyer in `user` instead.
+    product = models.CharField(max_length=20, choices=Product.choices, default=Product.PLAN, db_default="plan",
+                               db_index=True)
+    subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE, related_name="payments",
+                                     null=True, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
+                             related_name="product_payments")
     provider = models.CharField(max_length=12, choices=Provider.choices, default=Provider.MANUAL)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     currency = models.CharField(max_length=3, default="USD")
@@ -191,7 +202,17 @@ class Payment(TimeStampedModel):
                 fields=["gateway", "gateway_transaction_id"], condition=~Q(gateway_transaction_id=""),
                 name="uniq_gateway_transaction",
             ),
+            # Plan payments need their subscription; product payments need their buyer.
+            models.CheckConstraint(
+                condition=(Q(product="plan") & Q(subscription__isnull=False))
+                | (~Q(product="plan") & Q(user__isnull=False)),
+                name="payment_product_owner",
+            ),
         ]
+
+    @property
+    def is_product(self):
+        return self.product != self.Product.PLAN
 
 
 class PaymentEvent(models.Model):
