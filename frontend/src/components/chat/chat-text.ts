@@ -27,6 +27,10 @@ export const CHAT_REFS_TEXT = {
     close: "Close",
     timeout: "The answer is taking too long (slow connection or a busy service). Please try again.",
     saveFailed: "Could not save. Please try again.",
+    followUp: "Ask a follow up…",
+    answer: (s: number) => `Answer · ${s}s`,
+    select: "Select this paper",
+    selected: (n: number) => `${n} selected`,
   },
   so: {
     references: "Tixraacyada",
@@ -52,6 +56,10 @@ export const CHAT_REFS_TEXT = {
     close: "Xir",
     timeout: "Jawaabtu waqti dheer ayay qaadanaysaa (internet gaabis ah ama adeeg mashquul ah). Fadlan mar kale isku day.",
     saveFailed: "Lama kaydin karin. Fadlan mar kale isku day.",
+    followUp: "Weydii su'aal kale…",
+    answer: (s: number) => `Jawaab · ${s}s`,
+    select: "Dooro warqaddan",
+    selected: (n: number) => `${n} la doortay`,
   },
   ar: {
     references: "المراجع",
@@ -77,6 +85,10 @@ export const CHAT_REFS_TEXT = {
     close: "إغلاق",
     timeout: "الإجابة تستغرق وقتًا طويلًا (اتصال بطيء أو خدمة مشغولة). حاول مرة أخرى.",
     saveFailed: "تعذر الحفظ. حاول مرة أخرى.",
+    followUp: "اطرح سؤالًا متابعًا…",
+    answer: (s: number) => `الإجابة · ${s} ث`,
+    select: "اختر هذه الورقة",
+    selected: (n: number) => `${n} محددة`,
   },
 } satisfies Record<Locale, unknown>;
 

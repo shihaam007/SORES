@@ -17,6 +17,7 @@ export interface ChatMessage {
   content: string;
   papers?: ChatPaper[];
   results?: number;
+  seconds?: number; // how long the answer took
 }
 
 export type ChatErrorCode = "not_configured" | "busy" | "refused" | "plan_feature" | "timeout" | "failed";
