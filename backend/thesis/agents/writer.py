@@ -17,7 +17,7 @@ from django.db import transaction
 
 from thesis.models import Chapter, ChapterVersion, Decision
 
-from . import integrity, llm, outline
+from . import integrity, llm, methodology, outline
 
 LANGUAGES = {"en": "English", "so": "Somali (af-Soomaali)", "ar": "Arabic"}
 STYLES = {"apa7": "APA 7th edition", "harvard": "Harvard", "ieee": "IEEE"}
@@ -114,6 +114,12 @@ def _system(thesis, number, spec, cite_ok):
         rules.append("This is the literature review: build every paragraph on the verified papers and cite them. "
                      "Report only what each paper's abstract says it found; do not add findings, numbers or "
                      "methods that are not in the data block.")
+    if number == 3:
+        rules.append("This is the methodology. Describe what the study WILL do (future tense for a proposal). Use "
+                     "exactly the sample size recorded in the decisions and show its calculation in the sampling "
+                     "section; never make up population figures: use those in the student details or an [Add: ...] "
+                     "marker. Name the instruments, how validity and reliability will be checked, how each "
+                     "objective will be analysed, and the ethical safeguards.")
     rules.append("Follow the university requirements and guideline when they apply to this section, and respect "
                  "every decision listed.")
     rules.append('Return JSON only: {"body_markdown": "..."}. Use paragraphs and, where natural, numbered or '
@@ -193,6 +199,8 @@ def _save(chapter, sections, *, origin, instruction, job, summary):
 def write_chapter(thesis, number, *, job=None, instruction="", report=None):
     """Write every section of chapter `number`, then its summary, and save a new version."""
     chapter = Chapter.objects.get(thesis=thesis, number=number)
+    if number == 3:
+        methodology.record_sample_size(thesis)
     specs = outline.sections(number)
     written, total = [], None
     for i, spec in enumerate(specs):

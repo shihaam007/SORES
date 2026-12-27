@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, downloadFile } from "./api";
 import type { CheckoutMethod, CheckoutMethodState, CheckoutPayment, PayResult } from "./billing-api";
 
 /** AI Thesis Agent (backend thesis/, specs/002-ai-thesis-agent). The server checks access on every call. */
@@ -87,7 +87,7 @@ export type ChapterStatus = "locked" | "generating" | "draft" | "approved" | "ou
 export interface ThesisJob {
   id: string;
   kind: string;
-  target: { chapter?: number; section?: string; instruction?: string };
+  target: { chapter?: number; section?: string; instruction?: string; kind?: string; form_id?: string; document_id?: string };
   status: "queued" | "running" | "done" | "failed";
   step: string;
   progress: number;
@@ -135,7 +135,7 @@ export interface ThesisDetail extends Required<Omit<ThesisInput, "format" | "det
   format: Record<string, string | number | boolean>;
   details: Record<string, string>;
   status: ThesisRow["status"];
-  proposal_status: string;
+  proposal_status: ProposalStatus;
   stage: ThesisStage;
   created_at: string;
   updated_at: string;
@@ -146,8 +146,41 @@ export interface ThesisDetail extends Required<Omit<ThesisInput, "format" | "det
   chapters: ChapterBrief[];
   job: ThesisJob | null;
   last_job: ThesisJob | null;
+  form: { id: string; title: string; status: "draft" | "published" | "closed"; responses: number } | null;
+  documents: ThesisDocument[];
   next_actions: string[];
   read_only: boolean;
+}
+
+export type ProposalStatus = "not_submitted" | "submitted" | "approved" | "changes_requested";
+
+export interface ThesisDocument {
+  id: string;
+  kind: "proposal" | "book";
+  format: string;
+  versions: Record<string, string>;
+  size: number;
+  created_at: string;
+}
+
+/** A run of text in the assembled document: [text, {bold?, italic?, mark?}]. */
+export type PrintRun = [string, { bold?: boolean; italic?: boolean; mark?: boolean }];
+export type PrintBlock =
+  | { type: "p"; runs: PrintRun[] }
+  | { type: "li"; ordered: boolean; n: number; runs: PrintRun[] }
+  | { type: "table"; title: string; columns: string[]; rows: string[][]; note?: string };
+
+export interface PrintDocument {
+  kind: "proposal" | "book";
+  title: string;
+  front: string[];
+  format: Record<string, string | number | boolean>;
+  language: ThesisLanguage;
+  toc_title: string;
+  citation_style: string;
+  chapters: { number: number; label: string; title: string; sections: { number: string; title: string; blocks: PrintBlock[] }[] }[];
+  references: { title: string; items: string[] };
+  versions: Record<string, string>;
 }
 
 export interface ChapterSection {
@@ -230,7 +263,7 @@ export const thesisWorkApi = {
   list: () => api<ThesisRow[]>("/thesis/theses"),
   create: (body: ThesisInput) => api<ThesisDetail>("/thesis/theses", json(body)),
   get: (id: string) => api<ThesisDetail>(T(id)),
-  update: (id: string, body: Partial<ThesisInput> & { status?: ThesisRow["status"] }) =>
+  update: (id: string, body: Partial<ThesisInput> & { status?: ThesisRow["status"]; proposal_status?: ProposalStatus }) =>
     api<ThesisDetail>(T(id), send("PATCH", body)),
   remove: (id: string) => api<null>(T(id), { method: "DELETE" }),
   uploadGuideline(id: string, file: File) {
@@ -259,4 +292,8 @@ export const thesisWorkApi = {
   addPaper: (id: string, doi: string) => api<ThesisPaper>(`${T(id)}/papers`, json({ doi })),
   setIncluded: (id: string, pid: string, included: boolean) =>
     api<ThesisPaper>(`${T(id)}/papers/${pid}`, send("PATCH", { included })),
+  questionnaire: (id: string) => api<{ job: ThesisJob }>(`${T(id)}/questionnaire`, { method: "POST" }),
+  buildDocument: (id: string, kind: ThesisDocument["kind"]) => api<{ job: ThesisJob }>(`${T(id)}/documents`, json({ kind })),
+  downloadDocument: (id: string, doc: ThesisDocument, filename: string) => downloadFile(`${T(id)}/documents/${doc.id}`, filename),
+  print: (id: string, kind: ThesisDocument["kind"]) => api<PrintDocument>(`${T(id)}/print?kind=${kind}`),
 };

@@ -10,7 +10,9 @@ GenerationJob  one background AI step (thesis/jobs.py): progress, provider, toke
 
 SourcePaper    a verified paper from OpenAlex / Semantic Scholar / Crossref that chapters may cite as [number]
 
-Data, analysis results and documents are added by the later phases (US4-US6).
+ThesisDocument a built Word file (proposal = Chapters 1-3, book = everything) with the versions it used
+
+Data and analysis results are added by the later phase (US5).
 """
 
 from django.conf import settings
@@ -276,3 +278,21 @@ class SourcePaper(TimeStampedModel):
 
     def __str__(self):
         return f"[{self.number}] {self.title[:60]}"
+
+
+class ThesisDocument(TimeStampedModel):
+    """A generated Word document. Stored privately; downloaded only by the owner."""
+
+    class Kind(models.TextChoices):
+        PROPOSAL = "proposal", "Proposal (Chapters 1-3)"
+        BOOK = "book", "Thesis book"
+
+    thesis = models.ForeignKey(Thesis, on_delete=models.CASCADE, related_name="documents")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    format = models.CharField(max_length=5, default="docx")
+    file = models.FileField(upload_to="thesis/documents/%Y/%m/", max_length=255)
+    versions = models.JSONField(default=dict, blank=True)  # {"1": version id, ...} chapter -> ChapterVersion
+
+    class Meta:
+        db_table = "thesis_documents"
+        ordering = ["-created_at"]
