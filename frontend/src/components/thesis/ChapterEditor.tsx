@@ -57,6 +57,24 @@ export function ChapterEditor({
 
   const startJob = (fn: () => Promise<unknown>) => run(fn, () => void reload());
 
+  const cite = (n: number) => {
+    const p = chapter.cited[String(n)];
+    if (!p) return <span className="text-muted">[{n}]</span>;
+    const label = `${tx.refs.cite(n)}: ${p.title}${p.year ? ` (${p.year})` : ""}`;
+    return (
+      <a
+        href={p.doi ? `https://doi.org/${p.doi}` : p.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={label}
+        aria-label={label}
+        className="rounded px-0.5 font-medium text-accent hover:bg-highlight"
+      >
+        [{n}]
+      </a>
+    );
+  };
+
   const failed = !working && chapter.last_job?.status === "failed" ? chapter.last_job : null;
   const isApproved = current && chapter.approved_version === current.number;
 
@@ -116,8 +134,26 @@ export function ChapterEditor({
           busy={busy}
           onSave={(body) => run(() => thesisWorkApi.saveChapter(thesisId, chapter.number, current.number, [{ key: s.key, body_markdown: body }]), onChange)}
           onRegenerate={(instr) => startJob(() => thesisWorkApi.regenerateSection(thesisId, chapter.number, s.key, instr))}
+          cite={cite}
         />
       ))}
+
+      {current && (chapter.references.length > 0 || chapter.number > 1) && (
+        <Card className="p-5 sm:p-6">
+          <h2 className="font-display text-lg text-primary">{tx.refs.title}</h2>
+          {chapter.references.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">{tx.refs.none}</p>
+          ) : (
+            <ol className="mt-3 space-y-2 text-sm leading-relaxed text-primary">
+              {chapter.references.map((r) => (
+                <li key={r.number} className="break-words ps-6 -indent-6">
+                  {r.text}
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      )}
 
       {canEdit && chapter.can_write.ok && (
         <Card className="space-y-3 p-4">

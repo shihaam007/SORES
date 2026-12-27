@@ -16,6 +16,7 @@ export function SectionCard({
   busy,
   onSave,
   onRegenerate,
+  cite,
 }: {
   section: ChapterSection;
   tx: WorkText;
@@ -23,6 +24,7 @@ export function SectionCard({
   busy: boolean;
   onSave: (body: string) => Promise<boolean>;
   onRegenerate: (instruction: string) => Promise<boolean>;
+  cite?: (n: number) => React.ReactNode;
 }) {
   const [mode, setMode] = useState<"read" | "edit" | "regenerate">("read");
   const [body, setBody] = useState(section.body_markdown);
@@ -78,7 +80,7 @@ export function SectionCard({
         </div>
       ) : (
         <div className="mt-3 text-[15px] leading-relaxed text-primary">
-          <FormattedText text={section.body_markdown} />
+          <FormattedText text={section.body_markdown} cite={cite} />
         </div>
       )}
 

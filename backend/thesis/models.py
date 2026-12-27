@@ -8,7 +8,9 @@ ChapterVersion the full text of a chapter at one moment; never changed after it 
 Decision       choices and instructions the later chapters must respect
 GenerationJob  one background AI step (thesis/jobs.py): progress, provider, tokens, error
 
-Papers, data, analysis results and documents are added by the later phases (US3-US6).
+SourcePaper    a verified paper from OpenAlex / Semantic Scholar / Crossref that chapters may cite as [number]
+
+Data, analysis results and documents are added by the later phases (US4-US6).
 """
 
 from django.conf import settings
@@ -229,3 +231,48 @@ class Decision(TimeStampedModel):
     class Meta:
         db_table = "thesis_decisions"
         ordering = ["created_at"]
+
+
+class SourcePaper(TimeStampedModel):
+    """A paper confirmed by an academic registry. Its metadata comes from the registry, never from an AI."""
+
+    class Source(models.TextChoices):
+        OPENALEX = "openalex", "OpenAlex"
+        SEMANTIC_SCHOLAR = "semantic_scholar", "Semantic Scholar"
+        CROSSREF = "crossref", "Crossref"
+
+    class AddedBy(models.TextChoices):
+        AGENT = "agent", "Research agent"
+        STUDENT_DOI = "student_doi", "Student (DOI)"
+
+    thesis = models.ForeignKey(Thesis, on_delete=models.CASCADE, related_name="papers")
+    doi = models.CharField(max_length=255, null=True, blank=True)  # lowercased, without https://doi.org/
+    source = models.CharField(max_length=20, choices=Source.choices)
+    source_id = models.CharField(max_length=64)  # OpenAlex W..., Semantic Scholar paperId, or the DOI
+    title = models.TextField(max_length=1000)
+    authors = models.JSONField(default=list, blank=True)
+    year = models.PositiveSmallIntegerField(null=True, blank=True)
+    venue = models.CharField(max_length=300, blank=True, default="")
+    abstract = models.TextField(blank=True, default="")
+    url = models.URLField(max_length=500, blank=True, default="")
+    pdf_url = models.URLField(max_length=500, blank=True, default="")  # only when open access
+    is_open_access = models.BooleanField(default=False)
+    fulltext_excerpt = models.TextField(max_length=20000, blank=True, default="")  # only from open-access PDFs
+    relevance = models.FloatField(default=0)
+    relevance_reason = models.CharField(max_length=300, blank=True, default="")
+    included = models.BooleanField(default=True, db_index=True)
+    added_by = models.CharField(max_length=12, choices=AddedBy.choices, default=AddedBy.AGENT)
+    number = models.PositiveIntegerField()  # stable citation number within the thesis: [number]
+
+    class Meta:
+        db_table = "thesis_papers"
+        ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["thesis", "doi"], condition=Q(doi__isnull=False),
+                                    name="uniq_thesis_paper_doi"),
+            models.UniqueConstraint(fields=["thesis", "source", "source_id"], name="uniq_thesis_paper_source"),
+            models.UniqueConstraint(fields=["thesis", "number"], name="uniq_thesis_paper_number"),
+        ]
+
+    def __str__(self):
+        return f"[{self.number}] {self.title[:60]}"

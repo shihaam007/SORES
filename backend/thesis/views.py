@@ -18,15 +18,20 @@ POST       thesis/theses/<id>/chapters/<n>/generate      {instruction?} -> 202 j
 POST       thesis/theses/<id>/chapters/<n>/sections/<key>/regenerate {instruction?} -> 202 job
 POST       thesis/theses/<id>/chapters/<n>/approve       {version}
 GET        thesis/jobs/<job_id>                          progress
+
+Research (US3):
+POST       thesis/theses/<id>/research                   {extra_keywords?} -> 202 job (after Chapter 1 approval)
+GET/POST   thesis/theses/<id>/papers                     verified papers / add one by DOI (checked in registries)
+PATCH      thesis/theses/<id>/papers/<pid>               {included}
 """
 
 import io
-import re
 import uuid
 
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.db.models import Max
 from django.http import Http404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -41,10 +46,11 @@ from billing import checkout as billing_checkout
 from forms import files as form_files
 
 from . import access, checkout, jobs, stages
-from .agents import outline, writer
-from .models import Chapter, ChapterVersion, Decision, GenerationJob, Thesis
+from .agents import integrity, outline, research, sources, writer
+from .models import Chapter, ChapterVersion, Decision, GenerationJob, SourcePaper, Thesis
 from .serializers import (ApproveSerializer, ChapterEditSerializer, DecisionSerializer, InstructionSerializer,
-                          ThesisSerializer, chapter_out, thesis_out, thesis_row)
+                          PaperAddSerializer, PaperUpdateSerializer, ResearchSerializer, ThesisSerializer,
+                          chapter_out, paper_out, papers_summary, thesis_out, thesis_row)
 
 
 class AccessView(APIView):
@@ -350,7 +356,7 @@ class ChapterView(ThesisView):
                     body = writer.clean_citations(edits[s["key"]], allowed)
                     if body != s.get("body_markdown", "").strip():
                         s["body_markdown"], changed = body, True
-                        cited = {int(x) for g in writer.CITE.findall(body) for x in re.findall(r"\d+", g)}
+                        cited = set(integrity.cited_numbers(body))
                         s["citations"] = sorted(cited & allowed)
                 sections.append(s)
             if changed:
@@ -438,3 +444,89 @@ class JobView(APIView):
         jobs.expire_stale(GenerationJob.objects.filter(pk=job.pk))
         job.refresh_from_db()
         return Response(jobs.out(job))
+
+
+# ------------------------------------------------------------------ research (US3)
+class ResearchView(ThesisView):
+    throttle_classes = [GenerateThrottle]
+    throttle_scope = "thesis_generate"
+
+    @extend_schema(request=ResearchSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = ResearchSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        stages.check_can_research(thesis)
+        job = jobs.start(thesis, GenerationJob.Kind.RESEARCH,
+                         {"extra_keywords": " ".join(data.validated_data["extra_keywords"].split())})
+        return Response({"job": jobs.out(job)}, status=status.HTTP_202_ACCEPTED)
+
+
+class PaperListView(ThesisView):
+    throttle_classes = [GenerateThrottle]
+    throttle_scope = "thesis_generate"
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk):
+        thesis = self.thesis(request, pk)
+        last = thesis.jobs.filter(kind=GenerationJob.Kind.RESEARCH).first()
+        return Response({"papers": [paper_out(p) for p in thesis.papers.all()], **papers_summary(thesis),
+                         "job": jobs.out(jobs.open_job(thesis)), "last_job": jobs.out(last),
+                         "can_research": stages.is_approved(thesis, 1), "stage": thesis.stage,
+                         "read_only": self.read_only(request)})
+
+    @extend_schema(request=PaperAddSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, pk):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = PaperAddSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        stages.check_can_research(thesis)
+        doi = sources.normalize_doi(data.validated_data["doi"])
+        if not doi:
+            raise serializers.ValidationError({"doi": "This is not a DOI. A DOI looks like 10.1234/abcd."})
+        found = thesis.papers.filter(doi=doi).first()
+        if found is not None:
+            if not found.included:
+                found.included = True
+                found.save(update_fields=["included", "updated_at"])
+            stages.papers_changed(thesis)
+            return Response(paper_out(found))
+        candidate = sources.resolve_doi(doi)
+        if candidate is None or not candidate.get("title"):
+            raise serializers.ValidationError({"doi": "No academic registry knows this DOI. Check it and try again.",
+                                               "code": "doi_not_found"})
+        candidate["doi"] = candidate.get("doi") or doi
+        with transaction.atomic():
+            Thesis.objects.select_for_update().filter(pk=thesis.pk).first()
+            if thesis.papers.filter(source=candidate["source"], source_id=candidate["source_id"]).exists():
+                paper = thesis.papers.get(source=candidate["source"], source_id=candidate["source_id"])
+            else:
+                number = (thesis.papers.aggregate(m=Max("number"))["m"] or 0) + 1
+                paper = research.save(thesis, candidate, number, SourcePaper.AddedBy.STUDENT_DOI)
+        Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.CHOICE,
+                                text=f"Added paper [{paper.number}] by DOI {doi}.")
+        stages.papers_changed(thesis)
+        return Response(paper_out(paper), status=status.HTTP_201_CREATED)
+
+
+class PaperDetailView(ThesisView):
+    @extend_schema(request=PaperUpdateSerializer, responses=OpenApiTypes.OBJECT)
+    def patch(self, request, pk, pid):
+        thesis = self.thesis(request, pk)
+        _writable(thesis)
+        data = PaperUpdateSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        paper = thesis.papers.filter(pk=pid).first()
+        if paper is None:
+            raise Http404
+        included = data.validated_data["included"]
+        if paper.included != included:
+            paper.included = included
+            paper.save(update_fields=["included", "updated_at"])
+            Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.CHOICE,
+                                    text=f"{'Included' if included else 'Removed'} paper [{paper.number}]: "
+                                         f"{paper.title}"[:1000])
+            stages.papers_changed(thesis)
+        return Response(paper_out(paper))

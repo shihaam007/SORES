@@ -94,3 +94,50 @@
 
 1. Migration `thesis 0002_guideline_text` runs on deploy (Neon: `manage.py migrate`).
 2. **Required for writing**: `OPENAI_API_KEY` and/or `GEMINI_API_KEY` in `/opt/sores/backend.env`. Without them every write fails with "The AI writer is not available right now".
+
+## Run 3 — Phase 5 US3 (T043–T053): literature review from real papers
+
+### Done
+
+- **`SourcePaper`** (migration `thesis 0003_source_paper`): metadata comes from the registry only. Each paper has a stable citation number per thesis, and a thesis cannot store the same DOI, the same source id or the same number twice. It also keeps the agent's relevance score and its reason, and an `included` flag.
+- **`agents/sources.py`**: one candidate format for every registry.
+  - OpenAlex and Crossref reuse `research/literature.py`. The site limit still applies; the student's own paper-search quota is not used.
+  - Semantic Scholar Graph API: optional key, at most 1 request per second, one retry after a 429.
+  - `resolve_doi` tries OpenAlex, then Semantic Scholar, then Crossref.
+  - A PDF link is kept only when it is open access. Full text is read through `literature.pdf_text`.
+- **`agents/research.py`**: a LangGraph `plan → search → rank → store → read`.
+  - Gemini (with OpenAI as fallback) only writes the search queries and ranks the candidates.
+  - It ranks by our own ids (`c12`). Unknown ids, DOIs or titles from the AI are ignored.
+  - Without AI, queries come from the title's key terms and ranking uses the keyword method.
+  - Results are merged by DOI or near-identical title. Papers already stored are kept, and numbers continue from the highest.
+- **`agents/integrity.py`**:
+  - Only citations to included papers are kept. The output is written `[1][4]`, so each number is its own link.
+  - Reference lists are built from metadata: APA 7 (reused), Harvard and IEEE.
+  - It also gives in-text author-date forms, for building documents in US6.
+- **Writer**: the Chapter 2 rule reports only what each abstract says. A paper with no abstract falls back to its open-access excerpt.
+- **Job `research`**: logs an agent decision. With ≥5 included papers it moves the thesis from research to `ch2`.
+- **Endpoints**: `…/research`, `…/papers` (GET; POST by DOI, verified in the registries, 400 for an unknown DOI) and `…/papers/{pid}` (include/exclude, logged as a decision).
+- **Frontend**:
+  - `/thesis/[id]/papers` (PaperList): source badges, DOI link, open access, the agent's reason, abstract, keep/remove, search again with extra keywords, add by DOI.
+  - The workspace shows a papers card.
+  - In the editor, citations link to their papers and the reference list is built from metadata.
+  - Texts are in en/so/ar.
+
+### Deviations
+
+- No separate "verify" node in the graph. Every candidate is already a registry record (the tools are the only source), and DOIs added by the student are checked with `resolve_doi`.
+- `clean_citations` now writes `[1][4]` instead of `[1, 4]`.
+
+### Checks
+
+- Backend: 486 tests OK on SQLite (19 new: `test_sources.py`, `test_research.py`, `test_integrity.py`), `makemigrations --check` clean.
+- Frontend: `tsc` and `eslint` clean, `npm run build` OK.
+- Browser (local SQLite servers, fake AI and registries): 20/20 checks.
+  - Covered: research progress, 10 papers with badges, DOI links, open-access flag and reasons; an unknown DOI refused and a known one added; a paper removed.
+  - Chapter 2: the invented `[77]` and the removed paper `[2]` are not cited, citations are links, references are built from metadata.
+  - Somali at 390 px with no overflow.
+
+### Server steps when merged
+
+- Migration `thesis 0003_source_paper` runs on deploy (Neon: `manage.py migrate`).
+- `OPENALEX_API_KEY` is already set. `SEMANTIC_SCHOLAR_API_KEY` is optional. Gemini is used for planning and ranking; without it the search still works, without AI.
