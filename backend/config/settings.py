@@ -212,10 +212,13 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_BACKUP_MODEL = os.getenv("GEMINI_BACKUP_MODEL", "gemini-flash-lite-latest")
 LITERATURE_RUNS_PER_USER_DAY = int(os.getenv("LITERATURE_RUNS_PER_USER_DAY", "10"))
 LITERATURE_RUN_INLINE = False  # tests run the pipeline inside the request instead of a thread
-# Survey header image ("Generate header image" in the form's Cover image dialog): OpenAI first, then Gemini.
+# Survey header image ("Generate header image" in the form's Cover image dialog): Gemini first, then OpenAI.
 OPENAI_IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2")
 GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
 HEADER_IMAGES_PER_USER_DAY = int(os.getenv("HEADER_IMAGES_PER_USER_DAY", "10"))
+# The plan every new account starts on (billing/signals.py): "pro" for now; "free" (or empty) = Free.
+# Admins change single accounts later in Admin -> Subscriptions.
+NEW_ACCOUNT_PLAN = os.getenv("NEW_ACCOUNT_PLAN", "pro")
 ACADEMIC_VERIFICATION_REQUIRED = os.getenv("ACADEMIC_VERIFICATION_REQUIRED", "").lower() in ("1", "true", "yes")
 # Super Admin sign-in needs a 6-digit code sent to the admin's email with Resend (accounts/otp.py).
 # RESEND_API_KEY lives only in backend/.env; RESEND_FROM must be on a domain verified in Resend.
@@ -248,3 +251,5 @@ if "test" in sys.argv:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}}
     # Most tests sign the Super Admin in with a password only; accounts/test_admin_otp.py turns the code on.
     ADMIN_OTP_REQUIRED = False
+    # Tests expect new accounts on Free; billing/test_new_account_plan.py turns this on.
+    NEW_ACCOUNT_PLAN = ""
