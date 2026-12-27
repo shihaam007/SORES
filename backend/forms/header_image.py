@@ -3,7 +3,7 @@ AI header image for a form (POST forms/<id>/theme/banner/generate, editor).
 
 Only made when the person clicks "Generate header image"; never automatically. The picture is built
 from the form's title and description plus an optional hint, and is saved as the form's banner, exactly
-like an uploaded one. OpenAI (images API) is tried first, then Gemini; both keys stay on the server.
+like an uploaded one. Gemini is tried first, then OpenAI (images API); both keys stay on the server.
 """
 
 import base64
@@ -80,7 +80,7 @@ def generate(form, hint=""):
     """(image bytes, extension). Raises ImageUnavailable when no provider gives a usable picture."""
     prompt = prompt_for(form, hint)
     errors = []
-    for name, call in (("openai", _openai), ("gemini", _gemini)):
+    for name, call in (("gemini", _gemini), ("openai", _openai)):
         try:
             data = call(prompt)
         except ImageUnavailable as exc:

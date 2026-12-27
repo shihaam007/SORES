@@ -93,20 +93,19 @@ class HeaderImageProviderTests(FormsBase):
             self.assertIn(part, p)
 
     @override_settings(OPENAI_API_KEY="o", GEMINI_API_KEY="g")
-    def test_openai_first_then_gemini(self):
-        gem = {"candidates": [{"content": {"parts": [{"inlineData": {"data": base64.b64encode(PNG).decode()}}]}}]}
+    def test_gemini_first_then_openai(self):
         import urllib.error
         calls = []
 
         def post(url, body, headers, timeout=120):
             calls.append(url)
-            if "openai" in url:
+            if "generativelanguage" in url:
                 raise urllib.error.HTTPError(url, 429, "quota", {}, None)
-            return gem
+            return {"data": [{"b64_json": base64.b64encode(PNG).decode()}]}
         with mock.patch.object(header_image, "_post", side_effect=post):
             self.assertEqual(header_image.generate(self.form), (PNG, "png"))
-        self.assertIn("openai.com", calls[0])
-        self.assertIn("generativelanguage", calls[1])
+        self.assertIn("generativelanguage", calls[0])
+        self.assertIn("openai.com", calls[1])
 
     @override_settings(OPENAI_API_KEY="", GEMINI_API_KEY="g")
     def test_rejects_non_images(self):

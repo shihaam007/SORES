@@ -505,7 +505,7 @@ const en = {
   },
   chat: {
     title: "AI Chat",
-    subtitle: "Your research assistant, powered by Claude.",
+    subtitle: "Your AI research assistant. It searches real academic papers to support its answers.",
     placeholder: "Ask a research question…",
     send: "Send",
     thinking: "Thinking…",
@@ -1087,7 +1087,7 @@ const ar: Messages = {
   },
   chat: {
     title: "محادثة الذكاء الاصطناعي",
-    subtitle: "مساعدك البحثي، مدعوم بـ Claude.",
+    subtitle: "مساعدك البحثي بالذكاء الاصطناعي. يبحث في أوراق أكاديمية حقيقية ليدعم إجاباته.",
     placeholder: "اطرح سؤالًا بحثيًا…",
     send: "إرسال",
     thinking: "جارٍ التفكير…",
@@ -1695,7 +1695,7 @@ const so: Messages = {
   },
   chat: {
     title: "AI Chat",
-    subtitle: "Kaaliyahaaga cilmi-baarista, oo ku shaqeeya Claude.",
+    subtitle: "Kaaliyahaaga cilmi-baarista ee AI. Wuxuu raadiyaa waraaqo cilmiyeed oo dhab ah si uu u taageero jawaabihiisa.",
     placeholder: "Weydii su'aal cilmi-baaris…",
     send: "Dir",
     thinking: "Wuu fekerayaa…",
