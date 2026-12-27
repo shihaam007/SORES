@@ -65,6 +65,10 @@ class LiteratureApiTests(APITestCase):
         self.user = User.objects.create_user(email="lit@example.com", full_name="Lit", password="Sores-Pass-2026")
         give_plan(self.user, "pro")
         self.client.force_authenticate(self.user)
+        # Crossref is never called for real in tests; tests that need it set `self.crossref.return_value`.
+        patcher = mock.patch.object(literature, "_crossref_fetch", return_value=[])
+        self.crossref = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def start(self, title="Effect of mobile money on small business growth in Mogadishu"):
         with mock.patch.object(literature, "_gemini", side_effect=gemini), \
@@ -79,7 +83,7 @@ class LiteratureApiTests(APITestCase):
         self.assertEqual((run["status"], run["stage"], run["provider"]), ("done", 9, "gemini"), run["error"])
         self.assertEqual(run["keywords"]["keywords"], KEYWORDS["keywords"])
         # 16 + 5 from OpenAlex, 1 checked DOI from Google Scholar (the made-up one is dropped).
-        self.assertEqual(run["sources"], {"openalex": 21, "google_scholar": 1})
+        self.assertEqual(run["sources"], {"openalex": 21, "crossref": 0, "google_scholar": 1})
         self.assertEqual(run["collected"], 22)
         self.assertEqual(run["unique"], 15)  # 14 different OpenAlex papers + the Scholar one
         self.assertTrue(10 <= len(run["papers"]) <= 20)
@@ -91,6 +95,34 @@ class LiteratureApiTests(APITestCase):
         self.assertIn("(20", first["apa"])
         self.assertTrue(first["ieee"].startswith("[1] "))
         self.assertTrue(any(p["sources"] == ["google_scholar"] for p in run["papers"]))
+
+    def test_crossref_is_a_third_database(self):
+        self.crossref.return_value = [
+            {"DOI": "10.1000/OA1", "title": ["Mobile money and SME growth study number 1"], "abstract": "<jats:p>Same paper.</jats:p>"},
+            {"DOI": "10.2000/cr1", "title": ["Mobile wallets and small traders in Mogadishu"],
+             "author": [{"given": "Hodan", "family": "Warsame"}], "issued": {"date-parts": [[2023, 5]]},
+             "container-title": ["Journal of African Business"], "is-referenced-by-count": 7,
+             "abstract": "<jats:title>Abstract</jats:title><jats:p>Mobile money raised small business sales.</jats:p>"},
+            {"DOI": "", "title": ["No DOI, dropped"]},
+        ]
+        run = self.client.get(f"{self.URL}/{self.start().data['id']}").data
+        self.assertEqual(run["status"], "done", run["error"])
+        self.assertEqual(run["sources"]["crossref"], 2)
+        self.assertEqual((run["collected"], run["unique"]), (24, 16))  # the shared DOI is merged, not counted twice
+        new = next(p for p in run["papers"] if p["doi"] == "10.2000/cr1")
+        self.assertEqual(new["sources"], ["crossref"])
+        self.assertEqual((new["year"], new["venue"]), (2023, "Journal of African Business"))
+        self.assertIn("Warsame, H.", new["apa"])
+        self.assertEqual(literature._crossref_out(self.crossref.return_value[1], 0)["abstract"], "Mobile money raised small business sales.")
+        same = next(p for p in run["papers"] if p["doi"] == "10.1000/oa1")
+        self.assertIn("crossref", same["sources"])
+
+    def test_crossref_down_is_skipped(self):
+        self.crossref.side_effect = urllib.error.URLError("down")
+        run = self.client.get(f"{self.URL}/{self.start().data['id']}").data
+        self.assertEqual(run["status"], "done")
+        self.assertIsNone(run["sources"]["crossref"])
+        self.assertIn("crossref", run["sources"]["crossref_error"])
 
     def test_openai_is_used_first_when_it_answers(self):
         with override_settings(OPENAI_API_KEY="o-key"), \
@@ -168,6 +200,10 @@ class LiteratureGraphTests(APITestCase):
         self.user = User.objects.create_user(email="g@example.com", full_name="G", password="Sores-Pass-2026")
         give_plan(self.user, "pro")
         self.client.force_authenticate(self.user)
+        # Crossref is never called for real in tests; tests that need it set `self.crossref.return_value`.
+        patcher = mock.patch.object(literature, "_crossref_fetch", return_value=[])
+        self.crossref = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_graph_runs_every_step_in_order(self):
         from . import literature_graph

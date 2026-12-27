@@ -33,7 +33,14 @@ export interface LitRunRow {
 
 export interface LitRun extends LitRunRow {
   keywords: { keywords?: string[]; synonyms?: string[]; boolean_query?: string; search_queries?: string[] };
-  sources: { openalex?: number | null; google_scholar?: number | null; openalex_error?: string; google_scholar_error?: string };
+  sources: {
+    openalex?: number | null;
+    crossref?: number | null;
+    google_scholar?: number | null;
+    openalex_error?: string;
+    crossref_error?: string;
+    google_scholar_error?: string;
+  };
   papers: LitPaper[];
   analysis: Partial<Record<"overview" | "findings" | "methods" | "gaps" | "directions", string>>;
   provider: string;
@@ -64,6 +71,7 @@ type Text = {
   stats: (collected: number, unique: number, chosen: number) => string;
   sources: string;
   openalex: string;
+  crossref: string;
   scholar: string;
   skipped: string;
   keywords: string;
@@ -121,6 +129,7 @@ export const LIT_TEXT: Record<Locale, Text> = {
     stats: (c, u, s) => `${c} papers collected · ${u} after removing duplicates · ${s} selected`,
     sources: "Databases",
     openalex: "OpenAlex",
+    crossref: "Crossref",
     scholar: "Google Scholar (via Gemini)",
     skipped: "skipped",
     keywords: "Keywords",
@@ -176,6 +185,7 @@ export const LIT_TEXT: Record<Locale, Text> = {
     stats: (c, u, s) => `${c} warqadood ayaa la ururiyay · ${u} kadib marka kuwa soo noqnoqda laga saaro · ${s} ayaa la xushay`,
     sources: "Database-yada",
     openalex: "OpenAlex",
+    crossref: "Crossref",
     scholar: "Google Scholar (Gemini)",
     skipped: "waa laga booday",
     keywords: "Keywords",
@@ -231,6 +241,7 @@ export const LIT_TEXT: Record<Locale, Text> = {
     stats: (c, u, s) => `${c} ورقة جُمعت · ${u} بعد إزالة التكرار · ${s} مختارة`,
     sources: "قواعد البيانات",
     openalex: "OpenAlex",
+    crossref: "Crossref",
     scholar: "Google Scholar (عبر Gemini)",
     skipped: "تم التخطي",
     keywords: "الكلمات المفتاحية",

@@ -150,6 +150,7 @@ export default function LiteraturePage() {
               {(
                 [
                   [x.openalex, run.sources.openalex],
+                  [x.crossref, run.sources.crossref],
                   [x.scholar, run.sources.google_scholar],
                 ] as const
               ).map(([name, n]) => (

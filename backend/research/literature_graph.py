@@ -47,27 +47,26 @@ def keywords(state):
 
 
 def search(state):
-    """Step 3: both databases at the same time; one that fails is skipped and noted."""
+    """Step 3: all databases at the same time; one that fails is skipped and noted."""
     run, kw = state["run"], state["kw"]
     _save(run, stage=3)
-    sources = {}
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        oa = pool.submit(L.search_openalex, run.title, kw, run.owner)
-        gs = pool.submit(L.search_scholar, run.title, kw)
-        try:
-            found_oa = oa.result()
-            sources["openalex"] = len(found_oa)
-        except (APIException, L.AIUnavailable) as exc:
-            found_oa, sources["openalex"] = [], None
-            sources["openalex_error"] = str(getattr(exc, "detail", exc))[:200]
-        try:
-            found_gs = gs.result()
-            sources["google_scholar"] = len(found_gs)
-        except (APIException, L.AIUnavailable) as exc:
-            found_gs, sources["google_scholar"] = [], None
-            sources["google_scholar_error"] = str(exc)[:200]
+    sources, found = {}, []
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = {
+            "openalex": pool.submit(L.search_openalex, run.title, kw, run.owner),
+            "crossref": pool.submit(L.search_crossref, run.title, kw),
+            "google_scholar": pool.submit(L.search_scholar, run.title, kw),
+        }
+        for name, job in jobs.items():
+            try:
+                got = job.result()
+                sources[name] = len(got)
+                found += got
+            except (APIException, L.AIUnavailable) as exc:
+                sources[name] = None
+                sources[f"{name}_error"] = str(getattr(exc, "detail", exc))[:200]
     _save(run, sources=sources)
-    return {"found": found_oa + found_gs}
+    return {"found": found}
 
 
 def collect(state):

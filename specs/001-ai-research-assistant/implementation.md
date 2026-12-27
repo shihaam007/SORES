@@ -85,6 +85,17 @@ Local runs use SQLite (`DATABASE_URL=` empty), never the shared Neon database.
 | Chat agent, research question (HTTP `POST /chat`) | searched OpenAlex and cited real papers (e.g. Koomson et al., 2021; Muluye et al., 2020), about 15 s |
 | Header image (HTTP `POST …/banner/generate`) | 503 `image_unavailable` with the friendly message. OpenAI 429 (no credit), Gemini image 429 (needs billing). Banner unchanged. |
 
+## Follow-up: Crossref as a third database
+
+Google Scholar (Gemini Search) answers 429 until Gemini billing is on, which left OpenAlex as the only source.
+Crossref (free, no key) is now searched at the same time as OpenAlex and Scholar (`search_crossref`).
+Shared DOIs are merged, and a source that fails is skipped and noted.
+
+| Check | Result |
+|-------|--------|
+| Full backend suite | **385 tests OK** (2 new Crossref tests) |
+| Live run, "Saameynta lacagta mobilka ee ganacsiga yaryar ee Muqdisho" | done in 36 s: OpenAlex 52 + Crossref 40 = 92 papers; 20 chosen (11 OpenAlex, 9 Crossref); Somali analysis |
+
 ## Open items (need the team)
 
 1. Commit and push. CI deploys and applies migration `research 0004`.

@@ -232,6 +232,46 @@ def search_openalex(title, kw, user):
     return found
 
 
+CROSSREF = "https://api.crossref.org/works"
+JATS = re.compile(r"<[^>]+>")
+
+
+def _crossref_out(item, order):
+    doi = (item.get("DOI") or "").lower()
+    authors = [" ".join(x for x in (a.get("given"), a.get("family")) if x) or a.get("name", "") for a in item.get("author") or []]
+    parts = ((item.get("issued") or {}).get("date-parts") or [[None]])[0]
+    abstract = " ".join(JATS.sub(" ", item.get("abstract") or "").split())
+    abstract = re.sub(r"^(abstract|summary)\s*", "", abstract, flags=re.I)
+    return {
+        "id": f"crossref:{doi}", "title": " ".join(((item.get("title") or [""])[0]).split()),
+        "authors": [a for a in authors if a][:25], "year": parts[0] if parts else None,
+        "venue": (item.get("container-title") or [""])[0], "doi": doi,
+        "url": f"https://doi.org/{doi}" if doi else item.get("URL", ""), "pdf_url": "", "open_access": False,
+        "abstract": abstract, "citations": item.get("is-referenced-by-count") or 0,
+        "sources": ["crossref"], "order": order,
+    }
+
+
+def _crossref_fetch(params):
+    req = urllib.request.Request(f"{CROSSREF}?{urllib.parse.urlencode(params)}", headers={"User-Agent": "SORES/1.0 (https://sores.so)"})
+    with urllib.request.urlopen(req, timeout=25) as res:
+        return (json.load(res).get("message") or {}).get("items") or []
+
+
+def search_crossref(title, kw):
+    """Crossref (free, no key): up to 40 journal articles for the title and key terms."""
+    query = " ".join([title] + kw.get("keywords", [])[:5])[:500]
+    params = {
+        "query.bibliographic": query, "rows": 40, "filter": "type:journal-article,has-abstract:true",
+        "select": "DOI,title,author,issued,container-title,abstract,is-referenced-by-count,URL",
+    }
+    try:
+        items = _crossref_fetch(params)
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise AIUnavailable(f"crossref: {getattr(exc, 'code', '') or exc}") from exc
+    return [p for p in (_crossref_out(it, i) for i, it in enumerate(items)) if p["title"] and p["doi"]]
+
+
 SCHOLAR_PROMPT = (
     "Use Google Search (Google Scholar, publisher sites, ResearchGate, university repositories) to find up to "
     "20 real peer-reviewed papers about the research title. Answer with only a JSON array: "
