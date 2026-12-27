@@ -4,7 +4,7 @@ import type { Locale } from "./i18n";
 
 const en = {
   title: "PLS-SEM analysis",
-  subtitle: "Structural equation modelling (partial least squares, the SmartPLS method) on this form's responses.",
+  subtitle: "Structural equation modeling (PLS-SEM) on this form's responses.",
   start: "Start PLS-SEM",
   loading: (n: number) => `Loading responses… ${n}`,
   loadFailed: "The responses could not be loaded.",
@@ -136,7 +136,7 @@ export type PlsText = typeof en;
 
 const so: PlsText = {
   title: "Falanqaynta PLS-SEM",
-  subtitle: "Qaabaynta isla'egyada dhismaha (partial least squares, habka SmartPLS) ee jawaabaha foomkan.",
+  subtitle: "Qaabaynta isla'egyada dhismaha (PLS-SEM) ee jawaabaha foomkan.",
   start: "Bilow PLS-SEM",
   loading: (n) => `Jawaabaha waa la soo rarayaa… ${n}`,
   loadFailed: "Jawaabaha lama soo rari karin.",
@@ -266,7 +266,7 @@ const so: PlsText = {
 
 const ar: PlsText = {
   title: "تحليل PLS-SEM",
-  subtitle: "نمذجة المعادلات الهيكلية (المربعات الصغرى الجزئية، منهج SmartPLS) على ردود هذا النموذج.",
+  subtitle: "نمذجة المعادلات الهيكلية (PLS-SEM) على ردود هذا النموذج.",
   start: "بدء PLS-SEM",
   loading: (n) => `جارٍ تحميل الردود… ${n}`,
   loadFailed: "تعذّر تحميل الردود.",

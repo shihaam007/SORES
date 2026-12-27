@@ -11,9 +11,9 @@ import type { BootResult, PlsResult } from "@/lib/pls";
  */
 
 const TEXT: Record<Locale, { title: string; hint: string; empty: string; r2: string }> = {
-  en: { title: "SmartPLS Diagram", hint: "Ellipses: constructs (R² inside). Boxes: indicators with outer loadings. Arrows: path coefficients (β).", empty: "No constructs or paths to draw yet.", r2: "R²" },
-  so: { title: "Jaantuska SmartPLS", hint: "Wareegyada: constructs (R² gudaha). Sanduuqyada: indicators iyo loadings. Fallaadhaha: path coefficients (β).", empty: "Weli ma jiraan constructs ama paths la sawiro.", r2: "R²" },
-  ar: { title: "مخطط SmartPLS", hint: "الأشكال البيضاوية: المتغيرات الكامنة (R² بداخلها). المربعات: المؤشرات مع التحميلات. الأسهم: معاملات المسار (β).", empty: "لا توجد متغيرات أو مسارات للرسم بعد.", r2: "R²" },
+  en: { title: "Path Diagram", hint: "Ellipses: constructs (R² inside). Boxes: indicators with outer loadings. Arrows: path coefficients (β).", empty: "No constructs or paths to draw yet.", r2: "R²" },
+  so: { title: "Jaantuska Waddooyinka", hint: "Wareegyada: constructs (R² gudaha). Sanduuqyada: indicators iyo loadings. Fallaadhaha: path coefficients (β).", empty: "Weli ma jiraan constructs ama paths la sawiro.", r2: "R²" },
+  ar: { title: "مخطط المسارات", hint: "الأشكال البيضاوية: المتغيرات الكامنة (R² بداخلها). المربعات: المؤشرات مع التحميلات. الأسهم: معاملات المسار (β).", empty: "لا توجد متغيرات أو مسارات للرسم بعد.", r2: "R²" },
 };
 
 const RX = 62;

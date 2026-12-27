@@ -311,7 +311,7 @@ export const exportCsv = (id: string, title: string) => downloadFile(`/forms/${i
 export const exportXlsx = (id: string, title: string) => downloadFile(`/forms/${id}/export.xlsx`, exportName(title, "xlsx"));
 /** SPSS-ready coded data (csv) or the codebook that explains its codes (json). */
 export const exportSpss = (id: string, title: string, kind: "csv" | "codebook") =>
-  downloadFile(`/forms/${id}/export.spss.${kind}`, exportName(title, kind === "csv" ? "spss.csv" : "codebook.json"));
+  downloadFile(`/forms/${id}/export.spss.${kind}`, exportName(title, kind === "csv" ? "coded.csv" : "codebook.json"));
 
 /** Raw text of the same exports (for the Data Extract workbook); "excel" only checks the plan allows Excel. */
 export const exportText = (id: string, kind: "csv" | "spss" | "codebook" | "excel") =>

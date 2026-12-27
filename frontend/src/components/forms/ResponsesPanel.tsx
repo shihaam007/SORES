@@ -29,9 +29,9 @@ import { IconButton, Tabs, fieldBase } from "./parts";
 type View = "summary" | "question" | "individual" | "analyze" | "stats" | "pls" | "table";
 
 const LAYOUT_TEXT: Record<Locale, { plsTab: string; statGraph: string; statHint: string; statEmpty: string; more: (n: number) => string }> = {
-  en: { plsTab: "SmartPLS Diagram", statGraph: "Statistic Graph", statHint: "Quick view of every choice question.", statEmpty: "No choice questions to chart yet.", more: (n) => `+${n} more` },
-  so: { plsTab: "Jaantuska SmartPLS", statGraph: "Garaafka Tirakoobka", statHint: "Muuqaal degdeg ah oo su'aal kasta oo doorasho ah.", statEmpty: "Weli ma jiraan su'aalo doorasho ah oo la sawiro.", more: (n) => `+${n} kale` },
-  ar: { plsTab: "مخطط SmartPLS", statGraph: "الرسم الإحصائي", statHint: "نظرة سريعة على كل أسئلة الاختيار.", statEmpty: "لا توجد أسئلة اختيار لرسمها بعد.", more: (n) => `+${n} أخرى` },
+  en: { plsTab: "Path Diagram", statGraph: "Statistic Graph", statHint: "Quick view of every choice question.", statEmpty: "No choice questions to chart yet.", more: (n) => `+${n} more` },
+  so: { plsTab: "Jaantuska Waddooyinka", statGraph: "Garaafka Tirakoobka", statHint: "Muuqaal degdeg ah oo su'aal kasta oo doorasho ah.", statEmpty: "Weli ma jiraan su'aalo doorasho ah oo la sawiro.", more: (n) => `+${n} kale` },
+  ar: { plsTab: "مخطط المسارات", statGraph: "الرسم الإحصائي", statHint: "نظرة سريعة على كل أسئلة الاختيار.", statEmpty: "لا توجد أسئلة اختيار لرسمها بعد.", more: (n) => `+${n} أخرى` },
 };
 
 const fmtDate = (iso: string, locale: Locale, withTime = true) =>
