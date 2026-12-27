@@ -233,14 +233,14 @@ Web app: `backend/thesis/…` (new Django app), `backend/billing/…` (small cha
 
 ## Phase 10: Polish & Cross-Cutting Concerns
 
-- [ ] T083 Admin usage and cost page (jobs, tokens, estimated cost per user and per thesis) — endpoint `admin/thesis/usage` in `backend/thesis/admin_views.py` and UI section in `frontend/src/app/(app)/admin/thesis/page.tsx`
-- [ ] T084 [P] Complete en/so/ar texts and RTL checks for every thesis page in `frontend/src/lib/thesis-text.ts`
-- [ ] T085 [P] 390 px mobile layout pass for all `/thesis` pages in `frontend/src/app/(app)/thesis/`
-- [ ] T086 Full-flow integration test with mocked AI and registries (intake → book) in `backend/thesis/tests/test_flow.py`
-- [ ] T087 Run full checks: backend tests (SQLite), `tsc`, `eslint`, `npm run build`; regression of billing and forms suites
-- [ ] T088 Playwright smoke run of quickstart scenarios 1–9 against local servers (SQLite) and screenshots review
+- [X] T083 Admin usage and cost page (jobs, tokens, estimated cost per user and per thesis) — endpoint `admin/thesis/usage` in `backend/thesis/admin_views.py` and UI section in `frontend/src/app/(app)/admin/thesis/page.tsx`
+- [X] T084 [P] Complete en/so/ar texts and RTL checks for every thesis page in `frontend/src/lib/thesis-text.ts`
+- [X] T085 [P] 390 px mobile layout pass for all `/thesis` pages in `frontend/src/app/(app)/thesis/`
+- [X] T086 Full-flow integration test with mocked AI and registries (intake → book) in `backend/thesis/tests/test_flow.py`
+- [X] T087 Run full checks: backend tests (SQLite), `tsc`, `eslint`, `npm run build`; regression of billing and forms suites
+- [X] T088 Playwright smoke run of quickstart scenarios 1–9 against local servers (SQLite) and screenshots review
 - [ ] T089 Measure AI cost on 3 real test theses (staging keys) and record results and model choices in `specs/002-ai-thesis-agent/implementation.md`
-- [ ] T090 Record server steps (env vars `OPENAI_API_KEY`, `GEMINI_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY`, `THESIS_*`; migrations) in `specs/002-ai-thesis-agent/implementation.md`
+- [X] T090 Record server steps (env vars `OPENAI_API_KEY`, `GEMINI_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY`, `THESIS_*`; migrations) in `specs/002-ai-thesis-agent/implementation.md`
 
 ---
 

@@ -41,6 +41,7 @@ urlpatterns = [
     path("thesis/theses/<uuid:pk>/figures/<slug:fid>.<slug:fmt>", views.FigureView.as_view(), name="thesis-figure"),
     path("thesis/jobs/<uuid:job_id>", views.JobView.as_view(), name="thesis-job"),
     path("admin/thesis/access", admin_views.AdminAccessListView.as_view(), name="admin-thesis-access"),
+    path("admin/thesis/usage", admin_views.AdminUsageView.as_view(), name="admin-thesis-usage"),
     path("admin/thesis/access/<uuid:user_id>", admin_views.AdminAccessUserView.as_view(), name="admin-thesis-user"),
     path("admin/thesis/access/<uuid:user_id>/revoke", admin_views.AdminAccessRevokeView.as_view(),
          name="admin-thesis-revoke"),

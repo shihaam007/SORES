@@ -5,10 +5,15 @@ GET  admin/thesis/access?q=&source=&active=     who has (or had) access, how and
 POST admin/thesis/access {user_id, reason?}     grant, whatever they paid
 GET  admin/thesis/access/<user_id>              one person's access (the admin user page card)
 POST admin/thesis/access/<user_id>/revoke {reason?}
+GET  admin/thesis/usage?days=30                 AI steps, tokens and estimated cost, per user and per thesis
 """
 
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
+from django.utils import timezone
 from django.http import Http404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -20,7 +25,7 @@ from accounts.pagination import AdminPagination
 from accounts.permissions import IsSuperAdmin
 
 from . import access
-from .models import ThesisAccess
+from .models import GenerationJob, ThesisAccess
 
 User = get_user_model()
 
@@ -111,3 +116,82 @@ class AdminAccessRevokeView(APIView):
         if row is None:
             raise Http404
         return Response(access_out(row))
+
+
+# ------------------------------------------------------------------ usage and cost (T083)
+TOP = 25
+
+
+def _cost(provider, tin, tout):
+    """Estimated USD from settings.THESIS_COST (per million tokens); None when the price is not set."""
+    pin, pout = settings.THESIS_COST.get(provider, (0, 0))
+    if not (pin or pout):
+        return None
+    return round(((tin or 0) * pin + (tout or 0) * pout) / 1_000_000, 4)
+
+
+def _rollup(rows, key):
+    """Rows grouped by (key, provider) -> one row per key with tokens summed and cost per provider added up."""
+    out = {}
+    for r in rows:
+        item = out.setdefault(r[key], {"jobs": 0, "failed": 0, "input_tokens": 0, "output_tokens": 0, "cost": None,
+                                       "priced": True})
+        item["jobs"] += r["jobs"]
+        item["failed"] += r["failed"]
+        item["input_tokens"] += r["tin"] or 0
+        item["output_tokens"] += r["tout"] or 0
+        if r["provider"] in ("", "none"):
+            continue
+        cost = _cost(r["provider"], r["tin"], r["tout"])
+        if cost is None:
+            item["priced"] = False
+        else:
+            item["cost"] = round((item["cost"] or 0) + cost, 4)
+    return out
+
+
+class AdminUsageView(APIView):
+    """What the Thesis Agent has used: AI steps, tokens and estimated cost, over the last `days` days."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        try:
+            days = max(1, min(365, int(request.query_params.get("days", 30))))
+        except ValueError:
+            days = 30
+        since = timezone.now() - timedelta(days=days)
+        jobs = GenerationJob.objects.filter(created_at__gte=since)
+        agg = dict(jobs=Count("id"), failed=Count("id", filter=Q(status=GenerationJob.Status.FAILED)),
+                   tin=Sum("input_tokens"), tout=Sum("output_tokens"))
+
+        providers = _rollup([{**r, "all": "all"} for r in jobs.values("provider").annotate(**agg)], "provider")
+        total = _rollup([{**r, "all": "all"} for r in jobs.values("provider").annotate(**agg)], "all").get("all") or {
+            "jobs": 0, "failed": 0, "input_tokens": 0, "output_tokens": 0, "cost": None, "priced": True}
+        kinds = _rollup(list(jobs.values("kind", "provider").annotate(**agg)), "kind")
+
+        users = _rollup(list(jobs.values("thesis__owner", "provider").annotate(**agg)), "thesis__owner")
+        people = {u.pk: u for u in User.objects.filter(pk__in=list(users))}
+        user_rows = sorted(users.items(), key=lambda kv: -(kv[1]["input_tokens"] + kv[1]["output_tokens"]))[:TOP]
+
+        theses = _rollup(list(jobs.values("thesis", "provider").annotate(**agg)), "thesis")
+        from .models import Thesis
+
+        found = {t.pk: t for t in Thesis.objects.filter(pk__in=list(theses)).select_related("owner")}
+        thesis_rows = sorted(theses.items(), key=lambda kv: -(kv[1]["input_tokens"] + kv[1]["output_tokens"]))[:TOP]
+
+        return Response({
+            "days": days,
+            "priced": any(a or b for a, b in settings.THESIS_COST.values()),
+            "prices": {k: {"input": v[0], "output": v[1]} for k, v in settings.THESIS_COST.items()},
+            "models": {"writer": settings.THESIS_OPENAI_MODEL, "researcher": settings.THESIS_GEMINI_MODEL},
+            "total": total,
+            "providers": [{"provider": k or "none", **v} for k, v in providers.items()],
+            "kinds": [{"kind": k, **v} for k, v in sorted(kinds.items())],
+            "users": [{"user": _person(people.get(k)), "theses": Thesis.objects.filter(owner_id=k).count(), **v}
+                      for k, v in user_rows],
+            "theses": [{"id": str(k), "title": found[k].title if k in found else "", "stage": found[k].stage if k in found else "",
+                        "owner": _person(found[k].owner) if k in found else None,
+                        "tokens_used": found[k].tokens_used if k in found else 0, **v} for k, v in thesis_rows],
+        })

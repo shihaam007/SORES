@@ -244,8 +244,8 @@ def thesis_row(thesis):
 class DecisionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Decision
-        fields = ["id", "stage", "kind", "text", "source", "created_at"]
-        read_only_fields = ["id", "stage", "source", "created_at"]
+        fields = ["id", "stage", "kind", "text", "source", "code", "args", "created_at"]
+        read_only_fields = ["id", "stage", "source", "code", "args", "created_at"]
         extra_kwargs = {"text": {"max_length": 1000}}
 
 

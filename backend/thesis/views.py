@@ -450,7 +450,8 @@ class ChapterRestoreView(ThesisView):
             chapter.save(update_fields=["current_version", "status", "updated_at"])
             Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE,
                                     source=Decision.Source.STUDENT,
-                                    text=f"Chapter {n}: version {source.number} restored as version {number}.")
+                                    text=f"Chapter {n}: version {source.number} restored as version {number}.",
+                                    code="restored", args={"chapter": n, "from": source.number, "to": number})
         thesis.refresh_from_db()
         return Response({**chapter_out(thesis, _chapter(thesis, n)), "read_only": False})
 
@@ -514,7 +515,8 @@ class ChapterApproveView(ThesisView):
         stages.approve(thesis, chapter, version)
         Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.CHOICE,
                                 source=Decision.Source.STUDENT,
-                                text=f"Approved Chapter {n}, version {version.number}.")
+                                text=f"Approved Chapter {n}, version {version.number}.",
+                                code="approved", args={"chapter": n, "version": version.number})
         thesis.refresh_from_db()
         return Response({"thesis": thesis_out(thesis),
                          "chapter": {**chapter_out(thesis, _chapter(thesis, n)), "read_only": False}})
@@ -593,7 +595,8 @@ class PaperListView(ThesisView):
                 number = (thesis.papers.aggregate(m=Max("number"))["m"] or 0) + 1
                 paper = research.save(thesis, candidate, number, SourcePaper.AddedBy.STUDENT_DOI)
         Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.CHOICE,
-                                text=f"Added paper [{paper.number}] by DOI {doi}.")
+                                text=f"Added paper [{paper.number}] by DOI {doi}.",
+                                code="paper_doi", args={"number": paper.number, "doi": doi})
         stages.papers_changed(thesis)
         return Response(paper_out(paper), status=status.HTTP_201_CREATED)
 
@@ -614,7 +617,9 @@ class PaperDetailView(ThesisView):
             paper.save(update_fields=["included", "updated_at"])
             Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.CHOICE,
                                     text=f"{'Included' if included else 'Removed'} paper [{paper.number}]: "
-                                         f"{paper.title}"[:1000])
+                                         f"{paper.title}"[:1000],
+                                    code="paper_included" if included else "paper_removed",
+                                    args={"number": paper.number, "title": paper.title[:300]})
             stages.papers_changed(thesis)
         return Response(paper_out(paper))
 

@@ -83,3 +83,25 @@ class VersionApiTests(ThesisBase):
         self.assertEqual(workspace["chapters"][0]["current_version"], 3)
         self.assertEqual(workspace["chapters"][0]["approved_version"], 2)
         self.assertEqual(workspace["chapters"][0]["versions"], 3)
+
+
+class NoteCodeTests(ThesisBase):
+    """Agent notes carry a code and values, so the page can show them in the reader's language."""
+
+    def test_codes_and_values(self):
+        self.give_access(self.student)
+        self.as_(self.student)
+        thesis = self.new_thesis()
+        url = f"thesis/theses/{thesis.pk}/chapters/1"
+        self.write_version(thesis, 1, sections("one"))
+        self.post(f"{url}/approve", {"version": 1})
+        self.write_version(thesis, 1, sections("two"))
+        self.post(f"{url}/versions/1/restore")
+        notes = {d["code"]: d for d in self.get(f"thesis/theses/{thesis.pk}/decisions").data if d["code"]}
+        self.assertEqual(notes["approved"]["args"], {"chapter": 1, "version": 1})
+        self.assertEqual(notes["restored"]["args"], {"chapter": 1, "from": 1, "to": 3})
+        self.assertIn("Approved Chapter 1", notes["approved"]["text"])  # English text kept for the writer
+        # a student's own decision has no code, and cannot set one
+        res = self.post(f"thesis/theses/{thesis.pk}/decisions", {"text": "Use 384 mothers", "code": "approved"})
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.data["code"], "")

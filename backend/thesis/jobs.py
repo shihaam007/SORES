@@ -242,7 +242,8 @@ def run_research(job, report):
     except research.NoPapers as exc:
         raise JobFailed(NO_PAPERS) from exc
     Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE, source=Decision.Source.AGENT,
-                            text=f"Literature search added {len(stored)} verified papers.")
+                            text=f"Literature search added {len(stored)} verified papers.",
+                            code="papers_added", args={"count": len(stored)})
     thesis.refresh_from_db()
     stages.papers_changed(thesis)
     return usage
@@ -276,7 +277,8 @@ def run_questionnaire(job, report):
     Thesis.objects.filter(pk=thesis.pk).update(form=form, updated_at=timezone.now())
     GenerationJob.objects.filter(pk=job.pk).update(target={**job.target, "form_id": str(form.pk)})
     Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE, source=Decision.Source.AGENT,
-                            text=f"Questionnaire drafted in SORES Forms: \"{form.title}\" (draft, not published)."[:1000])
+                            text=f"Questionnaire drafted in SORES Forms: \"{form.title}\" (draft, not published)."[:1000],
+                            code="questionnaire", args={"title": form.title[:200]})
     return usage
 
 
@@ -318,7 +320,8 @@ def run_document(job, report):
     if kind == ThesisDocument.Kind.BOOK:
         if stages.advance(thesis, Stage.COMPLETE):
             Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE,
-                                    source=Decision.Source.AGENT, text="Thesis book built from the five approved chapters.")
+                                    source=Decision.Source.AGENT, text="Thesis book built from the five approved chapters.",
+                                    code="book_built")
     return usage
 
 
@@ -347,7 +350,9 @@ def run_analysis(job, report):
     skipped = len(result["tests"]) - ran
     Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE, source=Decision.Source.AGENT,
                             text=f"Data analysed: {dataset.rows} responses, {len(result['tables'])} tables, "
-                                 f"{ran} tests run" + (f", {skipped} could not be run" if skipped else "") + ".")
+                                 f"{ran} tests run" + (f", {skipped} could not be run" if skipped else "") + ".",
+                            code="data_analysed", args={"rows": dataset.rows, "tables": len(result["tables"]), "ran": ran,
+                                                        "skipped": skipped})
     # new numbers: an approved Chapter 4 or 5 no longer matches them
     Chapter.objects.filter(thesis=thesis, number__gte=4, status=Chapter.Status.APPROVED).update(
         status=Chapter.Status.OUTDATED)

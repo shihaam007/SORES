@@ -291,3 +291,66 @@
 ### Server steps when merged
 
 - No migrations, settings or keys.
+
+## Run 8: Polish (T083–T088, T090)
+
+### What was built
+
+- **T083 Admin usage and cost**: `GET admin/thesis/usage?days=7|30|90|365` (Super Admin only). It returns:
+  - AI steps, failed steps, tokens in and out, and the estimated cost
+  - totals, then by provider, by step, by person (top 25) and by thesis (top 25)
+  - the models in use
+
+  The cost uses `THESIS_COST_*` (USD per million tokens, per provider). When they are not set, the page shows tokens only, with a hint, rather than guessing prices. The "AI usage and cost" section is on `/admin/thesis`, with step and stage names in en/so/ar.
+- **T084 Texts and RTL**:
+  - Every key exists in en/so/ar (THESIS_TEXT 108, WORK_TEXT 299; checked by a script that compares nested keys). There is no hardcoded interface text in the thesis pages.
+  - Agent notes in the decisions log carry a `code` and `args` (migration `0007_decision_codes`) and are shown in the reader's language. The English `text` stays as context for the writer. A student's own decision has no code.
+- **T085 Mobile 390 px**: every `/thesis` page, in Arabic and Somali, has no page overflow and no element past the screen edge. The print view's wide tables now scroll inside their own box on screen and print in full.
+- **T086** `test_flow.py`: one thesis through the API, from intake to research, Chapters 1–3, questionnaire, proposal, university approval, data, Chapters 4–5 and the book. The AI and registries are mocked. It checks the stage after each step, the abstract, tokens recorded, and the book's chapters, appendix and embedded chart.
+
+### Checks
+
+- **T087**: backend 550 tests OK on SQLite (including the billing and forms suites), `makemigrations --check` clean, `tsc` and `eslint` clean, `npm run build` OK.
+- **T088** (local SQLite servers, fake AI): the browser scripts of every phase were run against the merged code.
+
+  | Script | What it covers | Result |
+  |---|---|---|
+  | thesis.mjs | scenarios 1, 2, 9: locked, purchase, grant, revoke, read-only | 16/16 |
+  | thesis2.mjs | scenario 3: Chapter 1 gate | 22/22 |
+  | thesis3.mjs | scenarios 4–5: research, DOI, Chapter 2 | 20/20 |
+  | thesis4.mjs | scenario 6: questionnaire, proposal | 23/23 |
+  | thesis5.mjs | scenario 7: data | 20/20 |
+  | thesis6.mjs | scenario 8: book | 24/24 |
+  | thesis7.mjs | versions | 13/13 |
+  | thesis_rtl.mjs | RTL, 390 px, admin usage | 35/35 |
+
+  The scripts were updated where the interface had moved on since they were written (the Resume card adds a second link, the US2 notes are gone). The only console errors come from refusals the tests trigger on purpose (409 Chapter 2 locked, 400 unknown DOI, 401 from a script's own fetch).
+
+### Not done
+
+- **T089** (AI cost measured on 3 real theses with real keys) spends money on the OpenAI and Gemini accounts. It is waiting for the owner's approval. Once `THESIS_COST_*` are set, the admin usage page shows the real cost of each thesis.
+
+## Server steps (T090)
+
+Environment variables, all in `backend.env` on the server. Values are never committed or printed.
+
+| Variable | Needed | Purpose |
+|---|---|---|
+| `OPENAI_API_KEY` | yes (writer) | Writer agent; Gemini takes over when it fails. |
+| `GEMINI_API_KEY` | yes (researcher) | Research agent; OpenAI takes over when it fails. |
+| `SEMANTIC_SCHOLAR_API_KEY` | optional | Higher Semantic Scholar rate limit. |
+| `OPENALEX_API_KEY` | optional | Already used by the research library. |
+| `THESIS_OPENAI_MODEL`, `THESIS_GEMINI_MODEL` | optional | Override `OPENAI_MODEL` / `GEMINI_MODEL` for the thesis agent. |
+| `THESIS_AGENT_PRICE` (30.00), `THESIS_AGENT_CURRENCY` (USD) | optional | The price, set only on the server. |
+| `THESIS_MAX_ACTIVE` (3), `THESIS_JOBS_PER_DAY` (30), `THESIS_TOKEN_BUDGET` (2000000) | optional | Limits per person and per thesis. |
+| `THESIS_COST_OPENAI_IN/OUT`, `THESIS_COST_GEMINI_IN/OUT` | optional | Provider prices (USD per million tokens) for the admin cost estimate. |
+
+Migrations run on deploy (`docker compose` backend start). On Neon, run `manage.py migrate` after each merge. The thesis migrations, in order:
+
+- `0001`–`0003` (access, theses, research)
+- `0004` (documents)
+- `0005_datasets`
+- `0006_thesis_abstract`
+- `0007_decision_codes`
+
+Uploaded guidelines, datasets and Word files are stored under `MEDIA_ROOT` / the configured storage. They belong to their owner and are served only through owner-checked endpoints.

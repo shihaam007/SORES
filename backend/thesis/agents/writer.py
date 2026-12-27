@@ -329,6 +329,7 @@ def write_chapter(thesis, number, *, job=None, instruction="", report=None):
     removed = sum(s.get("numbers_removed", 0) for s in written)
     if removed:
         Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.NOTE, source=Decision.Source.AGENT,
+                                code="numbers_removed", args={"chapter": number, "count": removed},
                                 text=f"Chapter {number}: {removed} number(s) not found in the computed results were "
                                      "removed from the draft and marked [Add: ...].")
     if instruction:

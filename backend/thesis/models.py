@@ -231,6 +231,10 @@ class Decision(TimeStampedModel):
     kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.NOTE)
     text = models.TextField(max_length=1000)
     source = models.CharField(max_length=8, choices=Source.choices, default=Source.STUDENT)
+    # Notes the agent writes carry a code and its values, so the page can show them in the reader's
+    # language; `text` stays in English as context for the writer.
+    code = models.CharField(max_length=30, blank=True, default="")
+    args = models.JSONField(default=dict, blank=True)
 
     class Meta:
         db_table = "thesis_decisions"
