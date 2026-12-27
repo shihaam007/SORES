@@ -266,7 +266,8 @@ function Block({ block, table, thesisId, missing }: { block: PrintBlock; table: 
         {block.label ?? `Table ${table}`}
         {block.title ? `: ${block.title}` : ""}
       </figcaption>
-      <table className="w-full border-collapse text-[0.92em]">
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="w-full border-collapse text-[0.92em]">
         <thead>
           <tr>
             {block.columns.map((c, i) => (
@@ -287,7 +288,8 @@ function Block({ block, table, thesisId, missing }: { block: PrintBlock; table: 
             </tr>
           ))}
         </tbody>
-      </table>
+        </table>
+      </div>
       {block.note && <p className="mt-1 text-[0.85em] italic">{block.note}</p>}
     </figure>
   );

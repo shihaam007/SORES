@@ -59,4 +59,6 @@ def record_sample_size(thesis):
     if thesis.decisions.filter(text__icontains="sample size").exists():
         return None
     return Decision.objects.create(thesis=thesis, stage=thesis.stage, kind=Decision.Kind.CHOICE,
-                                   source=Decision.Source.AGENT, text=sample_size_text(thesis.details))
+                                   source=Decision.Source.AGENT, text=sample_size_text(thesis.details),
+                                   code="sample_size", args={"n": cochran(population_size(thesis.details))[1],
+                                                             "population": population_size(thesis.details) or 0})

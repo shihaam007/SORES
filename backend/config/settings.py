@@ -230,6 +230,11 @@ THESIS_JOBS_PER_DAY = int(os.getenv("THESIS_JOBS_PER_DAY", "30"))  # AI steps pe
 THESIS_TOKEN_BUDGET = int(os.getenv("THESIS_TOKEN_BUDGET", "2000000"))  # AI tokens per thesis
 THESIS_OPENAI_MODEL = os.getenv("THESIS_OPENAI_MODEL", "") or OPENAI_MODEL  # the writer
 THESIS_GEMINI_MODEL = os.getenv("THESIS_GEMINI_MODEL", "") or GEMINI_MODEL  # the researcher
+# Provider prices in USD per million tokens, for the admin usage page's cost estimate (0 = not set: tokens only).
+THESIS_COST = {
+    "openai": (float(os.getenv("THESIS_COST_OPENAI_IN", "0") or 0), float(os.getenv("THESIS_COST_OPENAI_OUT", "0") or 0)),
+    "gemini": (float(os.getenv("THESIS_COST_GEMINI_IN", "0") or 0), float(os.getenv("THESIS_COST_GEMINI_OUT", "0") or 0)),
+}
 SEMANTIC_SCHOLAR_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")  # optional: higher rate limit
 THESIS_JOBS_INLINE = False  # tests run AI steps inside the request instead of a thread
 # Super Admin sign-in needs a 6-digit code sent to the admin's email with Resend (accounts/otp.py).

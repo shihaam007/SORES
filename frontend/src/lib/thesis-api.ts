@@ -72,7 +72,30 @@ export const thesisAdminApi = {
   user: (userId: string) => api<{ has_access: boolean; access: AdminThesisAccess | null }>(`/admin/thesis/access/${userId}`),
   grant: (userId: string, reason: string) => api<AdminThesisAccess>("/admin/thesis/access", json({ user_id: userId, reason })),
   revoke: (userId: string, reason: string) => api<AdminThesisAccess>(`/admin/thesis/access/${userId}/revoke`, json({ reason })),
+  usage: (days: number) => api<ThesisUsage>(`/admin/thesis/usage?days=${days}`),
 };
+
+/** Tokens and estimated cost (USD; null when the price is not set) for a group of AI steps. */
+export interface UsageNumbers {
+  jobs: number;
+  failed: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost: number | null;
+  priced: boolean;
+}
+
+export interface ThesisUsage {
+  days: number;
+  priced: boolean;
+  prices: Record<string, { input: number; output: number }>;
+  models: { writer: string; researcher: string };
+  total: UsageNumbers;
+  providers: (UsageNumbers & { provider: string })[];
+  kinds: (UsageNumbers & { kind: string })[];
+  users: (UsageNumbers & { user: { id: string; email: string; full_name: string } | null; theses: number })[];
+  theses: (UsageNumbers & { id: string; title: string; stage: string; owner: { id: string; email: string; full_name: string } | null; tokens_used: number })[];
+}
 
 /** Event the sidebar listens to, so the lock disappears right after a purchase or grant. */
 export const THESIS_ACCESS_EVENT = "sores:thesis-access";
@@ -338,6 +361,9 @@ export interface ThesisDecision {
   kind: "choice" | "instruction" | "note";
   text: string;
   source: "student" | "agent";
+  /** Agent notes: a code and its values, shown in the reader's language (text is the English fallback). */
+  code?: string;
+  args?: Record<string, string | number>;
   created_at: string;
 }
 

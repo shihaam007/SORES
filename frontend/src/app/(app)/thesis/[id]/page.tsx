@@ -538,7 +538,7 @@ function Decisions({ id, tx, editable }: { id: string; tx: WorkText; editable: b
         {items?.length === 0 && <li className="text-sm text-muted">{tx.work.decisionsEmpty}</li>}
         {items?.map((d) => (
           <li key={d.id} className="flex items-start gap-2 rounded-lg bg-soft px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 break-words">{d.text}</span>
+            <span className="min-w-0 flex-1 break-words">{noteText(d, tx)}</span>
             {editable && (
               <button
                 type="button"
@@ -568,4 +568,10 @@ function Decisions({ id, tx, editable }: { id: string; tx: WorkText; editable: b
       {error && <p className="mt-2 text-xs text-red-700" role="alert">{error}</p>}
     </Card>
   );
+}
+
+/** An agent note in the reader's language when its code is known; otherwise the stored text. */
+function noteText(d: ThesisDecision, tx: WorkText) {
+  const render = d.code ? tx.notes[d.code] : undefined;
+  return render ? render(d.args ?? {}) : d.text;
 }
