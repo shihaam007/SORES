@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CardIcon, CheckIcon, CloseIcon, UniversityIcon } from "@/components/icons";
+import { USSD_WALLETS, UssdPay } from "@/components/checkout/UssdPay";
 import { planBullets } from "@/components/onboarding/CatalogPlans";
 import { compactMoney } from "@/components/pricing/PricingTable";
 import { Button, ErrorNote, Input, buttonClass } from "@/components/ui";
@@ -24,6 +25,7 @@ import {
 import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import { useLocale } from "@/lib/locale";
 import { PLANS_TEXT } from "@/lib/plans-text";
+import { USSD_TEXT, WALLET_NAMES, type UssdWallet } from "@/lib/ussd-text";
 
 type T = (typeof CHECKOUT_TEXT)["en"];
 
@@ -35,6 +37,7 @@ export default function CheckoutPage() {
   const { locale } = useLocale();
   const t = CHECKOUT_TEXT[locale];
   const s = t.sheet;
+  const x = USSD_TEXT[locale];
   const router = useRouter();
   const { refresh } = useAuth();
   const [data, setData] = useState<CheckoutSummary | null>(null);
@@ -44,6 +47,12 @@ export default function CheckoutPage() {
   const [method, setMethod] = useState<CheckoutMethod | null>(null);
   const [phone, setPhone] = useState("");
   const [reference, setReference] = useState("");
+  // Direct USSD (first choice): a manual payment the SORES team verifies; nothing opens before that.
+  const [ussd, setUssd] = useState(true);
+  const [sender, setSender] = useState("");
+  const [ussdRef, setUssdRef] = useState("");
+  const [wallet, setWallet] = useState<UssdWallet | null>(USSD_WALLETS[0] ?? null);
+  const [senderError, setSenderError] = useState<string | null>(null);
   const [seats, setSeats] = useState(1);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState<"pay" | "free" | "cancel" | "period" | null>(null);
@@ -104,7 +113,10 @@ export default function CheckoutPage() {
   const annual = data.billing_period === "year";
   const subtotal = annual && data.list_monthly ? Number(data.list_monthly) * 12 * users : total;
   const discount = Math.max(0, subtotal - total);
-  const chosen = data.methods.find((m) => m.key === method) ?? null;
+  const bank = data.methods.find((m) => m.key === "bank") ?? null;
+  const usingUssd = ussd && !!bank?.available;
+  const chosen = usingUssd ? bank : (data.methods.find((m) => m.key === method) ?? null);
+  const category = data.pricing === "standard" ? "industry" : data.plan.key === "scale" ? "university" : "individual";
   const latest = data.latest_payment;
   const pendingOnline = latest?.status === "pending" && latest.online;
   const pendingManual = latest?.status === "pending" && !latest.online;
@@ -113,6 +125,11 @@ export default function CheckoutPage() {
 
   async function pay() {
     if (!chosen || busy || !agree) return;
+    if (usingUssd && !sender.trim()) {
+      setSenderError(x.senderRequired);
+      return;
+    }
+    setSenderError(null);
     setBusy("pay");
     setError(null);
     setErrors({});
@@ -120,7 +137,11 @@ export default function CheckoutPage() {
       const res = await checkoutApi.pay({
         method: chosen.key,
         phone: chosen.kind === "wallet" ? phone : undefined,
-        reference: chosen.kind === "manual" ? reference : undefined,
+        reference: usingUssd
+          ? `USSD ${wallet ? WALLET_NAMES[wallet] : ""} from ${sender.trim()}${ussdRef.trim() ? ` · ref ${ussdRef.trim()}` : ""}`.slice(0, 120)
+          : chosen.kind === "manual"
+            ? reference
+            : undefined,
         seats: data!.plan.per_user ? seats : undefined,
       });
       if (res.status === "redirect") {
@@ -222,12 +243,48 @@ export default function CheckoutPage() {
             <h2 className="mt-8 text-sm font-semibold text-muted">{s.payWith}</h2>
             <fieldset className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               <legend className="sr-only">{s.payWith}</legend>
+              {bank && (
+                <MethodTile m={{ ...bank, kind: "wallet" }} name={x.method} t={t} checked={usingUssd} onChange={() => setUssd(true)} />
+              )}
               {data.methods.map((m) => (
-                <MethodTile key={m.key} m={m} t={t} checked={m.key === method} onChange={() => setMethod(m.key)} />
+                <MethodTile
+                  key={m.key}
+                  m={m}
+                  t={t}
+                  checked={!usingUssd && m.key === method}
+                  onChange={() => {
+                    setUssd(false);
+                    setMethod(m.key);
+                  }}
+                />
               ))}
             </fieldset>
 
-            {chosen?.kind === "wallet" && (
+            {usingUssd && (
+              <UssdPay
+                x={x}
+                plan={data.plan.name}
+                category={category}
+                annual={annual}
+                amount={money(total)}
+                total={total}
+                wallet={wallet}
+                onWallet={setWallet}
+                instructions={data.payment_instructions}
+                sender={sender}
+                reference={ussdRef}
+                onSender={(v) => {
+                  setSender(v);
+                  setSenderError(null);
+                }}
+                onReference={setUssdRef}
+                senderError={senderError}
+                disabled={locked}
+              />
+            )}
+            {ussd && bank && !bank.available && <p className="mt-4 text-sm text-amber-800">{x.unavailable}</p>}
+
+            {!usingUssd && chosen?.kind === "wallet" && (
               <div className="mt-5 max-w-md">
                 <Input
                   id="phone"
@@ -246,7 +303,7 @@ export default function CheckoutPage() {
                 </p>
               </div>
             )}
-            {chosen?.kind === "manual" && (
+            {!usingUssd && chosen?.kind === "manual" && (
               <div className="mt-5 space-y-4">
                 <p className="whitespace-pre-line rounded-xl bg-page px-4 py-3 text-sm text-primary">
                   {data.payment_instructions || t.method.noInstructions}
@@ -278,7 +335,7 @@ export default function CheckoutPage() {
             <div className="mt-5 space-y-3">
               <ErrorNote message={Object.keys(errors).length === 1 && errors.phone ? null : error} />
               <Button size="lg" className="w-full" onClick={pay} disabled={!chosen?.available || !agree || busy !== null || pendingManual}>
-                {busy === "pay" ? t.paying : busy === "period" ? s.switching : chosen?.kind === "manual" ? t.sendTransfer : t.pay(money(total))}
+                {busy === "pay" ? (usingUssd ? x.submitting : t.paying) : busy === "period" ? s.switching : usingUssd ? x.submit : chosen?.kind === "manual" ? t.sendTransfer : t.pay(money(total))}
               </Button>
               <p className="text-center text-xs text-muted">{chosen && chosen.kind !== "manual" ? t.method.secure : t.summary.opensAfter}</p>
             </div>
@@ -465,13 +522,13 @@ const PhoneGlyph = ({ className = "" }: { className?: string }) => (
   </svg>
 );
 
-function MethodTile({ m, t, checked, onChange }: { m: CheckoutMethodState; t: T; checked: boolean; onChange: () => void }) {
+function MethodTile({ m, t, checked, onChange, name }: { m: CheckoutMethodState; t: T; checked: boolean; onChange: () => void; name?: string }) {
   const words = t.method[m.key];
   const Icon = m.kind === "card" ? CardIcon : m.kind === "manual" ? UniversityIcon : PhoneGlyph;
   const on = checked && m.available;
   return (
     <label
-      title={words.hint}
+      title={name ?? words.hint}
       className={`relative flex min-h-[92px] flex-col justify-between gap-2 rounded-xl border p-3.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-hover ${
         !m.available
           ? "cursor-not-allowed border-line bg-page/60"
@@ -491,7 +548,7 @@ function MethodTile({ m, t, checked, onChange }: { m: CheckoutMethodState; t: T;
       </span>
       <span>
         <span className={`block text-[15px] font-semibold leading-tight ${m.available ? "" : "text-muted"} ${on ? "text-primary-hover" : m.available ? "text-primary" : ""}`}>
-          {m.kind === "manual" ? t.sheet.bankShort : words.name}
+          {name ?? (m.kind === "manual" ? t.sheet.bankShort : words.name)}
         </span>
         {!m.available && (
           <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
