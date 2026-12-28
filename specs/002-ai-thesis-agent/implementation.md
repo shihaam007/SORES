@@ -326,9 +326,57 @@
 
   The scripts were updated where the interface had moved on since they were written (the Resume card adds a second link, the US2 notes are gone). The only console errors come from refusals the tests trigger on purpose (409 Chapter 2 locked, 400 unknown DOI, 401 from a script's own fetch).
 
-### Not done
+### T089: AI cost on real theses (2026-12-28)
 
-- **T089** (AI cost measured on 3 real theses with real keys) spends money on the OpenAI and Gemini accounts. It is waiting for the owner's approval. Once `THESIS_COST_*` are set, the admin usage page shows the real cost of each thesis.
+Three theses were run through the API with the real keys, real registries (OpenAlex, Semantic Scholar, Crossref) and the survey fixture as data, on a scratch SQLite database (never Neon). Every provider call was logged with its tokens.
+
+- **Thesis 1** (English, bachelor): complete, intake to thesis book, in 19 minutes. There were 78 successful AI calls, with 294,499 tokens in and 31,338 out.
+- **Thesis 2** (Somali, bachelor) and **thesis 3** (Arabic, master's): stopped at Chapter 3 when the Gemini key ran out of its daily free-tier quota (see below).
+
+**Tokens per step**, from thesis 1. Chapter 3 includes 3 failed tries before the one that worked; a failed try still spends the tokens of the sections it wrote.
+
+| Step | Calls | Tokens in | Tokens out |
+|---|---|---|---|
+| Chapter 1 | 9 | 9,716 | 2,649 |
+| Research | 2 | 5,420 | 907 |
+| Chapter 2 | 10 | 35,976 | 4,465 |
+| Chapter 3 | 32 | 135,623 | 9,954 |
+| Questionnaire | 1 | 6,464 | 1,861 |
+| Chapter 4 | 8 | 38,640 | 3,834 |
+| Chapter 5 | 6 | 41,354 | 2,271 |
+| Book (abstract, summaries) | 10 | 21,306 | 5,397 |
+
+Theses 2 and 3 used about the same per step as thesis 1. Somali and Arabic write more output tokens: Chapters 2 and 3 took 17,000–26,000 tokens out, against 14,000 in English.
+
+**Cost per thesis.** Prices are per million tokens:
+- `gpt-5.4-mini`: $0.75 in, $4.50 out
+- `gemini-3.5-flash-lite`: $0.30 in, $2.50 out
+
+| | Gemini writes (now) | OpenAI writes |
+|---|---|---|
+| One complete thesis, with retries | about **$0.17** | about **$0.36** |
+| With a few regenerations, allowing a margin | under $0.50 | under $1.00 |
+
+The AI cost is under 2–3% of the $30 price. `THESIS_TOKEN_BUDGET` (2,000,000) allows about 6 times a full thesis. The money actually spent in this run was **$0**:
+- OpenAI refused every call (429 `insufficient_quota`: the account has no credit).
+- The Gemini key is on the free tier.
+
+**Findings**
+
+1. **OpenAI has no credit.** Every writer call fell back to Gemini. The server has no `OPENAI_API_KEY` at all, so on sores.so Gemini writes everything.
+2. **Gemini is on the free tier:** 500 requests per day per model, per project. This one run used the day's quota of both `gemini-3.5-flash-lite` and `gemini-flash-lite-latest`.
+   - A full thesis is about 80 requests, so the free tier allows about 6 theses a day for the whole site.
+   - The quota is shared with the research library (`research/literature.py`), which uses the same models.
+   - The server uses the same key (same SHA-256 prefix), so until the quota resets (midnight Pacific time), those two features on sores.so get 429.
+   - Creator Studio uses `gemini-3.1-flash-lite`, which has its own quota.
+3. **Gemini 503s.** Gemini often answered 503 (busy), so Chapters 2 and 3 needed 3–4 tries. Commit e1463f5 now waits 4 and 10 seconds before giving up on a model. It also treats a dropped connection (`RemoteDisconnected`) as a retry instead of a crash.
+
+**Recommended server settings**
+- Put the Gemini project on a paid tier (billing on).
+- Optionally, add OpenAI credit and set `OPENAI_API_KEY` on the server so the writer is OpenAI with Gemini as the fallback.
+- Then set the price variables for the admin cost page:
+  - `THESIS_COST_GEMINI_IN=0.30`, `THESIS_COST_GEMINI_OUT=2.50`
+  - `THESIS_COST_OPENAI_IN=0.75`, `THESIS_COST_OPENAI_OUT=4.50`
 
 ## Server steps (T090)
 
