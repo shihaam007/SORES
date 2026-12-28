@@ -22,7 +22,7 @@ import {
   UniversityIcon,
   UserIcon,
 } from "@/components/icons";
-import { AccountMenu, UserAvatar } from "@/components/auth/AccountMenu";
+import { AccountMenu } from "@/components/auth/AccountMenu";
 import { RecentChats } from "@/components/chat/RecentChats";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
@@ -289,13 +289,7 @@ function SidebarContent({
 
       {user && (
         <div className="mt-4 border-t border-line pt-4">
-          <div className={`flex items-center gap-3 rounded-lg py-1 ${collapsed ? "justify-center" : "px-1"}`} title={tip(user.full_name)}>
-            <UserAvatar user={user} className="size-9 shrink-0 rounded-full bg-accent font-display text-sm font-bold text-on-accent" />
-            <span className={collapsed ? "sr-only" : "min-w-0"}>
-              <span className="block truncate text-sm font-medium">{user.full_name}</span>
-              <span className="block truncate text-xs text-muted">{t.roles[user.role]}</span>
-            </span>
-          </div>
+          <PlanCard collapsed={collapsed} onNavigate={onNavigate} />
           <button
             type="button"
             onClick={() => logout("/")}
@@ -306,6 +300,45 @@ function SidebarContent({
             <span className={labelClass}>{t.appNav.logout}</span>
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Sidebar foot: the plan you are on; people who choose their own plan also get a way to change it (/plan).
+ * A university member's plan comes from the university, so they see its name without a button. */
+function PlanCard({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+  const { user } = useAuth();
+  const { locale } = useLocale();
+  const usage = user?.plan_usage;
+  if (!user || !usage || usage.tier === "staff") return null;
+  const own = choosesOwnPlan(user);
+  const c = CHECKOUT_TEXT[locale];
+  const sub = user.subscription;
+  const tier = usage.tier;
+  const name = sub?.plan.name || usage.plan || "Free";
+  // A paid plan that still waits for payment goes to checkout; otherwise to the plans page.
+  const href = sub?.awaiting_payment ? "/checkout" : "/plan";
+  const action = sub?.awaiting_payment ? c.banner.action : tier === "scale" ? c.changePlan : c.upgrade;
+  if (collapsed && !own) return null;
+  if (collapsed)
+    return (
+      <Link href={href} onClick={onNavigate} title={`${c.yourPlan}: ${name} · ${action}`}
+        className="mx-auto grid size-10 place-items-center rounded-lg bg-highlight text-accent transition-colors hover:bg-accent hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover">
+        <SparkIcon className="size-[18px]" />
+        <span className="sr-only">{`${c.yourPlan}: ${name}. ${action}`}</span>
+      </Link>
+    );
+  return (
+    <div className="rounded-xl border border-line bg-linear-to-br from-highlight/70 to-white p-3">
+      <p className="text-xs text-muted">{c.yourPlan}</p>
+      <p className="mt-0.5 truncate text-sm font-semibold text-primary" title={name}>{name}</p>
+      {own && (
+      <Link href={href} onClick={onNavigate}
+        className="mt-2.5 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover">
+        <SparkIcon className="size-4" />
+        {action}
+      </Link>
       )}
     </div>
   );

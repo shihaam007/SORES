@@ -134,6 +134,8 @@ const en = {
     waitingVerification: "Payment confirmed. Your plan opens as soon as your academic status is verified.",
   },
   upgrade: "Upgrade",
+  yourPlan: "Your plan",
+  changePlan: "Change plan",
   dialog: {
     title: "Verification needed",
     body: "Academic prices are for students, teachers and researchers at a university or research institution. Tell us where you study or work.",
@@ -351,6 +353,8 @@ const so: CheckoutText = {
     waitingVerification: "Lacagta waa la xaqiijiyay. Qorshahaagu wuxuu furmaa isla marka xaaladdaada academic la xaqiijiyo.",
   },
   upgrade: "Kor u qaad",
+  yourPlan: "Qorshahaaga",
+  changePlan: "Beddel qorshaha",
   dialog: {
     title: "Xaqiijin ayaa loo baahan yahay",
     body: "Qiimaha academic waxaa iska leh ardayda, macallimiinta iyo cilmi-baarayaasha jaamacadaha iyo machadyada cilmi-baarista. Noo sheeg halka aad wax ka barato ama ka shaqeyso.",
@@ -566,6 +570,8 @@ const ar: CheckoutText = {
     waitingVerification: "تم تأكيد الدفع. تُفتح خطتك فور التحقق من صفتك الأكاديمية.",
   },
   upgrade: "ترقية",
+  yourPlan: "خطتك",
+  changePlan: "تغيير الخطة",
   dialog: {
     title: "التحقق مطلوب",
     body: "الأسعار الأكاديمية مخصّصة للطلاب والمعلمين والباحثين في الجامعات ومؤسسات البحث. أخبرنا أين تدرس أو تعمل.",
