@@ -239,7 +239,7 @@ Web app: `backend/thesis/…` (new Django app), `backend/billing/…` (small cha
 - [X] T086 Full-flow integration test with mocked AI and registries (intake → book) in `backend/thesis/tests/test_flow.py`
 - [X] T087 Run full checks: backend tests (SQLite), `tsc`, `eslint`, `npm run build`; regression of billing and forms suites
 - [X] T088 Playwright smoke run of quickstart scenarios 1–9 against local servers (SQLite) and screenshots review
-- [ ] T089 Measure AI cost on 3 real test theses (staging keys) and record results and model choices in `specs/002-ai-thesis-agent/implementation.md`
+- [X] T089 Measure AI cost on 3 real test theses (staging keys) and record results and model choices in `specs/002-ai-thesis-agent/implementation.md`
 - [X] T090 Record server steps (env vars `OPENAI_API_KEY`, `GEMINI_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY`, `THESIS_*`; migrations) in `specs/002-ai-thesis-agent/implementation.md`
 
 ---
