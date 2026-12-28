@@ -566,6 +566,7 @@ const WORK_EN = {
     confirmDelete: "Delete this thesis and all its chapters? This cannot be undone.",
     archivedNote: "This thesis is archived. Make it active to continue.",
     lastFailed: "The last step did not finish:",
+    notCounted: "A step that fails does not count toward your daily limit.",
   },
   job: {
     working: "The agent is writing…",
@@ -850,6 +851,7 @@ const WORK_SO: WorkText = {
     confirmDelete: "Ma tirtirtaa thesis-kan iyo dhammaan cutubyadiisa? Dib looma soo celin karo.",
     archivedNote: "Thesis-kan waa la kaydiyay. Dib u hawlgeli si aad u sii wadato.",
     lastFailed: "Tallaabadii u dambaysay ma dhammaan:",
+    notCounted: "Tallaabo fashilantay kama dhimayso xaddigaaga maalinlaha ah.",
   },
   job: {
     working: "Agent-ku wuu qorayaa…",
@@ -1132,6 +1134,7 @@ const WORK_AR: WorkText = {
     confirmDelete: "هل تريد حذف هذه الأطروحة وجميع فصولها؟ لا يمكن التراجع عن ذلك.",
     archivedNote: "هذه الأطروحة مؤرشفة. فعّلها للمتابعة.",
     lastFailed: "لم تكتمل الخطوة الأخيرة:",
+    notCounted: "الخطوة التي تفشل لا تُحتسب من حدّك اليومي.",
   },
   job: {
     working: "الوكيل يكتب…",

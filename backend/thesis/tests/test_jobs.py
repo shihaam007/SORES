@@ -76,6 +76,15 @@ class JobTests(ThesisBase):
         self.assertEqual(cm.exception.status_code, 429)
         self.assertIsNotNone(cm.exception.detail["resets_at"])
 
+    @override_settings(THESIS_JOBS_PER_DAY=2)
+    def test_failed_steps_do_not_use_the_daily_limit(self):
+        for _ in range(3):  # e.g. the AI service was out of quota
+            GenerationJob.objects.create(thesis=self.thesis, kind="questionnaire", status="failed")
+        jobs.start(self.thesis, "chapter")
+        jobs.start(self.thesis, "chapter")
+        with self.assertRaises(jobs.ThesisLimit):
+            jobs.start(self.thesis, "chapter")
+
     @override_settings(THESIS_TOKEN_BUDGET=100)
     def test_token_budget_per_thesis(self):
         jobs.start(self.thesis, "chapter")  # uses 140
