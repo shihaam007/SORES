@@ -92,6 +92,34 @@ class WriterTests(ThesisBase):
             data, usage = llm.write_json("system", "user")
         self.assertEqual((data["body_markdown"], usage["provider"]), ("From Gemini", "gemini"))
 
+    def test_dropped_connection_is_retried_not_a_crash(self):
+        import http.client
+        from django.test import override_settings
+        answer = {"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}}],
+                  "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 2}}
+        drop = http.client.RemoteDisconnected("Remote end closed connection without response")
+        with override_settings(GEMINI_API_KEY="k", OPENAI_API_KEY="k"), mock.patch.object(llm.time, "sleep"):
+            with mock.patch.object(llm, "_post", side_effect=[drop, answer]):
+                text, usage = llm.call_gemini("s", "u", 10)
+            self.assertEqual((text, usage["output_tokens"]), ('{"ok": true}', 2))
+            with mock.patch.object(llm, "_post", side_effect=drop):
+                with self.assertRaises(AIUnavailable):
+                    llm.call_openai("s", "u", 10)
+                with self.assertRaises(AIUnavailable):
+                    llm.call_gemini("s", "u", 10)
+
+    def test_busy_gemini_waits_and_tries_again(self):
+        import urllib.error
+        from django.test import override_settings
+        answer = {"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}}], "usageMetadata": {}}
+        busy = urllib.error.HTTPError("u", 503, "busy", {}, None)
+        with override_settings(GEMINI_API_KEY="k"), mock.patch.object(llm.time, "sleep") as sleep, \
+                mock.patch.object(llm, "_post", side_effect=[busy, busy, answer]) as post:
+            text, _ = llm.call_gemini("s", "u", 10)
+        self.assertEqual(text, '{"ok": true}')
+        self.assertEqual(post.call_count, 3)  # all on the main model, before the backup
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], list(llm.GEMINI_WAITS[1:]))
+
     def test_no_provider_raises_writer_unavailable(self):
         with mock.patch.object(llm, "call_openai", side_effect=AIUnavailable("x")), \
                 mock.patch.object(llm, "call_gemini", side_effect=AIUnavailable("y")):

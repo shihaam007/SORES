@@ -26,13 +26,7 @@ export default function NewThesisPage() {
     field: "",
     level: "bachelor" as ThesisLevel,
     language: locale as ThesisLanguage,
-    university: "",
     citation_style: "apa7" as (typeof STYLES)[number],
-    requirements: "",
-    study_area: "",
-    population: "",
-    supervisor: "",
-    supervisor_notes: "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -44,17 +38,12 @@ export default function NewThesisPage() {
     setBusy(true);
     setError(null);
     setErrors({});
-    const details: Record<string, string> = {};
-    for (const k of ["study_area", "population", "supervisor", "supervisor_notes"] as const) if (form[k].trim()) details[k] = form[k].trim();
     const body: ThesisInput = {
       title: form.title,
       field: form.field,
       level: form.level,
       language: form.language,
-      university: form.university,
       citation_style: form.citation_style,
-      requirements: form.requirements,
-      details,
     };
     try {
       const t = await thesisWorkApi.create(body);
@@ -86,9 +75,6 @@ export default function NewThesisPage() {
             <Field id="t-field" label={tx.intake.field} optional={tx.intake.optional} error={errors.field}>
               <input id="t-field" maxLength={120} value={form.field} onChange={(e) => set("field", e.target.value)} className={fieldClass} {...aria("field")} />
             </Field>
-            <Field id="t-university" label={tx.intake.university} optional={tx.intake.optional} error={errors.university}>
-              <input id="t-university" maxLength={200} value={form.university} onChange={(e) => set("university", e.target.value)} className={fieldClass} {...aria("university")} />
-            </Field>
             <Field id="t-level" label={tx.intake.level} error={errors.level}>
               <select id="t-level" value={form.level} onChange={(e) => set("level", e.target.value)} className={fieldClass}>
                 {LEVELS.map((l) => (
@@ -111,23 +97,6 @@ export default function NewThesisPage() {
               </select>
             </Field>
           </div>
-          <Field id="t-requirements" label={tx.intake.requirements} optional={tx.intake.optional} hint={tx.intake.requirementsHint} error={errors.requirements}>
-            <textarea id="t-requirements" rows={4} maxLength={10000} value={form.requirements} onChange={(e) => set("requirements", e.target.value)} className={`${fieldClass} resize-y`} {...aria("requirements")} />
-          </Field>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field id="t-study_area" label={tx.intake.studyArea} optional={tx.intake.optional} error={errors.details}>
-              <input id="t-study_area" maxLength={2000} value={form.study_area} onChange={(e) => set("study_area", e.target.value)} className={fieldClass} />
-            </Field>
-            <Field id="t-population" label={tx.intake.population} optional={tx.intake.optional}>
-              <input id="t-population" maxLength={2000} value={form.population} onChange={(e) => set("population", e.target.value)} className={fieldClass} />
-            </Field>
-            <Field id="t-supervisor" label={tx.intake.supervisor} optional={tx.intake.optional}>
-              <input id="t-supervisor" maxLength={2000} value={form.supervisor} onChange={(e) => set("supervisor", e.target.value)} className={fieldClass} />
-            </Field>
-          </div>
-          <Field id="t-supervisor_notes" label={tx.intake.supervisorNotes} optional={tx.intake.optional}>
-            <textarea id="t-supervisor_notes" rows={3} maxLength={2000} value={form.supervisor_notes} onChange={(e) => set("supervisor_notes", e.target.value)} className={`${fieldClass} resize-y`} />
-          </Field>
           <p className="rounded-lg bg-soft px-3.5 py-2.5 text-sm text-muted">{tx.intake.honest}</p>
           <ErrorNote message={error} />
           <Button type="submit" size="lg" disabled={busy || form.title.trim().length < 10} className="w-full sm:w-auto">
