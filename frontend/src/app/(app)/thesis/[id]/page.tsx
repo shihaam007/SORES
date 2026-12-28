@@ -118,7 +118,7 @@ export default function ThesisWorkspacePage() {
           {thesis.job && <JobProgress job={thesis.job} tx={tx} onDone={() => load()} />}
           {failed && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
-              {tx.work.lastFailed} {failed.error}
+              {tx.work.lastFailed} {failed.error} {tx.work.notCounted}
             </p>
           )}
           <Resume thesis={thesis} tx={tx} locale={locale} />
@@ -344,6 +344,18 @@ function BookCard({
   );
 }
 
+/** The last step's failure, repeated next to the button that started it, so it is seen where the student clicked. */
+function FailedHere({ thesis, tx, kind }: { thesis: ThesisDetail; tx: WorkText; kind: string }) {
+  const job = thesis.last_job;
+  if (thesis.job || !job || job.status !== "failed" || job.kind !== kind) return null;
+  if (kind === "document" && job.target.kind && job.target.kind !== "proposal") return null;
+  return (
+    <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+      {tx.work.lastFailed} {job.error} {tx.work.notCounted}
+    </p>
+  );
+}
+
 /** Chapters 1-3 approved: export the proposal (Word / print), draft the questionnaire, record the university's decision. */
 function Proposal({
   thesis,
@@ -405,6 +417,7 @@ function Proposal({
         </div>
         {doc && <p className="mt-2 text-xs text-muted">{t.built(date(doc.created_at))}</p>}
         {error && <p className="mt-2 text-xs text-red-700" role="alert">{error}</p>}
+        <FailedHere thesis={thesis} tx={tx} kind="document" />
       </div>
 
       <div className="border-t border-line-soft pt-4">
@@ -429,6 +442,7 @@ function Proposal({
             {form ? t.questionnaireAgain : t.questionnaireMake}
           </Button>
         )}
+        <FailedHere thesis={thesis} tx={tx} kind="questionnaire" />
       </div>
 
       <div className="border-t border-line-soft pt-4">

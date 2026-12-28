@@ -78,7 +78,9 @@ def _today_start():
 
 def check_limits(thesis):
     start = _today_start()
-    used_today = GenerationJob.objects.filter(thesis__owner_id=thesis.owner_id, created_at__gte=start).count()
+    # A step that failed (the AI service was busy or out of quota) does not use up one of the day's steps.
+    used_today = GenerationJob.objects.filter(thesis__owner_id=thesis.owner_id, created_at__gte=start).exclude(
+        status=GenerationJob.Status.FAILED).count()
     if used_today >= settings.THESIS_JOBS_PER_DAY:
         raise ThesisLimit(f"You have used today's {settings.THESIS_JOBS_PER_DAY} agent steps. "
                           "You can continue tomorrow.", resets_at=start + timedelta(days=1))
