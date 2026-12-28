@@ -92,7 +92,6 @@ export function SiteFooter() {
   const { t } = useLocale();
   const { user, loading } = useAuth();
   const f = t.footer;
-  const socials = SOCIAL.filter((s) => SOCIAL_LINKS[s.key]);
   const digits = (n: string) => n.replace(/[^\d+]/g, "");
 
   return (
@@ -102,29 +101,40 @@ export function SiteFooter() {
         <div className="col-span-2 max-w-sm md:col-span-3 lg:col-span-1">
           <Logo />
           <p className="mt-4 text-sm leading-relaxed text-muted">{f.tagline}</p>
-          {socials.length > 0 && (
-            <div className="mt-6">
+          <div className="mt-6">
               <h3 className="text-xs font-semibold tracking-wider text-primary uppercase rtl:tracking-normal">{f.follow}</h3>
               <ul className="mt-3 flex flex-wrap gap-2.5">
-                {socials.map((s) => (
-                  <li key={s.key}>
-                    <a
-                      href={SOCIAL_LINKS[s.key]}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={s.name}
-                      title={s.name}
-                      className="grid size-10 place-items-center rounded-full border border-line bg-white text-primary shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-accent hover:bg-accent hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover motion-reduce:hover:translate-y-0"
-                    >
-                      <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-[18px]">
-                        <path d={s.path} />
-                      </svg>
-                    </a>
-                  </li>
-                ))}
+                {SOCIAL.map((s) => {
+                  const icon = (
+                    <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-[18px]">
+                      <path d={s.path} />
+                    </svg>
+                  );
+                  const base = "grid size-10 place-items-center rounded-full border border-line bg-white text-primary shadow-sm";
+                  return (
+                    <li key={s.key}>
+                      {SOCIAL_LINKS[s.key] ? (
+                        <a
+                          href={SOCIAL_LINKS[s.key]}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={s.name}
+                          title={s.name}
+                          className={`${base} transition-all duration-150 hover:-translate-y-0.5 hover:border-accent hover:bg-accent hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover motion-reduce:hover:translate-y-0`}
+                        >
+                          {icon}
+                        </a>
+                      ) : (
+                        // No page yet: the icon shows, but there is nothing to open.
+                        <span role="img" aria-label={s.name} title={s.name} className={base}>
+                          {icon}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
-            </div>
-          )}
+          </div>
         </div>
 
         <div className="col-span-2 md:col-span-3 lg:col-span-1">
