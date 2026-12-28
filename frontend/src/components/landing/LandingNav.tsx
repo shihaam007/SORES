@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRightIcon, CloseIcon, MenuIcon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { Solutions } from "./Solutions";
 import { ResearchMenu } from "./ResearchMenu";
 import { Logo } from "@/components/Logo";
 import { buttonClass } from "@/components/ui";
@@ -52,7 +51,6 @@ export function LandingNav() {
     { href: section("features"), label: t.landingNav.features },
     { href: "/library", label: LIBRARY_TEXT[locale].nav },
     { href: "/pricing", label: t.landingNav.pricing },
-    { href: section("faq"), label: t.landingNav.faq },
     { href: section("contact"), label: t.landingNav.contact },
   ];
 
@@ -69,7 +67,7 @@ export function LandingNav() {
   const [visible, setActive] = useState("");
   const active = home ? visible : pathname;
   useEffect(() => {
-    const ids = ["how-it-works", "features", "faq", "contact"];
+    const ids = ["how-it-works", "features", "contact"];
     const sections = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
     const observer = new IntersectionObserver(
       (entries) => {
@@ -95,7 +93,6 @@ export function LandingNav() {
           <Logo />
 
           <nav aria-label="Main" className="hidden items-center gap-4 min-[1220px]:flex xl:gap-5">
-            <Solutions />
             {home && <ResearchMenu />}
             {(home ? links.slice(1) : links).map((l) => (
               <a
@@ -113,7 +110,7 @@ export function LandingNav() {
 
           <div className="flex items-center gap-2 sm:gap-3">
             <div onFocus={() => setOpen(false)} className="[&>div>button]:border-transparent [&>div>button]:bg-transparent [&>div>button:hover]:bg-page">
-              <LanguageSwitcher compact />
+              <LanguageSwitcher flagOnly />
             </div>
             <span aria-hidden className="hidden h-5 w-px bg-line sm:block" />
             {user ? (
@@ -121,7 +118,7 @@ export function LandingNav() {
                 {/* Wrapped so "hidden" isn't overridden by the button's own inline-flex. */}
                 <div className="hidden lg:block">
                   <Link href={appHome} className={buttonClass("primary", "md", "whitespace-nowrap rounded-full!")}>
-                    {t.notFound.dashboard}
+                    {t.landingNav.dashboard}
                   </Link>
                 </div>
                 <AccountMenu />
@@ -157,7 +154,6 @@ export function LandingNav() {
         {open && (
           <div id="landing-menu" className="step-enter max-h-[calc(100dvh-80px)] overflow-y-auto border-t border-line min-[1220px]:hidden">
             <nav aria-label="Main" className="mx-auto flex max-w-3xl flex-col gap-1 px-4 py-4">
-              <Solutions />
               {home && <ResearchMenu closeMobile={() => setOpen(false)} />}
               {(home ? links.slice(1) : links).map((l) => (
                 <a
@@ -174,7 +170,7 @@ export function LandingNav() {
               {user ? (
                 <div className="mt-3 border-t border-line pt-4 sm:hidden">
                   <Link href={appHome} className={buttonClass("primary", "md", "w-full")}>
-                    {t.notFound.dashboard}
+                    {t.landingNav.dashboard}
                   </Link>
                 </div>
               ) : loading ? null : (
