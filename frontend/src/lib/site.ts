@@ -1,4 +1,19 @@
 // Site-wide settings. PLACEHOLDERS: replace with real values before launch.
+// Every item below is hidden while it is empty, so nothing half-filled is ever shown.
 
-/** Contact address shown in the footer. Leave empty to hide the email link. */
+/** Contact address shown in the footer. */
 export const CONTACT_EMAIL = "";
+/** Phone number with country code, e.g. "+252 61 234 5678". */
+export const CONTACT_PHONE = "";
+/** WhatsApp number with country code; often the same as the phone. */
+export const CONTACT_WHATSAPP = "";
+/** Office address, e.g. "Mogadishu, Somalia". */
+export const CONTACT_ADDRESS = "";
+
+/** Full profile links (https://...). */
+export const SOCIAL_LINKS = {
+  facebook: "",
+  linkedin: "",
+  tiktok: "",
+  x: "",
+};

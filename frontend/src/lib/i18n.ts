@@ -41,6 +41,7 @@ const en = {
     impact: "Impact",
     contact: "Contact",
     signIn: "Sign in",
+    dashboard: "Dashboard",
     signUp: "Sign up",
   },
   hero: {
@@ -252,6 +253,11 @@ const en = {
     account: "Account",
     legal: "Legal",
     backToTop: "Back to top",
+    email: "Email",
+    phone: "Phone",
+    whatsapp: "WhatsApp",
+    address: "Address",
+    follow: "Follow us",
   },
   notFound: {
     title: "Page not found",
@@ -631,6 +637,7 @@ const ar: Messages = {
     impact: "الأثر",
     contact: "تواصل معنا",
     signIn: "تسجيل الدخول",
+    dashboard: "لوحة التحكم",
     signUp: "إنشاء حساب",
   },
   hero: {
@@ -838,6 +845,11 @@ const ar: Messages = {
     account: "الحساب",
     legal: "قانوني",
     backToTop: "العودة إلى الأعلى",
+    email: "البريد الإلكتروني",
+    phone: "الهاتف",
+    whatsapp: "واتساب",
+    address: "العنوان",
+    follow: "تابعنا",
   },
   notFound: {
     title: "الصفحة غير موجودة",
@@ -1214,6 +1226,7 @@ const so: Messages = {
     impact: "Saameynta",
     contact: "Xiriir",
     signIn: "Gal",
+    dashboard: "Dashboard",
     signUp: "Is-diiwaangeli",
   },
   hero: {
@@ -1447,6 +1460,11 @@ const so: Messages = {
     account: "Koontada",
     legal: "Sharciga",
     backToTop: "Ku noqo kor",
+    email: "Iimayl",
+    phone: "Telefoon",
+    whatsapp: "WhatsApp",
+    address: "Cinwaan",
+    follow: "Nala soco",
   },
   notFound: {
     title: "Boggan lama helin",
