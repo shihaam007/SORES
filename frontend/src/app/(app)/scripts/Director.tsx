@@ -1,5 +1,8 @@
 import { useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { choosesOwnPlan } from "@/lib/billing-api";
+import { CHECKOUT_TEXT } from "@/lib/checkout-text";
 import type { Locale } from "@/lib/i18n";
 import styles from "./studio.module.css";
 
@@ -70,6 +73,24 @@ const actions = {
     "المشهد يتجاوز 12000 حرف.",
   ],
 };
+// Shown instead of an error when the free AI allowance is spent, and when requests come too fast.
+const limits = {
+  so: {
+    used: "AI-ga bilaashka ah xadkiisii waa la gaaray hadda",
+    rest: "Script-kaagu waa ammaan. Weli waad qori kartaa, kaydin kartaa, PDF-na waad ka soo dejisan kartaa. AI-ga mar dambe isku day.",
+    slow: "Codsiyo badan ayaad degdeg u dirtay. Sug hal daqiiqo, kadib mar kale isku day.",
+  },
+  en: {
+    used: "The free AI limit has been reached for now",
+    rest: "Your script is safe. You can still write, save and download the PDF. Try the AI again later.",
+    slow: "Too many requests at once. Wait a minute, then try again.",
+  },
+  ar: {
+    used: "تم بلوغ حد الذكاء الاصطناعي المجاني حالياً",
+    rest: "نصك محفوظ في مكانه. ما زال بإمكانك الكتابة والحفظ وتنزيل PDF. جرّب الذكاء الاصطناعي لاحقاً.",
+    slow: "طلبات كثيرة في وقت قصير. انتظر دقيقة ثم حاول مجدداً.",
+  },
+};
 const modes = ["create", "continue", "rewrite"] as const;
 export default function Director({
   scene,
@@ -88,6 +109,12 @@ export default function Director({
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const [result, preview] = useState("");
+  const [usedUp, spend] = useState(false);
+  const { user } = useAuth();
+  const canUpgrade =
+    !!user &&
+    choosesOwnPlan(user) &&
+    (user.plan_usage?.tier ?? "free") === "free";
   const t = copy[locale];
   const a = actions[locale];
   const [task, mode] = useState<(typeof modes)[number]>("create");
@@ -101,6 +128,7 @@ export default function Director({
   async function generate() {
     wait(true);
     fail("");
+    spend(false);
     preview("");
     try {
       const reply = await api<{ body: string }>("/scripts/director", {
@@ -108,8 +136,10 @@ export default function Director({
         body: JSON.stringify({ language, prompt, task, context }),
       });
       preview(reply.body);
-    } catch {
-      fail(t[5]);
+    } catch (err) {
+      const limited = err instanceof ApiError && err.status === 429;
+      if (limited && err.message === "ai_credits_used") spend(true);
+      else fail(limited ? limits[locale].slow : t[5]);
     } finally {
       wait(false);
     }
@@ -123,6 +153,7 @@ export default function Director({
           type("");
           preview("");
           fail("");
+          spend(false);
           dialog.current?.showModal();
         }}
       >
@@ -147,6 +178,7 @@ export default function Director({
           onChange={() => {
             preview("");
             fail("");
+            spend(false);
           }}
         >
           <div className={styles.options}>
@@ -204,6 +236,18 @@ export default function Director({
           />
           {!context && <small>{t[4]}</small>}
           {error && <p role="alert">{error}</p>}
+          {usedUp && (
+            <div role="status" className={styles.limit}>
+              <strong>{limits[locale].used}</strong>
+              <p>{limits[locale].rest}</p>
+              {canUpgrade && (
+                // A new tab keeps the unsaved script open here.
+                <a href="/plan" target="_blank" rel="noopener">
+                  {CHECKOUT_TEXT[locale].upgrade}
+                </a>
+              )}
+            </div>
+          )}
           {result && <pre dir="auto">{result.replace(/^[.!@:>] /gm, "")}</pre>}
           <div className={styles.options}>
             <button

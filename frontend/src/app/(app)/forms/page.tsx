@@ -69,6 +69,10 @@ export default function FormsPage() {
     };
   }, [search, status, reload]);
 
+  // Next.js keeps this page (and its state) while a form is open. Without this, "New form" is still
+  // disabled from the last click when the person comes back to the list.
+  useEffect(() => () => setCreating(false), []);
+
   const atLimit = limits?.max_forms != null && limits.owned >= limits.max_forms;
 
   async function create() {
@@ -143,9 +147,13 @@ export default function FormsPage() {
       </div>
 
       <div className="mt-6">
-        {loadError ? (
-          <ErrorNote message={t.common.error} />
-        ) : forms === null ? (
+        {loadError && (
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <ErrorNote message={t.common.error} />
+            <Button variant="outline" onClick={() => setReload((value) => value + 1)}>{t.common.retry}</Button>
+          </div>
+        )}
+        {forms === null ? loadError ? null : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-40 animate-pulse rounded-xl bg-white/70" />

@@ -110,6 +110,7 @@ class DirectorView(APIView):
             order = ("gemini", "groq")
 
         status = 503
+        used_up = False
         for provider in order:
             if not getattr(settings, "STUDIO_" + provider.upper() + "_KEY"):
                 continue
@@ -118,9 +119,13 @@ class DirectorView(APIView):
             except HTTPError as exc:
                 if exc.code not in (401, 404, 408, 429) and exc.code < 500:
                     return Response({"detail": "provider_error"}, status=502)
-                status = 429 if exc.code == 429 else 502
+                used_up = used_up or exc.code == 429
+                status = 502
             except OSError:
                 status = 502
             except (ValueError, TypeError, KeyError, IndexError, AttributeError):
                 return Response({"detail": "generation_failed"}, status=502)
+        if used_up:
+            # The free AI allowance is spent: the studio offers the plans instead of an error.
+            return Response({"detail": "ai_credits_used"}, status=429)
         return Response({"detail": "provider_unavailable"}, status=status)

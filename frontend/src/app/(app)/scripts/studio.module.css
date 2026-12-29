@@ -410,3 +410,27 @@
   background: #ebf0ff;
   border-color: #96aeff;
 }
+.director .limit {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #ebf0ff;
+}
+.director .limit p {
+  margin: 4px 0 12px;
+  color: #42516d;
+  font-size: 14px;
+}
+.director .limit a {
+  display: inline-block;
+  padding: 9px 20px;
+  border-radius: 8px;
+  background: #244de4;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+}
+.director .limit a:focus-visible {
+  outline: 2px solid #182440;
+  outline-offset: 2px;
+}
