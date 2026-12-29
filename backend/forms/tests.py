@@ -119,9 +119,13 @@ class OwnershipTests(FormsBase):
         self.assertEqual(self.get(f"forms/{form['id']}").status_code, 404)
 
     def test_plan_form_limit(self):
-        give_plan(self.owner, "free")  # Free: 3 forms
-        for _ in range(3):
-            self.new_form()
+        give_plan(self.owner, "free")  # every plan: as many forms as you like, all of them listed
+        made = {self.new_form()["id"] for _ in range(6)}
+        listed = self.get("forms").data
+        self.assertEqual({f["id"] for f in listed["results"]}, made)
+        self.assertIsNone(listed["limits"]["max_forms"])
+        # A limit a Super Admin sets on the plan is still enforced.
+        give_plan(self.owner, "free", limits={**catalog.LIMITS["free"], "max_forms": 6})
         res = self.post("forms", {"title": "Fourth"})
         self.assertEqual(res.status_code, 403)
         self.assertEqual(res.data["code"], "form_limit")
@@ -156,9 +160,9 @@ class OwnershipTests(FormsBase):
         self.as_(self.owner)
         limits = self.get("forms").data["limits"]
         self.assertEqual((limits["responses_per_month"], limits["responses_this_month"]), (2, 2))
-        # A plan waiting for payment unlocks nothing: the owner falls back to Free (3 forms).
+        # A plan waiting for payment unlocks nothing: the owner falls back to Free (500 responses a month).
         Sub.objects.filter(user=self.owner, status="active").update(status="pending_payment")
-        self.assertEqual(self.get("forms").data["limits"]["max_forms"], 3)
+        self.assertEqual(self.get("forms").data["limits"]["responses_per_month"], 500)
 
 
 class BuilderTests(FormsBase):

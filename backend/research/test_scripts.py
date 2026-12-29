@@ -52,3 +52,22 @@ class DirectorTests(RBACBase):
             call.side_effect = [TimeoutError(), "! Done"]
             self.assertEqual(self.post("scripts/director", data).status_code, 200)
             self.assertEqual([c.args[0]["provider"] for c in call.call_args_list], ["gemini", "groq"])
+
+    def test_free_ai_used_up(self):
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        self.as_(self.uni["a"]["student"])
+        brief = {"language": "so", "task": "create", "prompt": "Test"}
+
+        def failed(code):
+            return HTTPError("https://ai.test", code, "", {}, None)
+
+        with self.settings(STUDIO_GROQ_KEY="g", STUDIO_GEMINI_KEY="m"), patch("research.director.generate") as call:
+            call.side_effect = [failed(429), "! Done"]  # the other free provider still answers
+            self.assertEqual(self.post("scripts/director", brief).status_code, 200)
+            for codes in [(429, 429), (429, 503), (503, 429)]:
+                call.side_effect = [failed(c) for c in codes]
+                reply = self.post("scripts/director", brief)
+                self.assertEqual((reply.status_code, reply.data["detail"]), (429, "ai_credits_used"))
+            call.side_effect = [failed(503), failed(503)]
+            self.assertEqual(self.post("scripts/director", brief).data["detail"], "provider_unavailable")

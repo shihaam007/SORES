@@ -125,6 +125,12 @@ function encode(lines: Line[]) {
     )
     .join("\n");
 }
+/** The title, or the first line of the script when none was typed (AI drafts arrive without one). */
+function titleOf(draft: Draft) {
+  const first = parse(draft.body).find((l) => l.text.trim())?.text ?? "";
+  return (draft.title.trim() || first.trim()).slice(0, 200);
+}
+
 const copy = {
   en: [
     "Scenes",
@@ -242,7 +248,8 @@ export default function ScriptStudio() {
       const url = id ? "/scripts/" + id : "/scripts";
       let next = empty;
       if (action === "save") {
-        const { title, author, body } = draft;
+        const { author, body } = draft;
+        const title = titleOf(draft);
         next = await api<Draft>(url, {
           method: id ? "PUT" : "POST",
           body: JSON.stringify({ title, author, body }),
@@ -333,7 +340,7 @@ export default function ScriptStudio() {
     setExporting(true);
     try {
       const { downloadScreenplay } = await import("./screenplay");
-      await downloadScreenplay(draft.title, draft.author, lines, locale);
+      await downloadScreenplay(titleOf(draft), draft.author, lines, locale);
     } catch {
       fail(true);
     } finally {
@@ -344,7 +351,6 @@ export default function ScriptStudio() {
   const sceneEnd = scenes.find((i) => i > active) ?? lines.length;
   const selected = lines.slice(sceneStart, sceneEnd);
   const ending = words ? encode(lines).trimEnd() : "";
-  const ready = !!draft.title.trim() && !!words;
   const sample =
     ". INT. STUDIO – DAY\n! " +
     c[11] +
@@ -380,7 +386,7 @@ export default function ScriptStudio() {
             {preview ? t[20] : t[7]}
           </button>
           <button
-            disabled={!ready || exporting}
+            disabled={!words || exporting}
             title={t[19]}
             onClick={download}
           >
@@ -388,7 +394,7 @@ export default function ScriptStudio() {
           </button>
           <button
             className={styles.primary}
-            disabled={!dirty || !draft.title.trim()}
+            disabled={!dirty || !titleOf(draft)}
             onClick={() => run("save")}
           >
             {t[5]}

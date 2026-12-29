@@ -56,14 +56,15 @@ FREE = {"name": "Free", "description": "Basic research tools to get started, fre
 # ---------------------------------------------------------------- limits and features (enforced)
 # None = unlimited. Enforced by billing/entitlements.py:
 #   max_projects             research projects a person may own           (research/views.py)
-#   max_forms                surveys a person may own                     (forms/views.py)
+#   max_forms                surveys a person may own: no limit on any plan; a Super Admin can still
+#                            set one on a Plan row                        (forms/views.py)
 #   max_responses_per_month  valid survey responses per calendar month, across all of a person's
 #                            surveys; extra responses are kept as "held"  (forms/public_views.py)
 #   max_collaborators        collaborators per survey                     (forms/views.py)
 LIMITS = {
-    "free": {"max_projects": 2, "max_forms": 3, "max_responses_per_month": 500, "max_collaborators": 0},
-    "plus": {"max_projects": 2, "max_forms": 3, "max_responses_per_month": 500, "max_collaborators": 0},
-    "pro": {"max_projects": 10, "max_forms": 20, "max_responses_per_month": 5000, "max_collaborators": 5},
+    "free": {"max_projects": 2, "max_forms": None, "max_responses_per_month": 500, "max_collaborators": 0},
+    "plus": {"max_projects": 2, "max_forms": None, "max_responses_per_month": 500, "max_collaborators": 0},
+    "pro": {"max_projects": 10, "max_forms": None, "max_responses_per_month": 5000, "max_collaborators": 5},
     "scale": {"max_projects": None, "max_forms": None, "max_responses_per_month": None, "max_collaborators": None},
 }
 #   ai_assistant       the AI Research Assistant (/chat)                       (assistant/views.py)
