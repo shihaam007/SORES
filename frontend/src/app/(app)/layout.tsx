@@ -98,6 +98,8 @@ function SidebarContent({
   const toggleMenu = (href: string) =>
     setOpenMenus((open) => (open.includes(href) ? open.filter((h) => h !== href) : [...open, href]));
   const isAdmin = user?.role === "super_admin";
+  // Recent chats: the research workspace only, and not in the icons-only sidebar.
+  const showRecent = !!user && !isAdmin && !collapsed;
   const home = isAdmin ? "/admin" : "/dashboard";
   // AI Thesis Agent: a paid feature shown to everyone, locked (with its price) until bought or granted.
   const [thesis, setThesis] = useState<ThesisAccessState | null>(null);
@@ -191,7 +193,8 @@ function SidebarContent({
         )}
       </div>
 
-      <nav className="mt-6 flex-1 space-y-5 overflow-x-hidden overflow-y-auto">
+      {/* Links scroll only on very short screens; Recent takes the rest and scrolls on its own. */}
+      <nav className={`mt-6 min-h-0 shrink space-y-5 overflow-x-hidden overflow-y-auto ${showRecent ? "max-h-[60%]" : "flex-1"}`}>
         {groups.map((group) => (
           <div key={group.id}>
             {group.label && collapsed && <hr className="mx-2 mb-3 border-line" />}
@@ -270,22 +273,39 @@ function SidebarContent({
                     )}
                   </Link>
                 );
-                if (!isNew || collapsed || !user) return link;
-                return (
-                  <div key={href}>
+                // "+ New" stays in view if the links ever scroll.
+                return isNew ? (
+                  <div key={href} className="sticky top-0 z-10 bg-page">
                     {link}
-                    <RecentChats
-                      userId={user.id}
-                      text={{ title: t.appNav.recentChats, options: t.appNav.chatOptions, del: t.appNav.deleteChat }}
-                      onNavigate={onNavigate}
-                    />
                   </div>
+                ) : (
+                  link
                 );
               })}
             </div>
           </div>
         ))}
       </nav>
+
+      {showRecent && user && (
+        <div className="mt-5 flex min-h-28 flex-1 flex-col border-t border-line pt-4">
+          <RecentChats
+            userId={user.id}
+            text={{
+              title: t.appNav.recentChats,
+              options: t.appNav.chatOptions,
+              del: t.appNav.deleteChat,
+              empty: t.appNav.noChats,
+              pin: t.appNav.pinChat,
+              unpin: t.appNav.unpinChat,
+              pinned: t.appNav.pinned,
+              error: t.appNav.pinsError,
+              retry: t.appNav.pinsRetry,
+            }}
+            onNavigate={onNavigate}
+          />
+        </div>
+      )}
 
       {user && (
         <div className="mt-4 border-t border-line pt-4">
@@ -305,8 +325,8 @@ function SidebarContent({
   );
 }
 
-/** Sidebar foot: the plan you are on; people who choose their own plan also get a way to change it (/plan).
- * A university member's plan comes from the university, so they see its name without a button. */
+/** Sidebar foot: the Upgrade button for people who choose their own plan (/plan, or /checkout while a
+ * paid plan waits for payment). A university member's plan comes from the university: no button. */
 function PlanCard({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { user } = useAuth();
   const { locale } = useLocale();
@@ -316,31 +336,24 @@ function PlanCard({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: 
   const c = CHECKOUT_TEXT[locale];
   const sub = user.subscription;
   const tier = usage.tier;
-  const name = sub?.plan.name || usage.plan || "Free";
   // A paid plan that still waits for payment goes to checkout; otherwise to the plans page.
   const href = sub?.awaiting_payment ? "/checkout" : "/plan";
   const action = sub?.awaiting_payment ? c.banner.action : tier === "scale" ? c.changePlan : c.upgrade;
-  if (collapsed && !own) return null;
+  if (!own) return null;
   if (collapsed)
     return (
-      <Link href={href} onClick={onNavigate} title={`${c.yourPlan}: ${name} · ${action}`}
+      <Link href={href} onClick={onNavigate} title={action}
         className="mx-auto grid size-10 place-items-center rounded-lg bg-highlight text-accent transition-colors hover:bg-accent hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover">
         <SparkIcon className="size-[18px]" />
-        <span className="sr-only">{`${c.yourPlan}: ${name}. ${action}`}</span>
+        <span className="sr-only">{action}</span>
       </Link>
     );
   return (
-    <div className="rounded-xl border border-line bg-linear-to-br from-highlight/70 to-white p-3">
-      <p className="text-xs text-muted">{c.yourPlan}</p>
-      <p className="mt-0.5 truncate text-sm font-semibold text-primary" title={name}>{name}</p>
-      {own && (
       <Link href={href} onClick={onNavigate}
-        className="mt-2.5 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover">
+        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover">
         <SparkIcon className="size-4" />
         {action}
       </Link>
-      )}
-    </div>
   );
 }
 

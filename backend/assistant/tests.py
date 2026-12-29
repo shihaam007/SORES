@@ -222,3 +222,34 @@ class AgentCleanupTests(APITestCase):
         text, cited = agent.finish("A [2, 5]. B [3-4]. C [5].", found)
         self.assertEqual(text, "A [1][2]. B [3][4]. C [2].")
         self.assertEqual([p["id"] for p in cited], ["W2", "W5", "W3", "W4"])
+
+
+class ChatPinsTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="p@example.com", full_name="P", password="Sores-Pass-2026")
+        self.other = User.objects.create_user(email="q@example.com", full_name="Q", password="Sores-Pass-2026")
+        self.client.force_authenticate(self.user)
+
+    def test_pin_and_unpin_are_kept_on_the_account(self):
+        self.assertEqual(self.client.get("/api/v1/chat/pins").data, {"pinned": []})
+        self.client.post("/api/v1/chat/pins", {"id": "chat-a", "pinned": True}, format="json")
+        res = self.client.post("/api/v1/chat/pins", {"id": "chat-b", "pinned": True}, format="json")
+        self.assertEqual(res.data["pinned"], ["chat-b", "chat-a"])  # newest pin first
+        res = self.client.post("/api/v1/chat/pins", {"id": "chat-b", "pinned": False}, format="json")
+        self.assertEqual(res.data["pinned"], ["chat-a"])
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.pinned_chats, ["chat-a"])
+
+    def test_only_the_signed_in_users_own_list(self):
+        self.other.pinned_chats = ["theirs"]
+        self.other.save(update_fields=["pinned_chats"])
+        self.client.post("/api/v1/chat/pins", {"id": "mine", "pinned": True}, format="json")
+        self.assertEqual(self.client.get("/api/v1/chat/pins").data["pinned"], ["mine"])
+        self.other.refresh_from_db()
+        self.assertEqual(self.other.pinned_chats, ["theirs"])
+
+    def test_bad_input_and_signed_out(self):
+        for body in ({"id": "a b", "pinned": True}, {"id": "x" * 65, "pinned": True}, {"id": "a", "pinned": "yes"}, {}):
+            self.assertEqual(self.client.post("/api/v1/chat/pins", body, format="json").status_code, 400, body)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get("/api/v1/chat/pins").status_code, 401)

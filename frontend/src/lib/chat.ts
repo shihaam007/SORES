@@ -114,6 +114,12 @@ export function saveChat(userId: string, id: string, messages: ChatMessage[]) {
   window.dispatchEvent(new Event(CHATS_CHANGED));
 }
 
+/** Pinned chats are kept on the account (GET/POST chat/pins), newest pin first. */
+export const chatPinsApi = {
+  list: () => api<{ pinned: string[] }>("/chat/pins"),
+  set: (id: string, pinned: boolean) => api<{ pinned: string[] }>("/chat/pins", { method: "POST", body: JSON.stringify({ id, pinned }) }),
+};
+
 /** Removes a chat; when it is the open one, a new, empty chat takes its place. */
 export function deleteChat(userId: string, id: string) {
   writeChats(userId, listChats(userId).filter((s) => s.id !== id));

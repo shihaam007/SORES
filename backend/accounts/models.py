@@ -96,6 +96,8 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     # any other way (admin, university, invitation, createsuperuser) and older accounts never see it.
     onboarding_completed = models.BooleanField(default=True, db_default=True)
     avatar = models.FileField(upload_to=avatar_path, blank=True, default="", db_default="", max_length=200)
+    # AI chats pinned in the sidebar's Recent list (the chats' own ids; the chats live in the browser).
+    pinned_chats = models.JSONField(default=list, blank=True)
     # plan_id waxaa lagu darayaa marka billing app-ka la dhiso (Marxaladda 5)
 
     class Status(models.TextChoices):

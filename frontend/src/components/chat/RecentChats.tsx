@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
-import { ChevronDownIcon, MoreVerticalIcon, TrashIcon } from "@/components/icons";
-import { CHATS_CHANGED, activeChat, chatsKey, deleteChat, parseChats, setActiveChat } from "@/lib/chat";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { MoreVerticalIcon, PinIcon, TrashIcon } from "@/components/icons";
+import { CHATS_CHANGED, activeChat, chatPinsApi, chatsKey, deleteChat, parseChats, setActiveChat } from "@/lib/chat";
 
 function subscribe(onChange: () => void) {
   window.addEventListener(CHATS_CHANGED, onChange);
@@ -24,19 +24,50 @@ function snapshot(userId: string) {
   }
 }
 
-type Text = { title: string; options: string; del: string };
+type Text = {
+  title: string;
+  options: string;
+  del: string;
+  empty: string;
+  pin: string;
+  unpin: string;
+  pinned: string;
+  error: string;
+  retry: string;
+};
 
-/** Sidebar "Chat History" under "+ New" (closed at first): this account's saved chats; a click opens one on /chat. */
+/**
+ * Sidebar "Recent" (always open, scrolls on its own): this account's AI chats, pinned first, then newest
+ * activity. Chats are kept in this browser (lib/chat.ts); pins are kept on the account (chat/pins).
+ */
 export function RecentChats({ userId, text, onNavigate }: { userId: string; text: Text; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const listId = useId();
-  const [expanded, setExpanded] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null); // the chat whose ⋮ menu is open
+  const [pins, setPins] = useState<string[] | null>(null); // null while loading
+  const [pinsFailed, setPinsFailed] = useState(false);
   const raw = useSyncExternalStore(subscribe, () => snapshot(userId), () => "\n");
   const [open, chats] = useMemo(() => {
     const cut = raw.indexOf("\n");
     return [raw.slice(0, cut), parseChats(raw.slice(cut + 1) || null)] as const;
   }, [raw]);
+
+  const loadPins = useCallback(() => {
+    chatPinsApi
+      .list()
+      .then((r) => {
+        setPins(r.pinned);
+        setPinsFailed(false);
+      })
+      .catch(() => {
+        setPins([]);
+        setPinsFailed(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    const id = setTimeout(loadPins, 0);
+    return () => clearTimeout(id);
+  }, [loadPins, userId]);
 
   // A click elsewhere or Escape closes the ⋮ menu.
   useEffect(() => {
@@ -47,31 +78,66 @@ export function RecentChats({ userId, text, onNavigate }: { userId: string; text
       setMenuFor(null);
     };
     document.addEventListener("mousedown", close);
+    document.addEventListener("touchstart", close);
     document.addEventListener("keydown", close);
     return () => {
       document.removeEventListener("mousedown", close);
+      document.removeEventListener("touchstart", close);
       document.removeEventListener("keydown", close);
     };
   }, [menuFor]);
 
-  if (!chats.length) return null;
+  // Pinned chats first (newest pin first), then the rest by latest activity (parseChats' order).
+  const sorted = useMemo(() => {
+    const order = new Map((pins ?? []).map((id, i) => [id, i]));
+    const pinned = chats.filter((c) => order.has(c.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    return [...pinned, ...chats.filter((c) => !order.has(c.id))];
+  }, [chats, pins]);
+
+  async function togglePin(id: string, pin: boolean) {
+    const before = pins ?? [];
+    setPins(pin ? [id, ...before.filter((p) => p !== id)] : before.filter((p) => p !== id)); // shown at once
+    try {
+      setPins((await chatPinsApi.set(id, pin)).pinned);
+      setPinsFailed(false);
+    } catch {
+      setPins(before);
+      setPinsFailed(true);
+    }
+  }
+
+  function remove(id: string) {
+    deleteChat(userId, id);
+    if (pins?.includes(id)) void togglePin(id, false);
+  }
+
   return (
-    <div className="mt-1 mb-1">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-        aria-controls={listId}
-        className="flex h-8 w-full items-center gap-2 rounded-md px-3 text-start text-[11px] font-semibold uppercase tracking-wider text-muted transition-colors hover:bg-highlight/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover rtl:tracking-normal"
-      >
-        <span className="flex-1 truncate">{text.title}</span>
-        <ChevronDownIcon className={`size-3.5 shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
-      </button>
-      {expanded && (
-        <ul id={listId} className="mt-0.5 space-y-px">
-          {chats.map((chat) => {
+    <section aria-labelledby="recent-chats" className="flex min-h-0 flex-1 flex-col">
+      <h2 id="recent-chats" className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted rtl:tracking-normal">
+        {text.title}
+      </h2>
+      {pinsFailed && (
+        <p role="alert" className="mx-3 mb-1.5 text-xs text-red-700">
+          {text.error}{" "}
+          <button type="button" onClick={loadPins} className="font-semibold underline underline-offset-2">
+            {text.retry}
+          </button>
+        </p>
+      )}
+      {pins === null ? (
+        <div aria-hidden className="space-y-1.5 px-3 pt-1">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-6 animate-pulse rounded-md bg-soft" />
+          ))}
+        </div>
+      ) : sorted.length === 0 ? (
+        <p className="px-3 py-1.5 text-[13px] text-muted">{text.empty}</p>
+      ) : (
+        <ul className="min-h-0 flex-1 space-y-px overflow-y-auto pb-2">
+          {sorted.map((chat) => {
             const current = pathname === "/chat" && chat.id === open;
             const menuOpen = menuFor === chat.id;
+            const isPinned = pins.includes(chat.id);
             return (
               <li key={chat.id} className="group relative" data-chat-menu={menuOpen ? "" : undefined}>
                 <Link
@@ -82,11 +148,19 @@ export function RecentChats({ userId, text, onNavigate }: { userId: string; text
                   }}
                   aria-current={current ? "page" : undefined}
                   title={chat.title}
-                  className={`block truncate rounded-md py-1.5 ps-3 pe-8 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
+                  className={`flex items-center gap-1.5 rounded-md py-1.5 ps-3 pe-8 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
                     current ? "bg-highlight/70 font-medium text-accent" : "text-muted hover:bg-highlight/40 hover:text-primary"
                   }`}
                 >
-                  <span dir="auto">{chat.title}</span>
+                  {isPinned && (
+                    <>
+                      <PinIcon className="size-3.5 shrink-0 text-accent" />
+                      <span className="sr-only">{text.pinned}: </span>
+                    </>
+                  )}
+                  <span dir="auto" className="min-w-0 truncate">
+                    {chat.title}
+                  </span>
                 </Link>
                 <button
                   type="button"
@@ -95,21 +169,34 @@ export function RecentChats({ userId, text, onNavigate }: { userId: string; text
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
                   title={text.options}
-                  className={`absolute inset-y-0 end-1 my-auto grid size-6 place-items-center rounded text-muted transition-opacity hover:bg-white hover:text-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover ${
+                  className={`absolute end-1 top-1 grid size-6 place-items-center rounded text-muted transition-opacity hover:bg-white hover:text-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover [@media(hover:none)]:opacity-100 ${
                     menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                   }`}
                 >
                   <MoreVerticalIcon className="size-4" />
                 </button>
                 {menuOpen && (
-                  <div role="menu" className="absolute end-1 top-full z-20 mt-1 w-32 rounded-lg border border-line bg-white p-1 shadow-lift">
+                  // Inline under the chat, so the scrolling list never cuts it off.
+                  <div role="menu" className="mx-1 my-1 rounded-lg border border-line bg-white p-1 shadow-soft">
                     <button
                       type="button"
                       role="menuitem"
                       autoFocus
                       onClick={() => {
                         setMenuFor(null);
-                        deleteChat(userId, chat.id);
+                        void togglePin(chat.id, !isPinned);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-sm text-primary hover:bg-soft focus-visible:bg-soft focus-visible:outline-none"
+                    >
+                      <PinIcon className="size-4" />
+                      {isPinned ? text.unpin : text.pin}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuFor(null);
+                        remove(chat.id);
                       }}
                       className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-sm text-red-700 hover:bg-red-50 focus-visible:bg-red-50 focus-visible:outline-none"
                     >
@@ -123,6 +210,6 @@ export function RecentChats({ userId, text, onNavigate }: { userId: string; text
           })}
         </ul>
       )}
-    </div>
+    </section>
   );
 }

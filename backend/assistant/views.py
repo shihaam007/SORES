@@ -9,6 +9,7 @@ or a profile created with `ant auth login`). Without them the endpoint answers
 """
 
 import logging
+import re
 
 import anthropic
 from drf_spectacular.utils import extend_schema
@@ -112,3 +113,34 @@ class ChatView(APIView):
         text = "".join(b.text for b in response.content if b.type == "text").strip()
         return Response({"role": "assistant", "content": text, "truncated": response.stop_reason == "max_tokens",
                          "papers": [], "results": 0})
+
+
+# ------------------------------------------------------------------ pinned chats
+CHAT_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+MAX_PINS = 100
+
+
+class ChatPinsView(APIView):
+    """GET/POST chat/pins: the sidebar's pinned chats. Only ever the signed-in user's own list
+    (request.user); the chats themselves are kept in that user's browser."""
+
+    def get(self, request):
+        return Response({"pinned": _pins(request.user)})
+
+    def post(self, request):
+        chat_id = request.data.get("id")
+        pinned = request.data.get("pinned")
+        if not isinstance(chat_id, str) or not CHAT_ID.match(chat_id) or not isinstance(pinned, bool):
+            return Response({"detail": "Send a chat id and pinned true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        user = request.user
+        pins = [p for p in _pins(user) if p != chat_id]
+        if pinned:
+            pins.insert(0, chat_id)  # newest pin first
+        user.pinned_chats = pins[:MAX_PINS]
+        user.save(update_fields=["pinned_chats"])
+        return Response({"pinned": user.pinned_chats})
+
+
+def _pins(user):
+    raw = user.pinned_chats if isinstance(user.pinned_chats, list) else []
+    return [p for p in raw if isinstance(p, str) and CHAT_ID.match(p)]
