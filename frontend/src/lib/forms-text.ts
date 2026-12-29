@@ -189,7 +189,6 @@ const en = {
   importer: {
     button: "Import",
     title: "Import questions from a file",
-    intro: "Choose the kind of file. SORES reads it, finds the questions and their options, and lets you check them before anything is added.",
     pickFormat: "File format",
     formats: {
       pdf: { badge: "PDF", name: "PDF", hint: "A questionnaire with selectable text" },
@@ -201,7 +200,7 @@ const en = {
     drop: "Or drop a file here",
     limit: "Up to 5 MB",
     reading: (name: string) => `Reading ${name}…`,
-    badType: "This file type can't be imported. Use PDF, Excel, Word, CSV or TXT.",
+    badType: "This file type can't be imported. Use an Excel file (.xlsx or .xls).",
     tooBig: "This file is larger than 5 MB.",
     sources: { pdf: "PDF", docx: "Word", xlsx: "Excel", xls: "Excel", sheet: "spreadsheet", xlsform: "XLSForm", txt: "text" },
     found: (n: number, src: string) => `${n} ${n === 1 ? "question" : "questions"} found in the ${src} file. Check them below.`,
@@ -677,7 +676,6 @@ const so: FormsText = {
   importer: {
     button: "Soo geli",
     title: "Su'aalo ka soo geli fayl",
-    intro: "Dooro nooca faylka. SORES ayaa akhriya, helaya su'aalaha iyo doorashooyinkooda, kuna tusaya si aad u hubiso ka hor inta aan waxba la darin.",
     pickFormat: "Nooca faylka",
     formats: {
       pdf: { badge: "PDF", name: "PDF", hint: "Su'aalo leh qoraal la dooran karo" },
@@ -689,7 +687,7 @@ const so: FormsText = {
     drop: "Ama faylka halkan ku soo tuur",
     limit: "Ilaa 5 MB",
     reading: (name) => `Waa la akhrinayaa ${name}…`,
-    badType: "Faylkan nooca uu yahay lama soo gelin karo. Isticmaal PDF, Excel, Word, CSV ama TXT.",
+    badType: "Faylkan nooca uu yahay lama soo gelin karo. Isticmaal fayl Excel ah (.xlsx ama .xls).",
     tooBig: "Faylkani wuu ka weyn yahay 5 MB.",
     sources: { pdf: "PDF", docx: "Word", xlsx: "Excel", xls: "Excel", sheet: "xaashida", xlsform: "XLSForm", txt: "qoraalka" },
     found: (n, src) => `${n} su'aalood ayaa laga helay faylka ${src}. Hoos ka hubi.`,
@@ -1163,7 +1161,6 @@ const ar: FormsText = {
   importer: {
     button: "استيراد",
     title: "استيراد أسئلة من ملف",
-    intro: "اختر نوع الملف. تقرأ SORES الملف وتستخرج الأسئلة وخياراتها، وتعرضها عليك للمراجعة قبل إضافة أي شيء.",
     pickFormat: "نوع الملف",
     formats: {
       pdf: { badge: "PDF", name: "PDF", hint: "استبيان بنص قابل للتحديد" },
@@ -1175,7 +1172,7 @@ const ar: FormsText = {
     drop: "أو أفلت الملف هنا",
     limit: "حتى 5 ميغابايت",
     reading: (name) => `جارٍ قراءة ${name}…`,
-    badType: "لا يمكن استيراد هذا النوع من الملفات. استخدم PDF أو Excel أو Word أو CSV أو TXT.",
+    badType: "لا يمكن استيراد هذا النوع من الملفات. استخدم ملف Excel (‎.xlsx أو ‎.xls).",
     tooBig: "حجم هذا الملف أكبر من 5 ميغابايت.",
     sources: { pdf: "PDF", docx: "Word", xlsx: "Excel", xls: "Excel", sheet: "الجدول", xlsform: "XLSForm", txt: "النصي" },
     found: (n, src) => `عُثر على ${n} سؤال في ملف ${src}. راجعها أدناه.`,

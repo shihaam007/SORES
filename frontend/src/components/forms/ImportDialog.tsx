@@ -16,15 +16,10 @@ import { defaultOptions, newQuestion, shortId } from "@/lib/forms-logic";
 import type { FormsText } from "@/lib/forms-text";
 import { Dialog, IconButton, fieldClass } from "./parts";
 
-const FORMATS = [
-  { key: "pdf", accept: ".pdf" },
-  { key: "excel", accept: ".xlsx,.xls" },
-  { key: "word", accept: ".docx" },
-  { key: "csv", accept: ".csv,.tsv" },
-  { key: "txt", accept: ".txt,.xlsx,.csv" },
-] as const;
+// Only Excel files are offered and accepted here.
+const FORMATS = [{ key: "excel", accept: ".xlsx,.xls" }] as const;
 type FormatKey = (typeof FORMATS)[number]["key"];
-const ALL_ACCEPT = ".pdf,.xlsx,.xls,.docx,.csv,.tsv,.txt";
+const ALL_ACCEPT = ".xlsx,.xls";
 const CHOICE: QuestionType[] = ["multiple_choice", "checkboxes", "dropdown"];
 // A grid needs rows and columns, which a file does not give: build those in the builder.
 const IMPORT_TYPES = QUESTION_TYPES.filter((x) => x !== "grid");
@@ -155,7 +150,7 @@ export function ImportDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} title={m.title} wide>
+    <Dialog open={open} onClose={close} title={m.title} wide={!!result}>
       <input
         ref={fileRef}
         type="file"
@@ -171,8 +166,7 @@ export function ImportDialog({
 
       {!result ? (
         <div className="space-y-4">
-          <p className="text-sm text-muted">{m.intro}</p>
-          <div role="group" aria-label={m.pickFormat} className="grid gap-2 sm:grid-cols-2">
+          <div role="group" aria-label={m.pickFormat} className="grid gap-2">
             {FORMATS.map((f) => (
               <button
                 key={f.key}
