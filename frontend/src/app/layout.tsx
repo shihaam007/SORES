@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Newsreader, Plus_Jakarta_Sans, Noto_Naskh_Arabic, Noto_Sans_Arabic } from "next/font/google";
 import { cookies } from "next/headers";
+import { VisitTracker } from "@/components/analytics/VisitTracker";
 import { AuthProvider } from "@/lib/auth";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, MESSAGES, dirOf, isLocale, type Locale } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/locale";
@@ -42,7 +43,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       {/* Browser extensions add attributes to <body>; that is not a hydration bug. */}
       <body className="min-h-full font-sans" suppressHydrationWarning>
         <LocaleProvider initialLocale={locale}>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <VisitTracker />
+            {children}
+          </AuthProvider>
         </LocaleProvider>
       </body>
     </html>

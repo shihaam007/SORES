@@ -109,3 +109,56 @@ class DatabaseUnavailableTests(TestCase):
         with mock.patch("accounts.security.login", side_effect=OperationalError("deadlock detected")):
             with self.assertRaises(OperationalError):
                 self.client.post(self.LOGIN, self.BODY, content_type="application/json")
+
+
+class WebsiteAnalyticsTests(RBACBase):
+    def _service(self, data, key):
+        return next(s for s in data["services"] if s["key"] == key)
+
+    def test_only_super_admin_reads_analytics(self):
+        for user in (self.uni["a"]["admin"], self.uni["a"]["student"]):
+            self.as_(user)
+            self.assertEqual(self.get("admin/analytics").status_code, 403)
+        self.client.credentials()
+        self.assertEqual(self.get("admin/analytics").status_code, 401)
+        self.as_(self.root)
+        self.assertEqual(self.get("admin/analytics", range="all").status_code, 200)
+        self.assertEqual(self.get("admin/analytics", range="99").status_code, 400)
+
+    def test_numbers_match_the_records(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from accounts.models import User
+        from forms.models import Form
+        from research.models import Script
+
+        from .models import ServiceActivity
+
+        student, lecturer = self.uni["a"]["student"], self.uni["b"]["student"]
+        # Visits: the same account twice on one day counts once; unknown services are refused.
+        self.as_(student)
+        for _ in range(2):
+            self.assertEqual(self.post("track/visit", {"service": "forms"}).status_code, 204)
+        self.assertEqual(self.post("track/visit", {"service": "nope"}).status_code, 400)
+        self.as_(lecturer)
+        self.post("track/visit", {"service": "forms"})
+        self.client.credentials()
+        self.assertEqual(self.post("track/visit", {"service": "forms"}).status_code, 401)
+        self.assertEqual(ServiceActivity.objects.filter(kind="visit").count(), 2)
+
+        # Users: two forms by one owner = one user; an old script counts only in "all".
+        Form.objects.create(owner=student, title="A")
+        Form.objects.create(owner=student, title="B")
+        old = Script.objects.create(owner=lecturer, title="Old")
+        Script.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=40))
+
+        self.as_(self.root)
+        week = self.get("admin/analytics", range="7").data
+        self.assertEqual(week["total_accounts"], User.objects.exclude(status=User.Status.DELETED).count())
+        self.assertEqual(week["tracking_since"], str(timezone.localdate()))
+        self.assertEqual(self._service(week, "forms"), {"key": "forms", "visitors": 2, "users": 1})
+        self.assertEqual(self._service(week, "scripts")["users"], 0)
+        self.assertEqual(self._service(self.get("admin/analytics", range="all").data, "scripts")["users"], 1)
+        self.assertEqual(self._service(week, "thesis"), {"key": "thesis", "visitors": 0, "users": 0})

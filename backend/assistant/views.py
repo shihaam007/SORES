@@ -19,6 +19,7 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from billing import entitlements
+from core.analytics import record
 
 from . import agent
 from .serializers import ChatRequestSerializer
@@ -66,6 +67,7 @@ class ChatView(APIView):
                           "Upgrade to Pro to use it.", status.HTTP_403_FORBIDDEN)
         serializer = ChatRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        record(request.user, "assistant")  # Website analytics: this account used the assistant today
         messages = [
             {"role": m["role"], "content": m["content"]}
             for m in serializer.validated_data["messages"]

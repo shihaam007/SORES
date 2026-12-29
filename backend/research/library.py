@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.pagination import AdminPagination
+from core.analytics import record
 
 from .models import ResearchProject
 
@@ -130,6 +131,7 @@ class LibraryFileView(APIView):
             handle = project.attachment.open("rb")
         except FileNotFoundError:
             raise NotFound("The file is missing.") from None
+        record(request.user, "library")  # Website analytics: this account read a library file today
         name = project.attachment_name or project.attachment.name.rsplit("/", 1)[-1]
         is_pdf = name.lower().endswith(".pdf")
         # Only a PDF is shown in the browser; any other upload is always a download.

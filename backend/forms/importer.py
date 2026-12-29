@@ -53,7 +53,7 @@ def parse_upload(f):
     if ext == ".pdf":
         drafts, source = from_lines(pdf_lines(data, warnings), warnings), "pdf"
     elif ext == ".docx":
-        drafts, source = from_lines(docx_lines(data), warnings), "docx"
+        drafts, source = from_lines(docx_lines(data, warnings), warnings), "docx"
     elif ext in (".xlsx", ".xls"):
         sheets = xlsx_sheets(data) if ext == ".xlsx" else xls_sheets(data)
         drafts, source = from_sheets(sheets, warnings)
@@ -133,9 +133,11 @@ def pdf_lines(data, warnings):
     return [(None, line) for line in text.splitlines()]
 
 
-def docx_lines(data):
-    """Paragraphs of a Word file in order (tables included), with a hint from Word's own list
-    numbering: "q" for numbered items at the first level, "opt" for bullets and deeper levels."""
+def docx_lines(data, warnings=None):
+    """Paragraphs of a Word file in order, with a hint from Word's own list numbering: "q" for
+    numbered items at the first level, "opt" for bullets and deeper levels. A table written as a
+    questionnaire (rows of questions, answer options in columns) becomes ("table", drafts); any other
+    table is read cell by cell, as before."""
     z = safe_zip(data, "Word")
     if "word/document.xml" not in z.namelist():
         fail("This Word file is damaged or not really a .docx file (old .doc files: save as .docx first).")
@@ -153,10 +155,8 @@ def docx_lines(data):
                 ref = next((c for c in n if local(c.tag) == "abstractNumId"), None)
                 if ref is not None:
                     formats[_attr(n, "numId")] = abstract.get(_attr(ref, "val"), {})
-    out = []
-    for p in xml(z, "word/document.xml").iter():
-        if local(p.tag) != "p":
-            continue
+
+    def para(p):
         parts, hint = [], None
         for el in p.iter():
             name = local(el.tag)
@@ -170,7 +170,42 @@ def docx_lines(data):
                 fmt = formats.get(num_id, {}).get(ilvl, "decimal")
                 if num_id != "0":
                     hint = "opt" if fmt in ("bullet", "lowerLetter", "upperLetter", "lowerRoman") or ilvl != "0" else "q"
-        out.append((hint, "".join(parts)))
+        return hint, "".join(parts)
+
+    def cell_paras(tc):
+        return [para(p) for p in tc.iter() if local(p.tag) == "p"]
+
+    out = []
+
+    def walk(el):
+        for child in el:
+            name = local(child.tag)
+            if name == "p":
+                out.append(para(child))
+            elif name == "tbl":
+                grid = []  # rows of cells; a cell is its paragraphs [(hint, text), ...]
+                for tr in child:
+                    if local(tr.tag) != "tr":
+                        continue
+                    row = []
+                    for tc in tr:
+                        if local(tc.tag) != "tc":
+                            continue
+                        span = next((_attr(g, "val") for g in tc.iter() if local(g.tag) == "gridSpan"), "1")
+                        row.append(cell_paras(tc))
+                        # A merged cell keeps the columns after it in their place.
+                        row += [[] for _ in range(max(0, int(span) - 1 if str(span).isdigit() else 0))]
+                    grid.append(row)
+                texts = [["\n".join(t for _, t in c if t.strip()) for c in r] for r in grid]
+                drafts = table_questions(texts, warnings if warnings is not None else [])
+                if drafts is not None:
+                    out.append(("table", drafts))
+                else:
+                    out.extend(pt for r in grid for c in r for pt in c)
+            else:
+                walk(child)  # body, content controls (sdt), ...
+
+    walk(xml(z, "word/document.xml"))
     return out
 
 
@@ -305,8 +340,12 @@ KEYWORDS = (
 
 
 def from_lines(lines, warnings):
-    drafts, cur, intro = [], None, 0
+    drafts, cur, intro, between = [], None, 0, 0
     for hint, raw in lines:
+        if hint == "table":  # a questionnaire table (docx_lines): its questions, in place
+            drafts.extend(raw)
+            cur = None
+            continue
         text = " ".join((raw or "").split())
         if not text:
             continue
@@ -339,10 +378,15 @@ def from_lines(lines, warnings):
             elif not cur["help_text"] and len(text) <= 300:
                 cur["help_text"] = text
         elif cur is None:
-            intro += 1
+            if drafts:
+                between += 1  # after a table, before the next question
+            else:
+                intro += 1
     if not drafts:
         # Nothing numbered: offer every short line as a question (the review step lets them fix it).
-        for _, raw in lines:
+        for hint, raw in lines:
+            if hint == "table":
+                continue
             text = " ".join((raw or "").split())
             if 3 <= len(text) <= 200:
                 _new(drafts, text)
@@ -350,6 +394,9 @@ def from_lines(lines, warnings):
             warnings.append("No numbered questions were found, so every line became a question. Check them below.")
     if intro and drafts:
         warnings.append(f"{intro} line{'s were' if intro != 1 else ' was'} left out before the first question (titles, instructions).")
+    if between:
+        warnings.append(f"{between} line{'s' if between != 1 else ''} after a table {'were' if between != 1 else 'was'} left out "
+                        "(not numbered as questions). Check them below.")
     for d in drafts:
         _finish(d)
     return drafts
@@ -438,6 +485,17 @@ def from_sheets(sheets, warnings):
         fail("The spreadsheet is empty.")
     if is_xlsform_header(rows[0]):
         return from_xlsform(rows, [], warnings), "xlsform"
+    # A questionnaire table (answer-scale columns, or No + Statement). Later sheets that are such
+    # tables too are added after it, in order.
+    table = table_questions(rows, warnings, sheet=True)
+    if table is not None:
+        names = list(sheets)
+        first = next(i for i, k in enumerate(names) if any(any(str(c).strip() for c in row) for row in sheets[k]))
+        for k in names[first + 1:]:
+            table += table_questions(sheets[k], warnings, sheet=True) or []
+        for d in table:
+            _finish(d)
+        return table, "sheet"
     head = [_norm(c) for c in rows[0]]
 
     def col(names):
@@ -634,6 +692,136 @@ def from_xlsform(survey, choices_rows, warnings):
         warnings.append(f"Choice lists not found ({', '.join(sorted(missing_lists))}); those questions became short answers.")
     if skipped:
         warnings.append("Not imported (no matching question type): " + ", ".join(f"{k} ×{n}" for k, n in skipped.most_common()) + ".")
+    return drafts
+
+
+# ---------------------------------------------------------------------------- questionnaire tables
+
+# A questionnaire written as a table, in Word or a spreadsheet:
+#   No | Statement                | Strongly agree | Agree | Neutral | Disagree | Strongly disagree
+#   1  | I enjoy studying.        |                |       |         |          |
+#   No | Question                 | Options
+#   1  | What is your gender?     | Male / Female (one per line, or ; , | between them)
+#   1  | What is your gender?     | ☐ Male         | ☐ Female        (no header row)
+HEAD_NUMBER = ("no", "no.", "#", "s/n", "sn", "s.n", "sr", "sr.", "item no", "q", "q.", "q.no", "q no", "number", "num",
+               "lambar", "lambarka", "tirsi", "rqm", "رقم", "الرقم", "م", "ت")
+HEAD_STATEMENT = ("statement", "statements", "item", "items", "indicator", "indicators", "weedh", "weedha", "weedhaha",
+                  "qodob", "qodobka", "العبارة", "العبارات", "البند", "البنود", "الفقرة", "الفقرات", "المؤشر")
+SECTION_WORDS = ("section", "part", "qaybta", "qeybta", "qayb", "القسم", "الجزء", "المحور")
+NUMBER_CELL = re.compile(r"^(?:q|s|su'?aal)?\s*\.?\s*([0-9]{1,3}|[٠-٩]{1,3})\s*[.):]?$", re.I)
+# What an answer cell of a scale column may hold: nothing, a box or a tick to fill in.
+MARKS = {"", "☐", "□", "▢", "◻", "○", "◯", "❍", "( )", "()", "[ ]", "[]", "_", "__", "___", "x", "✓", "✔"}
+
+
+def _clean_option(text):
+    text = " ".join(str(text).split())
+    m = OPTION.match(text)
+    return (m.group(1) if m else text).strip(" ,;")
+
+
+def table_questions(rows, warnings, sheet=False):
+    """Questions from a questionnaire table, in its row order; None when the table is not one
+    (a layout table, a data export...), so the caller reads it the way it did before.
+    `sheet`: spreadsheets already understand Question / Type / Options columns, so only tables with
+    answer-scale columns, or a number column and a Statement / Item column, are taken here."""
+    rows = [[str(c or "").strip() for c in r] for r in rows]
+    rows = [r for r in rows if any(r)]
+    if len(rows) < 2:
+        return None
+    width = max(len(r) for r in rows)
+    rows = [r + [""] * (width - len(r)) for r in rows]
+    one = lambda c: " ".join(c.split())
+
+    # The header: the first row with two or more filled cells, unless the table has none (its first
+    # row already starts with a question number). Single-cell rows above it are titles.
+    hi = next((i for i, r in enumerate(rows) if sum(1 for c in r if c) >= 2), None)
+    if hi is None:
+        return None
+    has_header = not NUMBER_CELL.match(one(rows[hi][0]))
+    head = [one(c) for c in rows[hi]] if has_header else [""] * width
+    body_start = hi + 1 if has_header else hi
+    # A second header row (e.g. "Agreement" merged above "Strongly agree | Agree | ..."): its first cell is empty.
+    if has_header and body_start < len(rows) and not rows[body_start][0] and sum(1 for c in rows[body_start] if c) >= 2:
+        head = [one(b) or a for a, b in zip(head, rows[body_start])]
+        body_start += 1
+    body = rows[body_start:]
+    if not body:
+        return None
+    norm = [_norm(c) for c in head]
+    column = lambda i: [one(r[i]) for r in body]
+
+    num_col = next((i for i, h in enumerate(norm) if h in HEAD_NUMBER), None)
+    if num_col is None:
+        filled = [c for c in column(0) if c]
+        if filled and sum(1 for c in filled if NUMBER_CELL.match(c)) >= max(1, len(filled) * 0.6):
+            num_col = 0
+    named_q = next((i for i, h in enumerate(norm) if h in HEAD_QUESTION or h in HEAD_STATEMENT), None)
+    statement_named = named_q is not None and norm[named_q] in HEAD_STATEMENT
+    opt_col = next((i for i, h in enumerate(norm) if h in HEAD_OPTIONS), None)
+
+    def is_scale(i):
+        values = {_norm(c) for c in column(i) if _norm(c) not in MARKS}
+        return bool(head[i]) and len(values) <= 1 and (not values or len(body) > 1)
+
+    q_col = named_q
+    if q_col is None:
+        # The column with the most text that is not the number column.
+        texts = {i: sum(len(c) for c in column(i)) for i in range(width) if i != num_col and i != opt_col}
+        q_col = max(texts, key=texts.get) if texts and max(texts.values()) else None
+    if q_col is None:
+        return None
+    scale = [i for i in range(q_col + 1, width) if i != opt_col and is_scale(i)] if has_header else []
+    if len(scale) < 2:
+        scale = []
+
+    if sheet and not scale and not (num_col is not None and statement_named):
+        return None
+    if not sheet and not scale and opt_col is None and num_col is None and named_q is None:
+        return None
+    labels = [head[i] for i in scale]
+
+    drafts, sections, no_question = [], 0, []
+    for n, r in enumerate(body, start=body_start + 1):
+        cells = [one(c) for c in r]
+        q = cells[q_col]
+        filled = [i for i, c in enumerate(cells) if c]
+        # A repeated header row (a second table under the first): its labels become the new scale.
+        if has_header and _norm(q) == norm[q_col]:
+            if scale:
+                labels = [cells[i] or labels[k] for k, i in enumerate(scale)]
+            continue
+        if filled == [num_col] and NUMBER_CELL.match(cells[num_col]):
+            no_question.append(n)  # a numbered row left empty
+            continue
+        if len(filled) == 1 and (filled[0] != q_col or (q and _norm(q).split()[0].strip(":") in SECTION_WORDS)):
+            sections += 1  # a section title across the row
+            continue
+        if not q:
+            if any(cells[i] for i in range(width) if i != num_col):
+                no_question.append(n)
+            continue
+        d = _new(drafts, _strip_number(q))
+        if scale:
+            d["choices"] = list(labels)
+        elif opt_col is not None:
+            d["choices"] = [_clean_option(o) for o in _split_options(r[opt_col])]
+        else:
+            # The other cells of the row are its options (one per cell, or one per line in a cell).
+            for i in range(width):
+                if i in (num_col, q_col) or not r[i].strip():
+                    continue
+                if has_header and _norm(head[i]) in ("answer", "answers", "response", "jawaab", "jawaabta", "الإجابة", "الجواب"):
+                    continue
+                parts = [p for p in r[i].split("\n") if p.strip()]
+                d["choices"] += [c for c in (_clean_option(p) for p in parts) if c and _norm(c) not in MARKS]
+    if not drafts:
+        return None
+    if sections:
+        warnings.append(f"{sections} section title{'s' if sections != 1 else ''} in a table {'were' if sections != 1 else 'was'} "
+                        "not imported as questions.")
+    if no_question:
+        warnings.append("Table rows without question text were left out (row "
+                        + ", ".join(str(n) for n in no_question[:10]) + ("…" if len(no_question) > 10 else "") + "). Add those questions below if they are needed.")
     return drafts
 
 

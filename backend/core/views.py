@@ -7,6 +7,8 @@ PATCH admin/settings                   {key: value, ...} — la hubiyo, audit di
 GET   admin/reports/usage              ?from&to  platform-ka oo dhan              [reports.platform]
 GET   admin/reports/institutions       ?from&to  saf jaamacad kasta               [reports.platform]
 GET   institution/reports/usage        ?from&to  jaamacadda admin-ka oo keliya    [reports.institution]
+POST  track/visit                      {service} — account opened a service page  [signed in]
+GET   admin/analytics                  ?range=7|30|all  website analytics         [super admin]
 """
 
 from django.db import transaction
@@ -18,10 +20,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.audit import log_action
+from accounts.permissions import IsSuperAdmin
 from accounts.rbac import HasPerm, IsInstitutionAdminWithInstitution, P
 
 from . import registry
-from .models import SystemSetting
+from .analytics import RANGES, SERVICES, analytics, record
+from .models import ServiceActivity, SystemSetting
 from .reports import institutions_report, parse_range, usage_report
 
 RANGE_PARAMS = [OpenApiParameter("from", str, description="YYYY-MM-DD"), OpenApiParameter("to", str, description="YYYY-MM-DD")]
@@ -113,3 +117,27 @@ class InstitutionUsageReportView(APIView):
     def get(self, request):
         # institution_id waxaa dejiyay permission-ka (jaamacadda admin-ka) — ma aha query param.
         return Response(usage_report(*parse_range(request.query_params), institution_id=self.institution_id))
+
+
+class TrackVisitView(APIView):
+    """The app calls this (fire and forget) when a signed-in account opens a service page. Stores only
+    account + service + day; always answers 204 for a known service so a page never waits on it."""
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={204: None})
+    def post(self, request):
+        service = request.data.get("service") if isinstance(request.data, dict) else None
+        if service not in SERVICES:
+            raise ValidationError({"service": "Unknown service."})
+        record(request.user, service, ServiceActivity.Kind.VISIT)
+        return Response(status=204)
+
+
+class AdminAnalyticsView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(parameters=[OpenApiParameter("range", str, enum=list(RANGES))], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        key = request.query_params.get("range", "30")
+        if key not in RANGES:
+            raise ValidationError({"range": "Use 7, 30 or all."})
+        return Response(analytics(key))

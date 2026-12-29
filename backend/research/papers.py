@@ -38,6 +38,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from core.analytics import record
+
 from . import documents
 from .models import SavedPaper
 
@@ -229,6 +231,7 @@ class PaperSearchView(APIView):
     def _search(self, request, data):
         body = SearchQuery(data=data)
         body.is_valid(raise_exception=True)
+        record(request.user, "search")  # Website analytics: this account searched papers today
         return Response(search(**body.validated_data, user=request.user))
 
 
