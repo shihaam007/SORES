@@ -162,3 +162,47 @@ class WebsiteAnalyticsTests(RBACBase):
         self.assertEqual(self._service(week, "scripts")["users"], 0)
         self.assertEqual(self._service(self.get("admin/analytics", range="all").data, "scripts")["users"], 1)
         self.assertEqual(self._service(week, "thesis"), {"key": "thesis", "visitors": 0, "users": 0})
+
+    def test_user_lists_match_the_users_numbers(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from forms.models import Form
+        from research.models import Script
+
+        from .analytics import SERVICES, record
+
+        student, other = self.uni["a"]["student"], self.uni["b"]["student"]
+        Form.objects.create(owner=student, title="A")
+        Form.objects.create(owner=student, title="B")
+        Form.objects.create(owner=other, title="C")
+        old = Script.objects.create(owner=other, title="Old")
+        Script.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=40))
+        record(student, "search")
+        record(other, "search")
+
+        # Only the super admin gets the lists.
+        for user in (self.uni["a"]["admin"], student):
+            self.as_(user)
+            self.assertEqual(self.get("admin/analytics/users", service="forms").status_code, 403)
+        self.as_(self.root)
+        self.assertEqual(self.get("admin/analytics/users", service="nope").status_code, 400)
+
+        for r in ("7", "30", "all"):
+            numbers = {s["key"]: s["users"] for s in self.get("admin/analytics", range=r).data["services"]}
+            for service in SERVICES:
+                data = self.get("admin/analytics/users", service=service, range=r).data
+                self.assertEqual(data["count"], numbers[service], (service, r))
+                self.assertEqual(len(data["users"]), numbers[service], (service, r))
+                self.assertEqual(len({u["id"] for u in data["users"]}), len(data["users"]))  # once per list
+
+        forms = {u["email"]: u for u in self.get("admin/analytics/users", service="forms", range="7").data["users"]}
+        self.assertEqual(forms[student.email]["count"], 2)
+        self.assertEqual(forms[student.email]["last_used"], str(timezone.localdate()))
+        self.assertEqual(forms[student.email]["name"], student.full_name)
+        # A day of use is known, a number of times is not.
+        search = self.get("admin/analytics/users", service="search", range="7").data["users"]
+        self.assertEqual({u["count"] for u in search}, {None})
+        self.assertEqual(self.get("admin/analytics/users", service="scripts", range="7").data["users"], [])
+        self.assertEqual(len(self.get("admin/analytics/users", service="scripts", range="all").data["users"]), 1)

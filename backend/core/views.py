@@ -9,6 +9,7 @@ GET   admin/reports/institutions       ?from&to  saf jaamacad kasta             
 GET   institution/reports/usage        ?from&to  jaamacadda admin-ka oo keliya    [reports.institution]
 POST  track/visit                      {service} — account opened a service page  [signed in]
 GET   admin/analytics                  ?range=7|30|all  website analytics         [super admin]
+GET   admin/analytics/users            ?service&range  people behind a Users number [super admin]
 """
 
 from django.db import transaction
@@ -24,7 +25,7 @@ from accounts.permissions import IsSuperAdmin
 from accounts.rbac import HasPerm, IsInstitutionAdminWithInstitution, P
 
 from . import registry
-from .analytics import RANGES, SERVICES, analytics, record
+from .analytics import RANGES, SERVICES, analytics, record, service_users
 from .models import ServiceActivity, SystemSetting
 from .reports import institutions_report, parse_range, usage_report
 
@@ -141,3 +142,22 @@ class AdminAnalyticsView(APIView):
         if key not in RANGES:
             raise ValidationError({"range": "Use 7, 30 or all."})
         return Response(analytics(key))
+
+
+class AdminAnalyticsUsersView(APIView):
+    """The people counted in one service's Users number, for the same range."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(
+        parameters=[OpenApiParameter("service", str, enum=list(SERVICES)), OpenApiParameter("range", str, enum=list(RANGES))],
+        responses=OpenApiTypes.OBJECT,
+    )
+    def get(self, request):
+        service = request.query_params.get("service")
+        key = request.query_params.get("range", "30")
+        if service not in SERVICES:
+            raise ValidationError({"service": "Unknown service."})
+        if key not in RANGES:
+            raise ValidationError({"range": "Use 7, 30 or all."})
+        return Response(service_users(service, key))

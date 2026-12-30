@@ -20,6 +20,23 @@ export interface WebsiteAnalytics {
   services: ServiceStats[];
 }
 
+export interface ServiceUser {
+  id: string;
+  name: string;
+  email: string;
+  /** YYYY-MM-DD, or null when the service keeps no date for this use. */
+  last_used: string | null;
+  /** Times used, or null when it is not known (e.g. chat keeps only the days it was used). */
+  count: number | null;
+}
+
+export interface ServiceUsers {
+  service: Service;
+  range: AnalyticsRange;
+  count: number;
+  users: ServiceUser[];
+}
+
 // The page each service lives on (the user sidebar links). "/dashboard" and "/chat" are the research assistant.
 const PREFIXES: [string, Service][] = [
   ["/dashboard", "assistant"],
@@ -51,4 +68,5 @@ export function trackVisit(userId: string, service: Service) {
 
 export const analyticsApi = {
   get: (range: AnalyticsRange) => api<WebsiteAnalytics>(`/admin/analytics?range=${range}`),
+  users: (service: Service, range: AnalyticsRange) => api<ServiceUsers>(`/admin/analytics/users?service=${service}&range=${range}`),
 };

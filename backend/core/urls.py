@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    AdminAnalyticsUsersView,
     AdminAnalyticsView,
     AdminInstitutionsReportView,
     AdminSettingsView,
@@ -17,5 +18,6 @@ urlpatterns = [
     path("admin/reports/institutions", AdminInstitutionsReportView.as_view(), name="admin-report-institutions"),
     path("track/visit", TrackVisitView.as_view(), name="track-visit"),
     path("admin/analytics", AdminAnalyticsView.as_view(), name="admin-analytics"),
+    path("admin/analytics/users", AdminAnalyticsUsersView.as_view(), name="admin-analytics-users"),
     path("institution/reports/usage", InstitutionUsageReportView.as_view(), name="institution-report-usage"),
 ]
