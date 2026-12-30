@@ -169,6 +169,7 @@ export const ChevronUpIcon = (p: P) => <Icon {...p}><path d="m6 15 6-6 6 6" /></
 export const ChevronDownIcon = (p: P) => <Icon {...p}><path d="m6 9 6 6 6-6" /></Icon>;
 export const PinIcon = (p: P) => <Icon {...p}><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6" /></Icon>;
 export const MoreVerticalIcon = (p: P) => <Icon {...p}><path d="M12 5.5h.01M12 12h.01M12 18.5h.01" strokeWidth={3} /></Icon>;
+export const PencilIcon = (p: P) => <Icon {...p}><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></Icon>;
 export const PaletteIcon = (p: P) => (
   <Icon {...p}><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.7-.8 1.7-1.6 0-1.3-1.2-1.6-1.2-2.7 0-.8.6-1.4 1.5-1.4h2.3a4.2 4.2 0 0 0 4.2-4.2C20.5 6.8 16.7 3.5 12 3.5z" /><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01" strokeWidth="2.6" /></Icon>
 );

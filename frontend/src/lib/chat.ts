@@ -34,7 +34,9 @@ export class ChatError extends Error {
 /** One conversation. Chats are kept per user (localStorage), each under its own id. */
 export interface ChatSession {
   id: string;
-  title: string; // its first question
+  title: string; // its first question, or the name the user gave it
+  /** True once the user renamed it: the first question no longer replaces the title. */
+  renamed?: boolean;
   updated: number;
   messages: ChatMessage[];
 }
@@ -76,7 +78,13 @@ export function parseChats(raw: string | null): ChatSession[] {
     if (!Array.isArray(list)) return [];
     return list
       .filter((s) => s && typeof s.id === "string")
-      .map((s) => ({ id: s.id, title: String(s.title ?? ""), updated: Number(s.updated) || 0, messages: cleanMessages(s.messages) }))
+      .map((s) => ({
+        id: s.id,
+        title: String(s.title ?? ""),
+        ...(s.renamed === true ? { renamed: true } : {}),
+        updated: Number(s.updated) || 0,
+        messages: cleanMessages(s.messages),
+      }))
       .filter((s) => s.messages.length > 0)
       .sort((a, b) => b.updated - a.updated);
   } catch {
@@ -109,8 +117,11 @@ export function loadChat(userId: string, id: string | null): ChatMessage[] {
 
 export function saveChat(userId: string, id: string, messages: ChatMessage[]) {
   if (!messages.length) return;
-  const rest = listChats(userId).filter((s) => s.id !== id);
-  writeChats(userId, [{ id, title: titleOf(messages), updated: Date.now(), messages: messages.slice(-100) }, ...rest].slice(0, MAX_CHATS));
+  const list = listChats(userId);
+  const named = list.find((s) => s.id === id && s.renamed);
+  const rest = list.filter((s) => s.id !== id);
+  const title = named ? { title: named.title, renamed: true } : { title: titleOf(messages) };
+  writeChats(userId, [{ id, ...title, updated: Date.now(), messages: messages.slice(-100) }, ...rest].slice(0, MAX_CHATS));
   window.dispatchEvent(new Event(CHATS_CHANGED));
 }
 
@@ -119,6 +130,26 @@ export const chatPinsApi = {
   list: () => api<{ pinned: string[] }>("/chat/pins"),
   set: (id: string, pinned: boolean) => api<{ pinned: string[] }>("/chat/pins", { method: "POST", body: JSON.stringify({ id, pinned }) }),
 };
+
+/** Gives a chat the user's own name (kept in its place in the list). An empty name changes nothing. */
+export function renameChat(userId: string, id: string, title: string) {
+  const name = title.trim().slice(0, 120);
+  if (!name) return false;
+  writeChats(userId, listChats(userId).map((s) => (s.id === id ? { ...s, title: name, renamed: true } : s)));
+  window.dispatchEvent(new Event(CHATS_CHANGED));
+  return true;
+}
+
+/** The name the user gave a chat, or "" when it still has its automatic title. */
+export function renamedTitle(userId: string, id: string | null): string {
+  if (!id || typeof window === "undefined") return "";
+  try {
+    const chat = parseChats(localStorage.getItem(chatsKey(userId))).find((s) => s.id === id);
+    return chat?.renamed ? chat.title : "";
+  } catch {
+    return "";
+  }
+}
 
 /** Removes a chat; when it is the open one, a new, empty chat takes its place. */
 export function deleteChat(userId: string, id: string) {

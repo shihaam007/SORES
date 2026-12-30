@@ -301,6 +301,12 @@ function SidebarContent({
               pinned: t.appNav.pinned,
               error: t.appNav.pinsError,
               retry: t.appNav.pinsRetry,
+              rename: t.appNav.renameChat,
+              name: t.appNav.chatName,
+              deleteTitle: t.appNav.deleteChatTitle,
+              deleteBody: t.appNav.deleteChatBody,
+              cancel: t.appNav.cancel,
+              togglePinned: t.appNav.togglePinned,
             }}
             onNavigate={onNavigate}
           />

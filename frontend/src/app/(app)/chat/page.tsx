@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CHAT_REFS_TEXT } from "@/components/chat/chat-text";
 import { FormattedText } from "@/components/chat/FormattedText";
 import { ReferencesPanel } from "@/components/chat/ReferencesPanel";
@@ -16,6 +16,7 @@ import {
   activeChat,
   loadChat,
   newChatId,
+  renamedTitle,
   saveChat,
   sendChat,
   setActiveChat,
@@ -38,6 +39,15 @@ const lastAnswer = (list: ChatMessage[]) => {
   return null;
 };
 
+function subscribeChats(onChange: () => void) {
+  window.addEventListener(CHATS_CHANGED, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(CHATS_CHANGED, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
 export default function ChatPage() {
   const { user } = useAuth();
   const router = useRouter();
@@ -58,6 +68,12 @@ export default function ChatPage() {
   const [refsOpen, setRefsOpen] = useState(false); // small screens: the References overlay
   const [docked, setDocked] = useState(true); // large screens: the References column
   const bottomRef = useRef<HTMLDivElement>(null);
+  // A name the user gave this chat in the sidebar (kept in this browser) replaces its first question at the top.
+  const customTitle = useSyncExternalStore(
+    subscribeChats,
+    () => renamedTitle(userId, activeChat(userId)),
+    () => "",
+  );
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const request = useRef<AbortController | null>(null);
 
@@ -249,7 +265,7 @@ export default function ChatPage() {
       {/* conversation and synthesis */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-6">
-          <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{thread || c.title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{customTitle || thread || c.title}</h1>
           {!!shown?.papers?.length && !docked && (
             <button
               type="button"
