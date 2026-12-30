@@ -263,6 +263,10 @@ class OptionalReasonSerializer(serializers.Serializer):
 class RoleChangeSerializer(serializers.Serializer):
     role = serializers.ChoiceField(choices=User.Role.choices)
     reason = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
+    # The acting admin's own password; needed to make someone a Super Admin.
+    current_password = serializers.CharField(
+        required=False, allow_blank=True, max_length=128, trim_whitespace=False, write_only=True, default=""
+    )
 
 
 class AuditLogSerializer(serializers.ModelSerializer):

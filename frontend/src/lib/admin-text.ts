@@ -193,6 +193,7 @@ const en = {
     deleteBody:
       "The account is removed from the list and blocked. Data is kept and the account can be restored later. A reason is required.",
     newRole: "New role",
+    ownPassword: "Your own password, to confirm",
     reason: "Reason",
     reasonOptional: "Reason (optional)",
     reasonRequired: "Please give a reason (at least 3 characters).",
@@ -399,6 +400,7 @@ const so: AdminText = {
     deleteBody:
       "Akoonka waxaa laga saarayaa liiska oo waa la xannibayaa. Xogta waa la dhawraa, akoonkana dib ayaa loo soo celin karaa. Sabab ayaa loo baahan yahay.",
     newRole: "Door cusub",
+    ownPassword: "Password-kaaga, si aad u xaqiijiso",
     reason: "Sabab",
     reasonOptional: "Sabab (ikhtiyaari)",
     reasonRequired: "Fadlan sabab bixi (ugu yaraan 3 xaraf).",
@@ -602,6 +604,7 @@ const ar: AdminText = {
     suspendBody: "يُحظر المستخدم فورًا. السبب مطلوب ويُسجَّل في سجل الأنشطة.",
     deleteBody: "يُزال الحساب من القائمة ويُحظر. تُحفظ البيانات ويمكن استعادة الحساب لاحقًا. السبب مطلوب.",
     newRole: "الدور الجديد",
+    ownPassword: "كلمة مرورك أنت للتأكيد",
     reason: "السبب",
     reasonOptional: "السبب (اختياري)",
     reasonRequired: "يرجى ذكر السبب (3 أحرف على الأقل).",

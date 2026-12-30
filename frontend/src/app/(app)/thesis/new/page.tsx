@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRightIcon } from "@/components/icons";
 import { Field, fieldClass } from "@/components/thesis/fields";
 import { workError } from "@/components/thesis/work";
@@ -31,6 +31,20 @@ export default function NewThesisPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const created = useRef(false);
+
+  // Next.js keeps this page (and its state) after it is left. Once a thesis has been created, the next
+  // visit starts with an empty title and a working button; a form left half-filled stays as it was.
+  useEffect(
+    () => () => {
+      if (!created.current) return;
+      created.current = false;
+      setBusy(false);
+      setForm((f) => ({ ...f, title: "", field: "" }));
+    },
+    [],
+  );
+
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   async function submit(e: React.FormEvent) {
@@ -47,6 +61,7 @@ export default function NewThesisPage() {
     };
     try {
       const t = await thesisWorkApi.create(body);
+      created.current = true;
       router.push(`/thesis/${t.id}`);
     } catch (err) {
       setErrors(fieldErrors(err));

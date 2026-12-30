@@ -150,10 +150,13 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.security.SoresJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_THROTTLE_RATES": {"institution_register": "10/hour", "support_ticket_create": "20/day", "form_submit": "60/hour", "paper_file": "30/hour",
-                               "admin_otp": "30/hour", "google_login": "60/hour", "form_view": "120/hour",
+                               "admin_otp": "30/hour", "register": "30/hour", "google_login": "60/hour", "form_view": "120/hour",
                                "thesis_generate": "60/hour"},
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # One proxy (Caddy) sits in front: only the address it adds counts, so a made-up X-Forwarded-For
+    # cannot get around the rate limits. accounts/audit.py: client_ip follows the same rule.
+    "NUM_PROXIES": 1,
 }
 
 SIMPLE_JWT = {
@@ -169,6 +172,23 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
+
+# Production (DEBUG off): the site is served over HTTPS only, behind Caddy.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    X_FRAME_OPTIONS = "DENY"
+    # Shared by all gunicorn workers: with the default per-process memory every worker counted on its own,
+    # so rate limits and the daily OpenAlex budget were really three times higher.
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+            "LOCATION": os.getenv("CACHE_DIR", "/tmp/sores-cache"),
+            "OPTIONS": {"MAX_ENTRIES": 20000},
+        }
+    }
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
 # Public forms send a per-browser token for the "limit to 1 response" check (forms/public_views.py).
