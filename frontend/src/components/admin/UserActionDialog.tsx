@@ -29,6 +29,7 @@ export function UserActionDialog({
   const [reason, setReason] = useState("");
   const [role, setRole] = useState<Role>(user.role);
   const [typedEmail, setTypedEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const firstField = useRef<HTMLTextAreaElement | HTMLSelectElement>(null);
@@ -65,6 +66,9 @@ export function UserActionDialog({
   const danger = action === "suspend" || action === "delete" || action === "purge";
   // Permanent deletion cannot be undone: the admin types the account's email to confirm.
   const emailOk = action !== "purge" || typedEmail.trim().toLowerCase() === user.email.toLowerCase();
+
+  // Another Super Admin gets full control: the admin confirms with their own password.
+  const needsPassword = action === "role" && role === "super_admin" && role !== user.role;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -110,7 +114,7 @@ export function UserActionDialog({
           message = a.purge.done;
           break;
         case "role":
-          updated = await userActions.changeRole(user.id, role, text);
+          updated = await userActions.changeRole(user.id, role, text, needsPassword ? password : "");
           message = a.done.role;
           break;
       }
@@ -179,6 +183,20 @@ export function UserActionDialog({
           </label>
         )}
 
+        {needsPassword && (
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-sm font-medium text-primary">{d.ownPassword}</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              dir="ltr"
+              autoComplete="current-password"
+              className="w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-[15px] outline-none focus:border-primary-hover focus:ring-2 focus:ring-highlight"
+            />
+          </label>
+        )}
+
         {action === "purge" && (
           <label className="mt-4 block">
             <span className="mb-1.5 block text-sm font-medium text-primary">{a.purge.typeEmail}</span>
@@ -204,7 +222,7 @@ export function UserActionDialog({
           </Button>
           <Button
             type="submit"
-            disabled={pending || (action === "role" && role === user.role) || !emailOk}
+            disabled={pending || (action === "role" && role === user.role) || !emailOk || (needsPassword && !password)}
             className={danger ? "bg-red-700! hover:bg-red-800!" : ""}
           >
             {pending ? d.saving : d.confirm}

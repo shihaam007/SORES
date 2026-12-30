@@ -125,7 +125,8 @@ export const userActions = {
   activate: (id: string, reason = "") => api<AdminUser>(`/admin/users/${id}/activate`, { method: "POST", body: json({ reason }) }),
   deactivate: (id: string, reason = "") => api<AdminUser>(`/admin/users/${id}/deactivate`, { method: "POST", body: json({ reason }) }),
   suspend: (id: string, reason: string) => api<AdminUser>(`/admin/users/${id}/suspend`, { method: "POST", body: json({ reason }) }),
-  changeRole: (id: string, role: Role, reason = "") => api<AdminUser>(`/admin/users/${id}/role`, { method: "PATCH", body: json({ role, reason }) }),
+  /** `currentPassword`: the acting admin's own password; the server asks for it to make a Super Admin. */
+  changeRole: (id: string, role: Role, reason = "", currentPassword = "") => api<AdminUser>(`/admin/users/${id}/role`, { method: "PATCH", body: json({ role, reason, ...(currentPassword && { current_password: currentPassword }) }) }),
   remove: (id: string, reason: string) => api<AdminUser>(`/admin/users/${id}`, { method: "DELETE", body: json({ reason }) }),
   /** Second step after remove(): cannot be undone; frees the email for a new account. */
   deletePermanently: (id: string, reason: string) =>

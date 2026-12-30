@@ -46,6 +46,8 @@ class RegisterView(NoAuthMixin, generics.CreateAPIView):
     """POST /api/v1/auth/register — abuur akoon cusub (student ama researcher), soo celi JWT."""
 
     serializer_class = RegisterSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
 
     def create(self, request, *args, **kwargs):
         security.ensure_not_in_maintenance()
@@ -169,9 +171,9 @@ class RefreshView(NoAuthMixin, APIView):
         refresh.set_exp()
         refresh.set_iat()
         now = timezone.now()
-        UserSession.objects.filter(pk=session.pk).update(
-            last_seen_at=now, expires_at=now + settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"]
-        )
+        # A Super Admin's session is not extended: it ends ADMIN_SESSION_LIFETIME after the sign-in.
+        extend = {} if user.role == User.Role.SUPER_ADMIN else {"expires_at": now + security.session_lifetime(user)}
+        UserSession.objects.filter(pk=session.pk).update(last_seen_at=now, **extend)
         return Response({"access": str(refresh.access_token), "refresh": str(refresh)})
 
 

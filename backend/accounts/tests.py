@@ -216,7 +216,7 @@ class AdminUserActionTests(AdminBase):
         log = self.audit("user.role_changed")
         self.assertEqual((log.meta["from"], log.meta["to"]), ("student", "lecturer"))
 
-        res = self.client.patch(f"{self.url}/role", {"role": "super_admin"}, format="json")
+        res = self.client.patch(f"{self.url}/role", {"role": "super_admin", "current_password": PW}, format="json")
         self.target.refresh_from_db()
         self.assertTrue(self.target.is_staff and self.target.is_superuser)
         self.client.patch(f"{self.url}/role", {"role": "student"}, format="json")

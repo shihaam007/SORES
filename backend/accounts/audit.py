@@ -4,10 +4,11 @@ from .models import AuditLog
 
 
 def client_ip(request):
-    """IP-ga codsiga (best-effort; X-Forwarded-For waa la aamini karaa kaliya ka dib proxy-ga aad leedahay)."""
+    """The caller's IP: the last X-Forwarded-For entry, the one our own proxy (Caddy) adds. Earlier entries
+    come from the caller and can be made up, e.g. to get around the sign-in lockout."""
     if request is None:
         return None
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
     for raw in (forwarded, request.META.get("REMOTE_ADDR", "")):
         try:
             return str(ipaddress.ip_address(raw))

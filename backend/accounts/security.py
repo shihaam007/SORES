@@ -30,6 +30,8 @@ from .models import LoginAttempt, LoginChallenge, User, UserSession
 SID_CLAIM = "sid"
 GENERIC_LOGIN_ERROR = "No active account found with the given credentials."
 SESSION_TOUCH_SECONDS = 60
+# A Super Admin signs in again (password + email code) after this long, however active the session is.
+ADMIN_SESSION_LIFETIME = timedelta(hours=12)
 # Counted for the lockout: a wrong password, and a wrong Super Admin email code.
 FAILED_RESULTS = (LoginAttempt.Result.BAD_CREDENTIALS, LoginAttempt.Result.OTP_FAILED)
 
@@ -83,6 +85,23 @@ def is_locked(email=None, ip=None):
     return False
 
 
+def session_lifetime(user):
+    if user.role == User.Role.SUPER_ADMIN:
+        return ADMIN_SESSION_LIFETIME
+    return settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"]
+
+
+def confirm_password(request, password):
+    """The signed-in person types their password again before a critical change. Wrong ones count for the lockout."""
+    user = request.user
+    if is_locked(email=user.email) or is_locked(ip=client_ip(request)):
+        raise Locked()
+    if not password or not user.check_password(password):
+        if password:
+            _record(request, user.email, LoginAttempt.Result.BAD_CREDENTIALS, user)
+        raise exceptions.ValidationError({"current_password": "Enter your own password to confirm this change."})
+
+
 def issue_tokens(user, request):
     """Abuur session cusub iyo token-yo sita `sid`."""
     refresh = RefreshToken.for_user(user)
@@ -90,7 +109,7 @@ def issue_tokens(user, request):
         user=user,
         ip_address=client_ip(request),
         user_agent=_user_agent(request),
-        expires_at=timezone.now() + settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"],
+        expires_at=timezone.now() + session_lifetime(user),
     )
     refresh[SID_CLAIM] = str(session.pk)
     update_last_login(None, user)

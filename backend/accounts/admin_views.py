@@ -16,6 +16,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework.views import APIView
 
+from . import security
 from .audit import log_action
 from .deletion import permanently_delete
 from .models import AuditLog, User, UserSession
@@ -259,6 +260,9 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
         new_role, reason = data.validated_data["role"], data.validated_data["reason"]
         if new_role == target.role:
             raise ValidationError({"role": "User already has this role."})
+        if new_role == User.Role.SUPER_ADMIN:
+            # A stolen admin session alone must not be able to create another admin.
+            security.confirm_password(request, data.validated_data["current_password"])
         previous = target.role
         with transaction.atomic():
             target.role = new_role
@@ -266,6 +270,9 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
             is_super = new_role == User.Role.SUPER_ADMIN
             target.is_staff = target.is_superuser = is_super
             target.save(update_fields=["role", "is_staff", "is_superuser", "updated_at"])
+            if is_super or previous == User.Role.SUPER_ADMIN:
+                # Old sessions were opened without the admin email code, or with admin access: sign in again.
+                UserSession.revoke_all_for(target, by=request.user, reason="role changed")
             log_action(
                 request.user, "user.role_changed", target, request=request,
                 email=target.email, reason=reason, **{"from": previous, "to": new_role},
@@ -280,6 +287,9 @@ class AdminUserViewSet(viewsets.ReadOnlyModelViewSet):
             raise ValidationError({"detail": "Restore this account before editing it."})
         data = AdminProfileUpdateSerializer(data=request.data, context={"target": target})
         data.is_valid(raise_exception=True)
+        if target.role == User.Role.SUPER_ADMIN and data.validated_data.get("email", target.email) != target.email:
+            # The sign-in code goes to this address; the admin changes it on their own account page (password needed).
+            raise ValidationError({"email": "A Super Admin's email can only be changed on their own account page."})
         changes = {}
         for field, value in data.validated_data.items():
             if getattr(target, field) != value:
